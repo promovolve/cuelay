@@ -11,6 +11,11 @@ const log = (s: string) => { logEl.textContent += `${(performance.now() / 1000).
 
 log(`IMA SDK ${google.ima.VERSION}  UA ${navigator.userAgent}`);
 
+// ?vpaid=enabled|insecure|disabled (default: leave IMA's default). SIMID support may hinge on it.
+const vpaid = new URLSearchParams(location.search).get('vpaid')?.toUpperCase();
+if (vpaid) google.ima.settings.setVpaidMode(google.ima.ImaSdkSettings.VpaidMode[vpaid]);
+log(`vpaidMode ${google.ima.settings.getVpaidMode()} (${vpaid ?? 'default'})`);
+
 const container = new google.ima.AdDisplayContainer($('ads'), video);
 const loader = new google.ima.AdsLoader(container);
 let manager: any;
@@ -33,9 +38,16 @@ function onError(e: any) {
   manager?.destroy();
 }
 
-const vast = (await (await fetch('./vast.xml')).text()).replaceAll('{{ORIGIN}}', location.origin);
+// Default: IMA fetches the tag itself, as in production. ?load=response hands IMA the XML text instead.
 const request = new google.ima.AdsRequest();
-request.adsResponse = vast;
+const tagUrl = new URL('./vast.xml', location.href).href;
+if (new URLSearchParams(location.search).get('load') === 'response') {
+  request.adsResponse = await (await fetch(tagUrl)).text();
+  log('VAST passed as adsResponse');
+} else {
+  request.adTagUrl = tagUrl;
+  log(`VAST via adTagUrl ${tagUrl}`);
+}
 request.linearAdSlotWidth = 640;
 request.linearAdSlotHeight = 360;
 loader.requestAds(request);
