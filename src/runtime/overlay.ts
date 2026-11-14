@@ -1,4 +1,5 @@
 // Wires the creative, the stage, the clock and the Player track to a SIMID session.
+import { parseAdParameters } from '../creative/ad-parameters';
 import { parseCreative, type Creative, type Layer } from '../creative/creative';
 import type { InitArgs } from '../protocol/messages';
 import type { SessionHandlers, SimidSession } from '../protocol/session';
@@ -21,6 +22,21 @@ export type OverlayOptions = {
 };
 
 const FRAME_MS = 50;
+const DEFAULT_SKIP_OFFSET = 5;
+
+/** The skip control the player hands to the creative (`skippableState: 'adHandles'`; IMA draws none). */
+function skipButton(root: HTMLElement, onSkip: () => void): HTMLButtonElement {
+  const b = root.appendChild(document.createElement('button'));
+  b.type = 'button';
+  b.dataset.cuelaySkip = '';
+  Object.assign(b.style, {
+    position: 'absolute', right: '0', bottom: '64px', zIndex: '1', padding: '8px 16px',
+    font: '600 14px system-ui, sans-serif', color: '#fff', background: 'rgba(0,0,0,.7)',
+    border: '1px solid rgba(255,255,255,.5)', borderRight: '0', cursor: 'pointer',
+  });
+  b.addEventListener('click', () => { if (!b.disabled) onSkip(); });
+  return b;
+}
 
 export function mountOverlay(opts: OverlayOptions): { destroy(): void } {
   const now = opts.now ?? (() => performance.now());
@@ -33,12 +49,29 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void } {
   let track: PlayerTrack | undefined;
   let interval: ReturnType<typeof setInterval> | undefined;
   let videoDuration: number | undefined;
+  let skip: { button: HTMLButtonElement; offset: number; label: string } | undefined;
+
+  const updateSkip = (t: number) => {
+    if (!skip) return;
+    const left = Math.ceil(skip.offset - t);
+    const label = left > 0 ? `Skip in ${left}` : 'Skip ›';
+    if (label === skip.label) return;
+    skip.label = skip.button.textContent = label;
+    skip.button.disabled = left > 0;
+  };
 
   const frame = () => {
     if (!stage || !track) return;
     const t = clock.time(now());
     track.tick(t);
     stage.update(t, id => track!.phase(id, t));
+    updateSkip(t);
+  };
+
+  const requestSkip = () => {
+    void session.request('Creative:requestSkip', {}).then(r => {
+      if (!r.ok) session.log(`refused skip: ${r.errorCode ?? ''} ${r.message}`.trim());
+    });
   };
 
   const click = (layer: Layer, e: MouseEvent) => {
@@ -59,7 +92,8 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void } {
     clearInterval(interval);
     track?.destroy();
     stage?.destroy();
-    stage = track = undefined;
+    skip?.button.remove();
+    stage = track = skip = undefined;
     session.dispose();
   };
 
@@ -71,8 +105,13 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void } {
       stage = new Stage(c, opts.root, { click, answer });
       const tr = new PlayerTrack(c.events, { session, clock, now, videoDuration: () => videoDuration ?? c.duration });
       track = tr;
+      if (args.environmentData.skippableState === 'adHandles') {
+        const offset = parseAdParameters(args.creativeData.adParameters).skipOffset ?? DEFAULT_SKIP_OFFSET;
+        skip = { button: skipButton(opts.root, requestSkip), offset, label: '' };
+      }
       // Render only: no track.tick here. session.env is set once init resolves, and events fire after start.
       stage.update(0, id => tr.phase(id, 0));
+      updateSkip(0);
     },
     startCreative: () => { interval = setInterval(frame, FRAME_MS); },
   });

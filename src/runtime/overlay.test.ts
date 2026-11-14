@@ -165,3 +165,46 @@ test('ad stopped mid-pause', async () => {
   await vi.advanceTimersByTimeAsync(60_000);
   expect(player.received).toHaveLength(count);
 });
+
+describe('skip button', () => {
+  async function skippable(skippableState: 'adHandles' | 'playerHandles' | 'notSkippable', adParameters = '{"skipOffset":5}') {
+    const s = await setup(fixture(), { env: { skippableState } });
+    expect((await s.player.init(adParameters)).type).toBe('resolve');
+    expect((await s.player.startCreative()).type).toBe('resolve');
+    const at = async (t: number) => { s.player.notify('Media:timeupdate', { currentTime: t }); await flush(); };
+    const button = () => s.root.querySelector<HTMLButtonElement>('[data-cuelay-skip]');
+    return { ...s, at, button };
+  }
+
+  test('adHandles: counts down, then skips', async () => {
+    const { at, button, sent, player, root } = await skippable('adHandles');
+    await at(3.2);
+    expect(button()!.textContent).toBe('Skip in 2');
+    expect(button()!.disabled).toBe(true);
+    button()!.click();
+    await flush();
+    expect(sent('Creative:requestSkip')).toHaveLength(0);
+    await at(5);
+    expect(button()!.textContent).toBe('Skip ›');
+    expect(button()!.disabled).toBe(false);
+    button()!.click();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(sent('Creative:requestSkip')).toHaveLength(1);
+    expect(player.received.some(m => m.type === 'resolve')).toBe(true);
+    expect(root.innerHTML).toBe(''); // the fake player follows a granted skip with Player:adSkipped
+  });
+
+  test('default offset is 5 s', async () => {
+    const { at, button } = await skippable('adHandles', 'not json');
+    await at(4.9);
+    expect(button()!.disabled).toBe(true);
+    await at(5);
+    expect(button()!.disabled).toBe(false);
+  });
+
+  test.each(['playerHandles', 'notSkippable'] as const)('no skip button when %s', async state => {
+    const { at, button } = await skippable(state);
+    await at(10);
+    expect(button()).toBeNull();
+  });
+});
