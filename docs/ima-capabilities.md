@@ -5,7 +5,8 @@ Measured with `probe/` (plan 1, Task 5). One table per browser. Spec §4 gate: i
 report to the owner before the Player track.
 
 **Gate status: passed** (resize honoured and visibly applied on Chrome and Safari desktop).
-**iOS Safari refuses resize** with IMA's default settings (see below). Android Chrome is still to run.
+**iOS Safari:** resize refused under IMA defaults, honoured when the publisher sets
+`setDisableCustomPlaybackForIOS10Plus(true)` (see below). Android Chrome is still to run.
 
 ## Chrome 157 desktop (macOS) — IMA SDK 3.799.0 — 2026-11-14
 
@@ -80,11 +81,19 @@ Player 343×193.
   resolve), pause/play, changeAdDuration, clickThru, requestNavigation, requestSkip resolve; volume
   and fullscreen reject 1203; no `Player:resize`; `getMediaState().duration` 180.63 vs
   `Media:durationchange` 115.315; `Media:timeupdate` mean **251 ms**.
-- Open question: does resize work with `google.ima.settings.setDisableCustomPlaybackForIOS10Plus(true)`
-  (probe `?iosplayback=own`)? That is a publisher-side setting.
 
-**For plan 2:** "shrink video" must take its fallback on iOS under IMA defaults. The runtime learns
-this from the 1203 reject, not from `Player:init` (env is the same as desktop's).
+### With `setDisableCustomPlaybackForIOS10Plus(true)` (probe `?iosplayback=own`)
+
+- IMA plays the ad in **its own second `<video>`**, as on desktop.
+- **All three `requestResize` shapes resolve and are visibly applied**: ad `<video>` 16,16 343×193 →
+  153,16 206×116 (60 %, top-right), restored 7 s later. No `Player:resize`.
+- Every other row is unchanged from the default run (volume/fullscreen 1203, timeupdate 251 ms,
+  same env).
+
+**For plan 2 / the product:** on iPhone, "shrink video" works only on publishers whose IMA
+integration disables iOS custom playback (a publisher-side setting, default off). Otherwise it takes
+its fallback. The runtime learns which from the 1203 reject, not from `Player:init` (env is
+identical in both modes). Agency-facing docs should name the setting.
 
 ## Local testing: Chrome Local Network Access
 
@@ -106,4 +115,4 @@ about 30 s for `allAdsCompleted`, then **Copy results**.
 
 ## Pending
 
-- Chrome Android; iOS Safari with `?iosplayback=own` (built probe on a public HTTPS host).
+- Chrome Android (built probe on a public HTTPS host).
