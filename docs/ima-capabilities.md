@@ -95,6 +95,23 @@ integration disables iOS custom playback (a publisher-side setting, default off)
 its fallback. The runtime learns which from the 1203 reject, not from `Player:init` (env is
 identical in both modes). Agency-facing docs should name the setting.
 
+## Runtime end-to-end (plan 2) — Chrome 157 desktop — IMA SDK 3.799.0 — 2026-11-15
+
+Setup: built probe served locally (`python3 -m http.server -d dist`), LNA flag disabled,
+`probe/index.html?vast=sample` (`probe/sample.xml` + `probe/overlay.html`, the production runtime with
+an inlined sample creative). Layer phases were read straight from the overlay frame's DOM (same
+origin as the host page), timed against `AdEvent start`.
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Windowed layers on the video clock | ✅ logo 0–60 s, CTA in at 3.13 s; logo out at 60 s of video (68 s wall, the pause froze the clock) |
+| 2 | Shrink 5–11 s + bound side panel | ✅ video 640×360 → 272,16 384×216; panel on at 5.23 s, off and video restored at 11.13 s |
+| 3 | Pause at 14 s + bound question card | ✅ AdEvent pause at 14.07 s, card on; answering "Coffee" 1.6 s later → AdEvent resume 0.01 s after the tap, card dismissed. Unanswered, the 8 s cap resumed it (first run) |
+| 4 | Mute 24 s / fullscreen 28 s, fallback `skip` | ✅ both notes stayed hidden (IMA rejects 1203; fallback applied) |
+| 5 | CTA click, no layer url | ✅ exactly **one** tab, to the VAST `ClickThrough` (so `creativeData.clickThruUrl` arrives). `navigationSupport: adHandles` → overlay `window.open` once + `clickThru {playerHandles:false}`; IMA fired AdEvent click and did **not** pause the ad |
+| 6 | Extend +5 s → end card | ✅ AdEvent complete at video end, "thanks" on 0.04 s later, `requestStop` 5 s later → AdEvent allAdsCompleted. IMA holds the ad open for the extension |
+| 7 | `skippableState` with `skipoffset="00:00:05"` | ⚠️ **`adHandles`**, and IMA draws **no skip button**. The creative must draw it and call `requestSkip`; the runtime does not yet, so a skippable ad becomes unskippable. Reported to the owner |
+
 ## Local testing: Chrome Local Network Access
 
 Chrome blocks IMA's iframe (`imasdk.googleapis.com`, a public origin) from fetching
@@ -114,6 +131,9 @@ and passes it as `adsResponse`, so the bucket needs no CORS setup. `.js` must be
 about 30 s for `allAdsCompleted`, then **Copy results**.
 
 ## Pending
+
+- Runtime end-to-end on iOS Safari (IMA defaults and `?iosplayback=own`): needs a public host.
+- Skip button for `skippableState: adHandles` (item 7 above): owner decision.
 
 - Chrome Android: **not run** (owner has no Android device). Open item before claiming mobile web
   support; run the built probe on any Android phone.
