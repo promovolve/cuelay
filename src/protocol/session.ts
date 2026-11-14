@@ -215,3 +215,17 @@ export class SimidSession {
     this.timers.delete(t);
   }
 }
+
+/** Production wiring: a session talking to `window.parent` (the player) via postMessage. */
+export function connectToParent(handlers?: SessionHandlers, opts: Partial<SessionOptions> = {}): SimidSession {
+  const onMessage = (e: MessageEvent) => session.handle(e);
+  const session: SimidSession = new SimidSession({
+    ...opts,
+    expectedSource: window.parent,
+    post: d => window.parent.postMessage(d, '*'),
+    onDispose: () => { window.removeEventListener('message', onMessage); opts.onDispose?.(); },
+  }, handlers);
+  window.addEventListener('message', onMessage);
+  void session.start();
+  return session;
+}

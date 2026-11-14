@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VAST version="4.2">
+  <Ad id="cuelay-probe">
+    <InLine>
+      <AdSystem>Cuelay probe</AdSystem>
+      <AdTitle>IMA SIMID capability probe</AdTitle>
+      <Impression><![CDATA[{{ORIGIN}}/probe/impression.gif]]></Impression>
+      <Creatives>
+        <Creative sequence="1">
+          <Linear>
+            <Duration>00:01:00</Duration>
+            <AdParameters><![CDATA[not json]]></AdParameters>
+            <MediaFiles>
+              <MediaFile delivery="progressive" type="video/mp4" width="640" height="360"><![CDATA[https://storage.googleapis.com/interactive-media-ads/media/android.mp4]]></MediaFile>
+              <InteractiveCreativeFile type="text/html" apiFramework="SIMID" variableDuration="true"><![CDATA[{{ORIGIN}}/probe/creative.html]]></InteractiveCreativeFile>
+            </MediaFiles>
+          </Linear>
+        </Creative>
+      </Creatives>
+    </InLine>
+  </Ad>
+</VAST>

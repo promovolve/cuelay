@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cuelay IMA probe</title>
+  <style>
+    body { font: 14px system-ui, sans-serif; margin: 16px; }
+    #player { position: relative; width: 640px; max-width: 100%; aspect-ratio: 16 / 9; background: #000; }
+    #content, #ads { position: absolute; inset: 0; width: 100%; height: 100%; }
+    button { margin: 12px 0; font-size: 16px; padding: 8px 20px; }
+    pre { white-space: pre-wrap; font-size: 12px; background: #f4f4f4; padding: 8px; }
+  </style>
+</head>
+<body>
+  <div id="player">
+    <video id="content" playsinline src="https://storage.googleapis.com/gvabox/media/samples/stock.mp4"></video>
+    <div id="ads"></div>
+  </div>
+  <button id="play">Play</button>
+  <pre id="log"></pre>
+  <script src="https://imasdk.googleapis.com/js/sdkloader/ima3.js"></script>
+  <script type="module" src="./host.ts"></script>
+</body>
+</html>
