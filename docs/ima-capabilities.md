@@ -1,0 +1,72 @@
+# IMA HTML5 SIMID capabilities
+
+Measured with `probe/` (plan 1, Task 5). One table per browser. Spec §4 gate: if
+`requestResize` is refused or has no visible effect on **every** target, stop and
+report to the owner before the Player track.
+
+**Gate status: passed on Chrome desktop** (resize honoured and visibly applied).
+Safari desktop, Android Chrome and iOS Safari are still to run (see "Pending").
+
+## Chrome 157 desktop (macOS) — IMA SDK 3.799.0 — 2026-11-14
+
+Setup: `https://localhost:5173/probe/`, VAST by `adTagUrl`, default VPAID mode (1),
+`chrome://flags/#local-network-access-check` **disabled** (see "Local testing").
+
+### `Player:init` environment
+
+| Field | Value |
+|---|---|
+| `version` | `"1.0"` |
+| `videoDimensions` / `creativeDimensions` | 640×360 at 0,0 (both) |
+| `fullscreen` / `fullscreenAllowed` | false / true |
+| `variableDurationAllowed` | true |
+| `skippableState` | `notSkippable` |
+| `navigationSupport` | `adHandles` |
+| `creativeData.adParameters` | `not json` delivered verbatim; init resolved, no AdError 1212 |
+
+### Creative requests
+
+| Request | Result | Observed effect |
+|---|---|---|
+| `requestResize` (spec args: `mediaDimensions` + `videoDimensions` + `creativeDimensions`) | **reject 1211** "Invalid message arguments." | none |
+| `requestResize` + `fullscreen: false` | **resolve** | ad `<video>` moved 16,16 640×360 → 272,16 384×216 (60 %, top-right); no `Player:resize` sent |
+| `requestResize` back to full size + `fullscreen` | resolve | `<video>` back to 640×360 |
+| `requestPause` / `requestPlay` | resolve / resolve | AdEvent pause / resume; `Media:pause` / `Media:play` |
+| `requestChangeVolume` (mute, unmute) | **reject 1203** "Unsupported event type" | none |
+| `requestFullscreen` / `requestExitFullscreen` | **reject 1203** "Unsupported event type" | none |
+| `requestChangeAdDuration` (+10 s) | resolve | AdEvent durationChange |
+| `getMediaState` | resolve | includes an extra `ended` field; `duration` 180.63 disagreed with `Media:durationchange` (115.32) |
+| `clickThru` (`playerHandles: true`) | resolve | AdEvent click, then IMA paused the ad |
+| `requestNavigation` (`https://example.com/`) | resolve | not checked whether a window opened (`navigationSupport` is `adHandles`) |
+| `requestSkip` | resolve | `Player:adSkipped`, then AdEvent skip / allAdsCompleted, although `skippableState` was `notSkippable` |
+
+### Player → creative traffic
+
+- `Media:timeupdate`: mean interval **266 ms** (first 20 events).
+- Seen: `Media:durationchange`, `Media:play`, `Media:pause`, `Player:log` (`"pp"`), `Player:adSkipped`.
+- **Never seen:** `Player:resize` (not even after a granted resize), `Media:volumechange`.
+- Messages arrive from `window.parent`, so `connectToParent`'s source check holds.
+
+### What this means for plan 2 (runtime / Player track)
+
+- **Shrink video works**, but only if `requestResize` carries `fullscreen`. The library now always sends it.
+- IMA sends no `Player:resize` after a granted resize. The runtime must apply the layout it asked for once the request resolves, not wait for a resize message.
+- **Mute/unmute and fullscreen are not supported** by IMA HTML5. These Player-track events always take their fallback on this player.
+- Extend ad duration, pause/play, click-through and skip are usable.
+- Don't trust `getMediaState().duration`; track `Media:durationchange` instead.
+- A 266 ms time update means layer in/out times can be up to ~0.27 s late unless the runtime interpolates between updates.
+
+## Local testing: Chrome Local Network Access
+
+Chrome blocks IMA's iframe (`imasdk.googleapis.com`, a public origin) from fetching
+`localhost`, because the iframe does not delegate the `local-network-access`
+permission. The symptom is **AdError 1005 within ~0.1 s, with no request sent**.
+Locally, either disable `chrome://flags/#local-network-access-check` or serve the
+probe from a public HTTPS host. Production is unaffected, since exported bundles
+live on a public CDN.
+
+## Pending
+
+- Safari desktop, Chrome Android, iOS Safari. Phones and Safari need the probe on a
+  public HTTPS host (`vite build`, then upload).
+- `requestStop` path on real IMA (the probe ends with `requestSkip`).

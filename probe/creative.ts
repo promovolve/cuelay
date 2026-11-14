@@ -9,7 +9,11 @@ const report: {
 } = { ua: navigator.userAgent, steps: [], timeupdate: { count: 0 }, resizes: [], inbound: [] };
 
 const out = document.getElementById('out')!;
-const show = () => { out.textContent = JSON.stringify(report, null, 1); };
+const show = () => {
+  out.textContent = JSON.stringify(report, null, 1);
+  // The host page keeps the last report after IMA destroys this frame (storage is partitioned here).
+  window.top?.postMessage({ cuelayProbe: report }, '*');
+};
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 const session = connectToParent({
@@ -46,9 +50,18 @@ async function run() {
   const c = env.creativeDimensions;
   // shrink to 60 %, anchored top-right of the creative area
   const small: Dimensions = { x: c.width - Math.round(v.width * 0.6), y: 0, width: Math.round(v.width * 0.6), height: Math.round(v.height * 0.6) };
-  const resizesBefore = report.resizes.length;
-  await step('requestResize 60% top-right', () => session.request('Creative:requestResize', { mediaDimensions: small, creativeDimensions: c }));
-  report.steps.at(-1)!.extra = { playerResizeFollowed: report.resizes.length > resizesBefore };
+  const resize = async (name: string, args: object) => {
+    const before = report.resizes.length;
+    await step(name, () => session.request('Creative:requestResize', args as never));
+    const s = report.steps.at(-1)!;
+    s.extra = { ...(s.extra as object), playerResizeFollowed: report.resizes.length > before };
+  };
+  // Spec IDL args (session adds videoDimensions on the wire)…
+  await resize('requestResize 60% (spec args)', { mediaDimensions: small, creativeDimensions: c });
+  // …and IMA's own sample shape, which also sends `fullscreen`.
+  await resize('requestResize 60% (+fullscreen)', { mediaDimensions: small, creativeDimensions: c, fullscreen: env.fullscreen });
+  await wait(4000); // hold the shrunk state so the host's video-size log and a screenshot can see it
+  await resize('requestResize restore (+fullscreen)', { mediaDimensions: v, creativeDimensions: c, fullscreen: env.fullscreen });
   await step('requestPause', () => session.request('Creative:requestPause', {}));
   await step('requestPlay', () => session.request('Creative:requestPlay', {}));
   await step('requestChangeVolume mute', () => session.request('Creative:requestChangeVolume', { volume: 0, muted: true }));

@@ -11,6 +11,22 @@ const log = (s: string) => { logEl.textContent += `${(performance.now() / 1000).
 
 log(`IMA SDK ${google.ima.VERSION}  UA ${navigator.userAgent}`);
 
+// The creative posts its report here; keep the last one (window.cuelayProbe, #report).
+addEventListener('message', e => {
+  if (e.origin !== location.origin || !e.data?.cuelayProbe) return;
+  (window as any).cuelayProbe = e.data.cuelayProbe;
+  $('report').textContent = JSON.stringify(e.data.cuelayProbe, null, 1);
+});
+
+// Log every on-screen size change of the player's video elements: the objective check for "shrink".
+let lastSizes = '';
+setInterval(() => {
+  const sizes = [...$('player').querySelectorAll('video')]
+    .map(v => { const r = v.getBoundingClientRect(); return `${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.width)}x${Math.round(r.height)}${v.paused ? ' paused' : ''}`; })
+    .join(' | ');
+  if (sizes !== lastSizes) log(`video ${(lastSizes = sizes)}`);
+}, 200);
+
 // ?vpaid=enabled|insecure|disabled (default: leave IMA's default). SIMID support may hinge on it.
 const vpaid = new URLSearchParams(location.search).get('vpaid')?.toUpperCase();
 if (vpaid) google.ima.settings.setVpaidMode(google.ima.ImaSdkSettings.VpaidMode[vpaid]);

@@ -79,7 +79,11 @@ export class SimidSession {
     const a = args as Record<string, unknown>;
     if (type === 'Creative:requestNavigation' && !isHttpUrl(a.uri)) return fail('invalid url');
     if (type === 'Creative:clickThru' && a.url !== undefined && !isHttpUrl(a.url)) return fail('invalid url');
-    const wire = type === 'Creative:requestResize' ? { ...a, videoDimensions: a.mediaDimensions } : a;
+    // IMA HTML5 rejects requestResize without `fullscreen` (1211) and its sample reads videoDimensions;
+    // the spec IDL names mediaDimensions. Send all three.
+    const wire = type === 'Creative:requestResize'
+      ? { ...a, videoDimensions: a.mediaDimensions, fullscreen: a.fullscreen ?? this._env?.environmentData.fullscreen ?? false }
+      : a;
     const noReply = NO_REPLY.includes(type);
     const r = await this.send(PREFIX + type, wire, !noReply);
     // A granted requestStop/requestSkip is followed by Player:adStopped/adSkipped (SIMID §6.9.6, §6.9.2),

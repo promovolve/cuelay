@@ -312,11 +312,13 @@ describe('requests', () => {
     await expect(p).resolves.toMatchObject({ ok: true });
   });
 
-  test('requestResize sends mediaDimensions and videoDimensions', async () => {
+  test('requestResize always sends fullscreen (IMA rejects it without: 1211)', async () => {
     const { s, last } = await ready();
     const d = { x: 0, y: 0, width: 10, height: 10 };
     s.request('Creative:requestResize', { mediaDimensions: d, creativeDimensions: d });
-    expect(last().args).toEqual({ mediaDimensions: d, videoDimensions: d, creativeDimensions: d });
+    expect(last().args).toEqual({ mediaDimensions: d, videoDimensions: d, creativeDimensions: d, fullscreen: false });
+    s.request('Creative:requestResize', { mediaDimensions: d, creativeDimensions: d, fullscreen: true });
+    expect(last().args).toMatchObject({ fullscreen: true });
   });
 
   test('getMediaState validates the response', async () => {

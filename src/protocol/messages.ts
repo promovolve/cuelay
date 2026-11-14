@@ -101,9 +101,9 @@ export type CreativeRequestArgs = {
   'Creative:requestSkip': Empty;
   'Creative:requestStop': Empty;
   'Creative:requestNavigation': { uri: string };
-  // Spec IDL names it mediaDimensions; IMA's own sample sends videoDimensions,
-  // so the session sends both on the wire.
-  'Creative:requestResize': { mediaDimensions: Dimensions; creativeDimensions: Dimensions };
+  // Spec IDL names it mediaDimensions; IMA's own sample sends videoDimensions, so the session sends
+  // both. IMA also requires `fullscreen` (probe, IMA 3.799); omitted → the player's last-known state.
+  'Creative:requestResize': { mediaDimensions: Dimensions; creativeDimensions: Dimensions; fullscreen?: boolean };
   'Creative:reportTracking': { trackingUrls: string[] };
   'Creative:fatalError': { errorCode: number; errorMessage: string };
 };
