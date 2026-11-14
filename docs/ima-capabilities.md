@@ -4,8 +4,8 @@ Measured with `probe/` (plan 1, Task 5). One table per browser. Spec §4 gate: i
 `requestResize` is refused or has no visible effect on **every** target, stop and
 report to the owner before the Player track.
 
-**Gate status: passed on Chrome desktop** (resize honoured and visibly applied).
-Safari desktop, Android Chrome and iOS Safari are still to run (see "Pending").
+**Gate status: passed on Chrome and Safari desktop** (resize honoured and visibly applied).
+Android Chrome and iOS Safari are still to run (see "Pending").
 
 ## Chrome 157 desktop (macOS) — IMA SDK 3.799.0 — 2026-11-14
 
@@ -57,6 +57,17 @@ Setup: `https://localhost:5173/probe/`, VAST by `adTagUrl`, default VPAID mode (
 - Don't trust `getMediaState().duration`; track `Media:durationchange` instead.
 - A 266 ms time update means layer in/out times can be up to ~0.27 s late unless the runtime interpolates between updates.
 
+## Safari 18.6 desktop (macOS) — IMA SDK 3.799.0 — 2026-11-14
+
+Setup: built probe on R2 (`https://pub-…r2.dev/probe/index.html`), VAST as adsResponse, default VPAID mode.
+
+**Identical to Chrome desktop** in every row: same `Player:init` environment (including
+`notSkippable` / `adHandles` and non-JSON AdParameters resolving); `requestResize` resolves and is
+visibly applied (`<video>` 640×360 → 272,16 384×216, then restored); volume and fullscreen reject
+1203; pause/play, changeAdDuration, clickThru, requestNavigation and requestSkip resolve; no
+`Player:resize`, no `Media:volumechange`; `getMediaState().duration` 180.63 vs `Media:durationchange`
+115.315. `Media:timeupdate` mean interval **251 ms**.
+
 ## Local testing: Chrome Local Network Access
 
 Chrome blocks IMA's iframe (`imasdk.googleapis.com`, a public origin) from fetching
@@ -77,4 +88,4 @@ about 30 s for `allAdsCompleted`, then **Copy results**.
 
 ## Pending
 
-- Safari desktop, Chrome Android, iOS Safari (built probe on a public HTTPS host).
+- Chrome Android, iOS Safari (built probe on a public HTTPS host).
