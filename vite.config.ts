@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vitest/config';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 
-const VAST = 'probe/vast.xml';
+// Every probe/*.xml is a VAST: vast.xml (capability probe), sample.xml (runtime sample).
+const VASTS = readdirSync('probe').filter(f => f.endsWith('.xml')).map(f => `probe/${f}`);
 
 // Dev: serves the VAST with {{BASE}}/{{QUERY}} filled in and the CORS headers IMA needs when it
 // fetches the tag itself (credentialed request from imasdk.googleapis.com).
@@ -10,7 +11,7 @@ const VAST = 'probe/vast.xml';
 const probeVast = (): Plugin => ({
   name: 'probe-vast',
   configureServer(server) {
-    server.middlewares.use('/' + VAST, (req, res) => {
+    for (const VAST of VASTS) server.middlewares.use('/' + VAST, (req, res) => {
       const origin = req.headers.origin;
       if (origin) {
         res.setHeader('Access-Control-Allow-Origin', origin);
@@ -29,7 +30,7 @@ const probeVast = (): Plugin => ({
     });
   },
   generateBundle() {
-    this.emitFile({ type: 'asset', fileName: VAST, source: readFileSync(VAST, 'utf8') });
+    for (const VAST of VASTS) this.emitFile({ type: 'asset', fileName: VAST, source: readFileSync(VAST, 'utf8') });
   },
 });
 
@@ -38,7 +39,7 @@ const probeVast = (): Plugin => ({
 export default defineConfig({
   plugins: process.env.HTTP ? [probeVast()] : [basicSsl(), probeVast()],
   base: './', // the built probe works under any bucket prefix
-  build: { rollupOptions: { input: { probe: 'probe/index.html', creative: 'probe/creative.html' } } },
+  build: { rollupOptions: { input: { probe: 'probe/index.html', creative: 'probe/creative.html', overlay: 'probe/overlay.html' } } },
   // CORS for the VAST is set by probeVast; Vite's own `*` would break IMA's credentialed fetch.
   server: { cors: false },
   test: { environment: 'node', globals: true },

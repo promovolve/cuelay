@@ -62,7 +62,9 @@ function onError(e: any) {
 // Static host (built probe): nothing fills the VAST and IMA's own fetch would need bucket CORS,
 // so fill it here and always pass it as adsResponse. The page query is forwarded to the creative.
 const request = new google.ima.AdsRequest();
-const tagUrl = new URL('./vast.xml' + location.search, location.href).href;
+// ?vast=sample loads sample.xml (the runtime sample creative); default vast.xml (capability probe).
+const vastName = /^[\w-]+$/.test(params.get('vast') ?? '') ? params.get('vast') : 'vast';
+const tagUrl = new URL(`./${vastName}.xml${location.search}`, location.href).href;
 const vast = await (await fetch(tagUrl)).text();
 if (vast.includes('{{BASE}}') || params.get('load') === 'response') {
   request.adsResponse = vast.replaceAll('{{BASE}}', new URL('./', location.href).href).replaceAll('{{QUERY}}', location.search);

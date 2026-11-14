@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cuelay overlay (sample)</title>
+  <style>html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }</style>
+</head>
+<body>
+  <!-- Sample creative for the runtime end-to-end run (plan 2, Task 6). -->
+  <script type="application/json" id="cuelay-creative">
+{
+  "version": 1,
+  "frame": { "width": 640, "height": 360 },
+  "duration": 115.3,
+  "fonts": [],
+  "layers": [
+    { "id": "logo", "name": "Logo", "box": { "x": 16, "y": 16, "width": 140, "height": 36, "h": "start", "v": "start" },
+      "timing": { "in": 0, "out": 60 }, "enter": "fade", "exit": "fade",
+      "style": { "fill": "rgba(0,0,0,.6)", "radius": 6 },
+      "content": { "kind": "text", "text": "CUELAY", "style": { "family": "system-ui, sans-serif", "size": 20, "weight": 700, "color": "#fff", "align": "center", "lineHeight": 1.8 } } },
+    { "id": "side", "name": "Side panel", "box": { "x": 16, "y": 64, "width": 224, "height": 280, "h": "start", "v": "both" },
+      "timing": { "event": "s" }, "enter": "slide-right", "exit": "fade",
+      "style": { "fill": "#1a73e8", "radius": 8 },
+      "content": { "kind": "text", "text": "Shrink granted: this panel uses the freed space.", "style": { "family": "system-ui, sans-serif", "size": 18, "weight": 600, "color": "#fff", "align": "left", "lineHeight": 1.4 } } },
+    { "id": "c1", "name": "Question", "box": { "x": 170, "y": 80, "width": 300, "height": 200, "h": "center", "v": "center" },
+      "timing": { "event": "p" }, "enter": "pop", "exit": "fade",
+      "style": { "fill": "#fff", "radius": 12 },
+      "content": { "kind": "card", "question": "Which do you prefer?", "choices": ["Coffee", "Tea"], "skip": "Skip",
+        "text": { "family": "system-ui, sans-serif", "size": 18, "weight": 600, "color": "#202124", "align": "left", "lineHeight": 1.3 },
+        "choice": { "fill": "#e8f0fe", "color": "#1a73e8", "radius": 8 } } },
+    { "id": "muted", "name": "Mute note", "box": { "x": 16, "y": 300, "width": 200, "height": 40, "h": "start", "v": "end" },
+      "timing": { "event": "m" }, "enter": "none", "exit": "none",
+      "style": { "fill": "#d93025" },
+      "content": { "kind": "text", "text": "MUTE granted", "style": { "family": "system-ui, sans-serif", "size": 16, "weight": 700, "color": "#fff", "align": "center", "lineHeight": 2.5 } } },
+    { "id": "fs", "name": "Fullscreen note", "box": { "x": 224, "y": 300, "width": 220, "height": 40, "h": "start", "v": "end" },
+      "timing": { "event": "f" }, "enter": "none", "exit": "none",
+      "style": { "fill": "#d93025" },
+      "content": { "kind": "text", "text": "FULLSCREEN granted", "style": { "family": "system-ui, sans-serif", "size": 16, "weight": 700, "color": "#fff", "align": "center", "lineHeight": 2.5 } } },
+    { "id": "cta", "name": "CTA", "box": { "x": 484, "y": 300, "width": 140, "height": 40, "h": "end", "v": "end" },
+      "timing": { "in": 3, "out": 40 }, "enter": "slide-up", "exit": "fade",
+      "style": { "fill": "#fbbc04", "radius": 20 }, "click": {},
+      "content": { "kind": "text", "text": "Learn more →", "style": { "family": "system-ui, sans-serif", "size": 16, "weight": 700, "color": "#202124", "align": "center", "lineHeight": 2.5 } } },
+    { "id": "thanks", "name": "End card", "box": { "x": 120, "y": 110, "width": 400, "height": 140, "h": "center", "v": "center" },
+      "timing": { "event": "x" }, "enter": "fade", "exit": "fade",
+      "style": { "fill": "#fff", "radius": 12 },
+      "content": { "kind": "text", "text": "Thanks for watching", "style": { "family": "system-ui, sans-serif", "size": 28, "weight": 700, "color": "#202124", "align": "center", "lineHeight": 5 } } }
+  ],
+  "events": [
+    { "id": "s", "type": "shrink", "at": 5, "duration": 6, "scale": 0.6, "corner": "top-right", "fallback": "showAnyway" },
+    { "id": "p", "type": "pause", "at": 14, "duration": 8, "fallback": "showAnyway" },
+    { "id": "m", "type": "mute", "at": 24, "duration": 3, "fallback": "skip" },
+    { "id": "f", "type": "fullscreen", "at": 28, "duration": 2, "fallback": "skip" },
+    { "id": "x", "type": "extend", "by": 5, "fallback": "showAnyway" }
+  ]
+}
+  </script>
+  <script type="module" src="../src/runtime/main.ts"></script>
+</body>
+</html>
