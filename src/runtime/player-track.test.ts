@@ -1,0 +1,189 @@
+import { PlayerTrack } from './player-track';
+import { MediaClock } from './timing';
+import { pair, type Policy } from '../protocol/fake-player';
+import type { CreativeRequest, EnvironmentData } from '../protocol/messages';
+import type { Fallback, PlayerEvent } from '../creative/creative';
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+const flush = () => vi.advanceTimersByTimeAsync(0);
+
+const shrink = (fallback: Fallback = 'showAnyway'): PlayerEvent =>
+  ({ id: 's', type: 'shrink', at: 5, duration: 6, scale: 0.6, corner: 'top-right', fallback });
+const pause: PlayerEvent = { id: 'p', type: 'pause', at: 14, duration: 8, fallback: 'showAnyway' };
+const extend = (fallback: Fallback = 'showAnyway'): PlayerEvent => ({ id: 'x', type: 'extend', by: 5, fallback });
+
+async function setup(
+  events: PlayerEvent[],
+  env: Partial<EnvironmentData> = {},
+  policy: Partial<Record<CreativeRequest, Policy>> = {},
+) {
+  const { session, player } = pair({}, {}, { env, policy });
+  void session.start();
+  await flush();
+  await player.init('{}');
+  await player.startCreative();
+  const clock = new MediaClock();
+  const track = new PlayerTrack(events, { session, clock, now: () => Date.now(), videoDuration: () => 30 });
+  const sent = (type: CreativeRequest | 'Creative:log') => player.received.filter(m => m.type === `SIMID:${type}`);
+  return { session, player, clock, track, sent };
+}
+
+test('shrink requests, shows, restores', async () => {
+  const { track, sent } = await setup([shrink()]);
+  track.tick(4.9);
+  await flush();
+  expect(sent('Creative:requestResize')).toHaveLength(0);
+  expect(track.phase('s', 4.9)).toBe('before');
+  track.tick(5);
+  await flush();
+  expect(sent('Creative:requestResize').map(m => m.args.mediaDimensions)).toEqual([{ x: 256, y: 0, width: 384, height: 216 }]);
+  expect(track.phase('s', 5)).toBe('on');
+  track.tick(11);
+  await flush();
+  expect(sent('Creative:requestResize').map(m => m.args.mediaDimensions)[1]).toEqual({ x: 0, y: 0, width: 640, height: 360 });
+  expect(track.phase('s', 11)).toBe('after');
+});
+
+test('fires each event once', async () => {
+  const { track, sent } = await setup([shrink()]);
+  for (let i = 0; i < 5; i++) track.tick(5);
+  await flush();
+  for (let i = 0; i < 5; i++) track.tick(5.1);
+  await flush();
+  expect(sent('Creative:requestResize')).toHaveLength(1);
+});
+
+test('refused showAnyway follows the window; refused skip hides', async () => {
+  const reject = { 'Creative:requestResize': 'reject' } as const;
+  const a = await setup([shrink('showAnyway')], {}, reject);
+  a.track.tick(5);
+  await flush();
+  expect([a.track.phase('s', 4), a.track.phase('s', 6), a.track.phase('s', 11)]).toEqual(['before', 'on', 'after']);
+  expect(a.sent('Creative:log').map(m => m.args.message)).toEqual([expect.stringMatching(/refused shrink s/)]);
+  const b = await setup([shrink('skip')], {}, reject);
+  b.track.tick(5);
+  await flush();
+  expect(b.track.phase('s', 6)).toBe('after');
+});
+
+test('timeout counts as refused', async () => {
+  const { track } = await setup([shrink()], {}, { 'Creative:requestResize': 'ignore' });
+  track.tick(5);
+  await flush();
+  expect(track.phase('s', 6)).toBe('before'); // still pending
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(track.phase('s', 6)).toBe('on'); // refused, showAnyway window
+  track.tick(11);
+  await flush();
+  expect(track.phase('s', 11)).toBe('after');
+});
+
+test('pause freezes the clock without Media:pause', async () => {
+  const { track, clock, sent } = await setup([pause]);
+  clock.sync(14, Date.now());
+  track.tick(14);
+  await flush();
+  expect(sent('Creative:requestPause')).toHaveLength(1);
+  expect(track.phase('p', 14)).toBe('on');
+  const frozen = clock.time(Date.now());
+  await vi.advanceTimersByTimeAsync(7000);
+  expect(clock.time(Date.now())).toBe(frozen);
+  expect(sent('Creative:requestPlay')).toHaveLength(0);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(sent('Creative:requestPlay')).toHaveLength(1);
+  expect(track.phase('p', frozen)).toBe('after');
+  const resumedAt = clock.time(Date.now());
+  await vi.advanceTimersByTimeAsync(200);
+  expect(clock.time(Date.now())).toBeCloseTo(resumedAt + 0.2);
+});
+
+test('resume ends a pause early, once', async () => {
+  const { track, sent } = await setup([pause]);
+  track.tick(14);
+  await flush();
+  track.resume('p');
+  track.resume('p');
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(sent('Creative:requestPlay')).toHaveLength(1);
+});
+
+test('resume on a refused pause does nothing', async () => {
+  const { track, sent } = await setup([pause], {}, { 'Creative:requestPause': 'reject' });
+  track.tick(14);
+  await flush();
+  track.resume('p');
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(sent('Creative:requestPlay')).toHaveLength(0);
+});
+
+test('fullscreen not allowed → refused without a request', async () => {
+  const fs: PlayerEvent = { id: 'f', type: 'fullscreen', at: 1, duration: 2, fallback: 'showAnyway' };
+  const { track, sent } = await setup([fs], { fullscreenAllowed: false });
+  track.tick(1);
+  await flush();
+  expect(sent('Creative:requestFullscreen')).toHaveLength(0);
+  expect(track.phase('f', 1.5)).toBe('on');
+});
+
+test('fullscreen allowed requests then exits', async () => {
+  const fs: PlayerEvent = { id: 'f', type: 'fullscreen', at: 1, duration: 2, fallback: 'skip' };
+  const { track, sent } = await setup([fs]);
+  track.tick(1);
+  await flush();
+  track.tick(3);
+  await flush();
+  expect([sent('Creative:requestFullscreen').length, sent('Creative:requestExitFullscreen').length]).toEqual([1, 1]);
+});
+
+test('mute sends muted true then false', async () => {
+  const mute: PlayerEvent = { id: 'm', type: 'mute', at: 2, duration: 3, fallback: 'skip' };
+  const { track, sent } = await setup([mute]);
+  track.tick(2);
+  await flush();
+  track.tick(5);
+  await flush();
+  expect(sent('Creative:requestChangeVolume').map(m => m.args.muted)).toEqual([true, false]);
+});
+
+test('extend: requests at the first tick, shows after the video ends, then stops', async () => {
+  const { track, sent } = await setup([extend()]);
+  track.tick(0);
+  await flush();
+  expect(sent('Creative:requestChangeAdDuration').map(m => m.args.duration)).toEqual([35]);
+  expect(track.phase('x', 29)).toBe('before');
+  track.ended();
+  expect(track.phase('x', 30)).toBe('on');
+  await vi.advanceTimersByTimeAsync(4900);
+  expect(sent('Creative:requestStop')).toHaveLength(0);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(sent('Creative:requestStop')).toHaveLength(1);
+});
+
+test('extend not allowed + showAnyway shows over the last `by` seconds', async () => {
+  const { track, sent } = await setup([extend()], { variableDurationAllowed: false });
+  track.tick(0);
+  await flush();
+  expect(sent('Creative:requestChangeAdDuration')).toHaveLength(0);
+  expect([track.phase('x', 24), track.phase('x', 26), track.phase('x', 30)]).toEqual(['before', 'on', 'after']);
+});
+
+test('missed window goes to done', async () => {
+  const { track, sent } = await setup([shrink()]);
+  track.tick(20);
+  await flush();
+  expect(sent('Creative:requestResize')).toHaveLength(0);
+  expect(track.phase('s', 20)).toBe('after');
+});
+
+test('destroy during an active pause sends nothing after', async () => {
+  const { track, player } = await setup([pause]);
+  track.tick(14);
+  await flush();
+  const count = player.received.length;
+  track.destroy();
+  track.tick(30);
+  track.resume('p');
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(player.received).toHaveLength(count);
+});
