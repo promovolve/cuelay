@@ -1,0 +1,167 @@
+// @vitest-environment happy-dom
+import { mountOverlay, type OverlayOptions } from './overlay';
+import { pair, type FakePlayerOptions } from '../protocol/fake-player';
+import { fixture } from '../creative/fixture';
+import type { Creative, Layer } from '../creative/creative';
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  document.head.innerHTML = '';
+  document.body.innerHTML = '';
+});
+afterEach(() => vi.useRealTimers());
+const flush = () => vi.advanceTimersByTimeAsync(0);
+
+async function setup(creative: unknown, playerOpts: Partial<FakePlayerOptions> = {}, opts: Partial<OverlayOptions> = {}) {
+  let p!: ReturnType<typeof pair>;
+  const root = document.body.appendChild(document.createElement('div'));
+  const overlay = mountOverlay({
+    root,
+    read: () => creative,
+    connect: h => { p = pair({}, h, playerOpts); void p.session.start(); return p.session; },
+    now: () => Date.now(),
+    ...opts,
+  });
+  await flush();
+  const sent = (type: string) => p.player.received.filter(m => m.type === `SIMID:${type}`);
+  const layer = (id: string) => root.querySelector<HTMLElement>(`[data-layer="${id}"]`)!;
+  return { player: p.player, root, overlay, sent, layer };
+}
+
+async function started(creative: Creative, playerOpts: Partial<FakePlayerOptions> = {}, opts: Partial<OverlayOptions> = {}, clickThruUrl?: string) {
+  const s = await setup(creative, playerOpts, opts);
+  expect((await s.player.init('{}', clickThruUrl)).type).toBe('resolve');
+  expect((await s.player.startCreative()).type).toBe('resolve');
+  return s;
+}
+
+const card = (over: Partial<Layer> = {}): Layer => ({
+  ...fixture().layers[0],
+  id: 'c1',
+  timing: { event: 'p' },
+  content: {
+    kind: 'card', question: 'Q?', choices: ['A', 'B'],
+    text: { family: 'sans-serif', size: 16, weight: 400, color: '#000', align: 'left', lineHeight: 1.2 },
+    choice: { fill: '#eee', color: '#000', radius: 4 },
+  },
+  ...over,
+});
+const withPause = () => fixture({ events: [{ id: 'p', type: 'pause', at: 1, duration: 8, fallback: 'showAnyway' }], layers: [card()] });
+
+test('invalid creative rejects init and renders nothing', async () => {
+  const { player, root } = await setup({});
+  expect((await player.init('{}')).type).toBe('reject');
+  expect(root.innerHTML).toBe('');
+});
+
+test('bad JSON rejects init', async () => {
+  const { player, root } = await setup(undefined, {}, { read: () => JSON.parse('{oops') });
+  expect((await player.init('{}')).type).toBe('reject');
+  expect(root.innerHTML).toBe('');
+});
+
+test('time updates drive visibility', async () => {
+  const { player, layer } = await started(fixture());
+  expect(layer('t1').dataset.phase).toBe('before');
+  player.notify('Media:timeupdate', { currentTime: 1.5 });
+  await flush();
+  expect(layer('t1').dataset.phase).toBe('on');
+  player.notify('Media:timeupdate', { currentTime: 2.1 });
+  await flush();
+  expect(layer('t1').dataset.phase).toBe('after');
+});
+
+test('refusing player: skip-fallback layers never show', async () => {
+  const c = fixture({ events: [{ id: 's', type: 'shrink', at: 1, duration: 3, scale: 0.6, corner: 'top-right', fallback: 'skip' }] });
+  c.layers.push({ ...c.layers[0], id: 'side', timing: { event: 's' } });
+  const { player, layer } = await started(c);
+  player.refuseAll = true;
+  const seen = new Set<string>();
+  for (let t = 0; t <= 6; t += 0.25) {
+    player.notify('Media:timeupdate', { currentTime: t });
+    await vi.advanceTimersByTimeAsync(250);
+    seen.add(layer('side').dataset.phase!);
+  }
+  expect(seen.has('on')).toBe(false);
+  expect(seen.has('after')).toBe(true);
+});
+
+describe('click', () => {
+  const clickable = (url?: string) => {
+    const c = fixture();
+    c.layers[0].click = url ? { url } : {};
+    return c;
+  };
+  async function clickAt(c: Creative, navigationSupport: 'playerHandles' | 'adHandles' | 'notSupported', clickThruUrl?: string) {
+    const opened: string[] = [];
+    const s = await started(c, { env: { navigationSupport } }, { openWindow: u => opened.push(u) }, clickThruUrl);
+    s.player.notify('Media:timeupdate', { currentTime: 1.5 });
+    await flush();
+    s.layer('t1').click();
+    await flush();
+    return { opened, clicks: s.sent('Creative:clickThru').map(m => m.args) };
+  }
+
+  test('playerHandles: the player navigates', async () => {
+    const r = await clickAt(clickable(), 'playerHandles', 'https://vast.example/');
+    expect(r.opened).toEqual([]);
+    expect(r.clicks).toEqual([expect.objectContaining({ playerHandles: true, url: 'https://vast.example/' })]);
+  });
+
+  test('adHandles: open once, then tell the player', async () => {
+    const r = await clickAt(clickable(), 'adHandles', 'https://vast.example/');
+    expect(r.opened).toEqual(['https://vast.example/']);
+    expect(r.clicks).toEqual([expect.objectContaining({ playerHandles: false, url: 'https://vast.example/' })]);
+  });
+
+  test('notSupported: nothing', async () => {
+    const r = await clickAt(clickable(), 'notSupported', 'https://vast.example/');
+    expect(r).toEqual({ opened: [], clicks: [] });
+  });
+
+  test("a layer's own url wins", async () => {
+    const r = await clickAt(clickable('https://layer.example/'), 'playerHandles', 'https://vast.example/');
+    expect(r.clicks).toEqual([expect.objectContaining({ url: 'https://layer.example/' })]);
+  });
+
+  test('no url anywhere: nothing', async () => {
+    const r = await clickAt(clickable(), 'playerHandles');
+    expect(r.clicks).toEqual([]);
+  });
+});
+
+test('answering a pause-bound card resumes and logs only ids', async () => {
+  const { player, layer, sent } = await started(withPause());
+  player.notify('Media:timeupdate', { currentTime: 1 });
+  await flush();
+  expect(sent('Creative:requestPause')).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(layer('c1').dataset.phase).toBe('on');
+  layer('c1').querySelector('button')!.click();
+  await flush();
+  expect(sent('Creative:requestPlay')).toHaveLength(1);
+  expect(sent('Creative:log').map(m => m.args.message)).toEqual(['answer c1 0']);
+  expect(layer('c1').dataset.phase).toBe('after');
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(sent('Creative:requestPlay')).toHaveLength(1);
+});
+
+test('durationchange feeds extend', async () => {
+  const c = fixture({ events: [{ id: 'x', type: 'extend', by: 5, fallback: 'skip' }] });
+  const { player, sent } = await started(c);
+  player.notify('Media:durationchange', { duration: 115.3 });
+  player.notify('Media:timeupdate', { currentTime: 0.1 });
+  await flush();
+  expect(sent('Creative:requestChangeAdDuration').map(m => m.args.duration)).toEqual([120.3]);
+});
+
+test('ad stopped mid-pause', async () => {
+  const { player, root } = await started(withPause());
+  player.notify('Media:timeupdate', { currentTime: 1 });
+  await vi.advanceTimersByTimeAsync(100);
+  expect((await player.stop()).type).toBe('resolve');
+  expect(root.innerHTML).toBe('');
+  const count = player.received.length;
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(player.received).toHaveLength(count);
+});

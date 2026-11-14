@@ -2,6 +2,7 @@
 import {
   PREFIX, PLAYER_ERROR, NO_REPLY, parseEnvelope,
   type CreativeRequest, type Dimensions, type EnvironmentData, type Envelope, type MediaState,
+  type PlayerNotification,
 } from './messages';
 import { SimidSession, type SessionHandlers, type SessionOptions } from './session';
 
@@ -79,6 +80,9 @@ export class FakePlayer {
   startCreative(): Promise<Reply> { return this.request('Player:startCreative', {}); }
 
   timeupdate(currentTime: number): void { this.send(PREFIX + 'Media:timeupdate', { currentTime }); }
+
+  /** Any notification the player sends without expecting an answer (Media:*, Player:log, …). */
+  notify(type: PlayerNotification, args: object = {}): void { this.send(PREFIX + type, args); }
 
   resize(video: Dimensions, creative: Dimensions, fullscreen = false): Promise<Reply> {
     return this.request('Player:resize', { videoDimensions: video, creativeDimensions: creative, fullscreen });
