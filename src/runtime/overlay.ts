@@ -119,7 +119,11 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void } {
   session.on('Media:timeupdate', ({ currentTime }) => { clock.sync(currentTime, now()); frame(); });
   session.on('Media:pause', () => clock.pause(now()));
   session.on('Media:play', () => clock.play(now()));
-  session.on('Media:durationchange', ({ duration }) => { videoDuration = duration; });
+  session.on('Media:durationchange', ({ duration }) => {
+    if (!(duration > 0) || duration === videoDuration) return;
+    videoDuration = duration;
+    track?.durationChanged();
+  });
   session.on('Media:ended', () => track?.ended());
   session.on('Player:adStopped', destroy);
   session.on('Player:adSkipped', destroy);

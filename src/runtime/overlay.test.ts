@@ -155,6 +155,17 @@ test('durationchange feeds extend', async () => {
   expect(sent('Creative:requestChangeAdDuration').map(m => m.args.duration)).toEqual([120.3]);
 });
 
+test('extend fired before durationchange re-requests with the real duration', async () => {
+  const c = fixture({ events: [{ id: 'x', type: 'extend', by: 5, fallback: 'skip' }] });
+  const { player, sent } = await started(c);
+  player.notify('Media:timeupdate', { currentTime: 0.1 });
+  await flush();
+  player.notify('Media:durationchange', { duration: 0 });
+  player.notify('Media:durationchange', { duration: 37 });
+  await flush();
+  expect(sent('Creative:requestChangeAdDuration').map(m => m.args.duration)).toEqual([35, 42]);
+});
+
 test('ad stopped mid-pause', async () => {
   const { player, root } = await started(withPause());
   player.notify('Media:timeupdate', { currentTime: 1 });

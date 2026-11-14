@@ -80,6 +80,17 @@ test('click only when on and clickable', () => {
   expect(clicked).toEqual(['t1']);
 });
 
+test('clickable layers work from the keyboard', () => {
+  const c = fixture();
+  c.layers[0].click = { url: 'https://example.com/' };
+  const clicked: string[] = [];
+  const s = new Stage(c, root, { click: l => clicked.push(l.id) });
+  s.update(1.5, never);
+  expect(el('t1').tabIndex).toBe(0);
+  el('t1').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+  expect(clicked).toEqual(['t1']);
+});
+
 test('card answers', () => {
   const c = fixture();
   c.layers = [cardLayer({ skip: 'Skip' }), { ...cardLayer(), id: 'c2' }];

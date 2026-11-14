@@ -97,6 +97,8 @@ export class Stage {
     if (layer.click) {
       outer.dataset.click = '';
       outer.setAttribute('role', 'link');
+      outer.tabIndex = 0;
+      outer.addEventListener('keydown', e => { if (e.key === 'Enter') outer.click(); });
       outer.addEventListener('click', e => { if (this.on(layer)) this.handlers.click?.(layer, e); });
     }
 

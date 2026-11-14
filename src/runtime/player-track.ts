@@ -77,6 +77,15 @@ export class PlayerTrack {
     }
   }
 
+  /** The real video duration arrived after extend fired: re-request so the ad isn't cut short. */
+  durationChanged(): void {
+    for (const entry of this.entries.values()) {
+      const { e } = entry;
+      if (e.type !== 'extend' || entry.ended || (entry.state !== 'pending' && entry.state !== 'active')) continue;
+      void this.send('Creative:requestChangeAdDuration', { duration: this.deps.videoDuration() + e.by }, `extend ${e.id}`);
+    }
+  }
+
   destroy(): void {
     this.destroyed = true;
     for (const t of this.timers) clearTimeout(t);
