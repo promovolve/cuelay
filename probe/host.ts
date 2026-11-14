@@ -32,6 +32,9 @@ const params = new URLSearchParams(location.search);
 const vpaid = params.get('vpaid')?.toUpperCase();
 if (vpaid) google.ima.settings.setVpaidMode(google.ima.ImaSdkSettings.VpaidMode[vpaid]);
 log(`vpaidMode ${google.ima.settings.getVpaidMode()} (${vpaid ?? 'default'})`);
+// ?iosplayback=own: IMA plays the ad in its own <video> on iOS instead of reusing the content element.
+if (params.get('iosplayback') === 'own') google.ima.settings.setDisableCustomPlaybackForIOS10Plus(true);
+log(`iOS custom playback disabled: ${google.ima.settings.getDisableCustomPlaybackForIOS10Plus()}`);
 
 const container = new google.ima.AdDisplayContainer($('ads'), video);
 const loader = new google.ima.AdsLoader(container);

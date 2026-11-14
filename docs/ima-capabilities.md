@@ -4,8 +4,8 @@ Measured with `probe/` (plan 1, Task 5). One table per browser. Spec §4 gate: i
 `requestResize` is refused or has no visible effect on **every** target, stop and
 report to the owner before the Player track.
 
-**Gate status: passed on Chrome and Safari desktop** (resize honoured and visibly applied).
-Android Chrome and iOS Safari are still to run (see "Pending").
+**Gate status: passed** (resize honoured and visibly applied on Chrome and Safari desktop).
+**iOS Safari refuses resize** with IMA's default settings (see below). Android Chrome is still to run.
 
 ## Chrome 157 desktop (macOS) — IMA SDK 3.799.0 — 2026-11-14
 
@@ -68,6 +68,24 @@ visibly applied (`<video>` 640×360 → 272,16 384×216, then restored); volume 
 `Player:resize`, no `Media:volumechange`; `getMediaState().duration` 180.63 vs `Media:durationchange`
 115.315. `Media:timeupdate` mean interval **251 ms**.
 
+## iOS Safari (iOS 18.7, Safari 26.6.2, iPhone) — IMA SDK 3.799.0 — 2026-11-14
+
+Setup: built probe on R2, VAST as adsResponse, default VPAID mode, IMA defaults (custom playback on).
+Player 343×193.
+
+- **`requestResize` rejects 1203 "Resize is not supported."** for all three shapes. No visible change.
+- Only **one** `<video>` exists: IMA plays the ad in the page's content element (iOS custom
+  playback, IMA's default on iOS 10+). On desktop IMA used its own second `<video>`.
+- Everything else is identical to desktop: env (`notSkippable`, `adHandles`, non-JSON AdParameters
+  resolve), pause/play, changeAdDuration, clickThru, requestNavigation, requestSkip resolve; volume
+  and fullscreen reject 1203; no `Player:resize`; `getMediaState().duration` 180.63 vs
+  `Media:durationchange` 115.315; `Media:timeupdate` mean **251 ms**.
+- Open question: does resize work with `google.ima.settings.setDisableCustomPlaybackForIOS10Plus(true)`
+  (probe `?iosplayback=own`)? That is a publisher-side setting.
+
+**For plan 2:** "shrink video" must take its fallback on iOS under IMA defaults. The runtime learns
+this from the 1203 reject, not from `Player:init` (env is the same as desktop's).
+
 ## Local testing: Chrome Local Network Access
 
 Chrome blocks IMA's iframe (`imasdk.googleapis.com`, a public origin) from fetching
@@ -82,10 +100,10 @@ live on a public CDN.
 `npm run build`, then upload `dist/` as is (keep `assets/` and `probe/` side by side) to any
 HTTPS static host, and open `<host>/<prefix>/probe/index.html`. The page fills the VAST itself
 and passes it as `adsResponse`, so the bucket needs no CORS setup. `.js` must be served as
-`text/javascript`, since module scripts refuse other types. Query options: `?end=stop` ends with
+`text/javascript`, since module scripts refuse other types. Query options: `?iosplayback=own` (iOS: IMA uses its own `<video>`); `?end=stop` ends with
 `requestStop` instead of `requestSkip`; `?vpaid=enabled|insecure|disabled`. Tap **Play**, wait
 about 30 s for `allAdsCompleted`, then **Copy results**.
 
 ## Pending
 
-- Chrome Android, iOS Safari (built probe on a public HTTPS host).
+- Chrome Android; iOS Safari with `?iosplayback=own` (built probe on a public HTTPS host).
