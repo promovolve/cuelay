@@ -1,0 +1,198 @@
+// The creative format: what overlay.html carries, the editor saves and the export writes.
+import { isHttpUrl } from '../protocol/messages';
+
+export type Seconds = number;
+/** Per axis: start = left/top, end = right/bottom, both = stretch, center, scale with the frame. */
+export type Pin = 'start' | 'end' | 'both' | 'center' | 'scale';
+/** Design-frame px. */
+export type Box = { x: number; y: number; width: number; height: number; h: Pin; v: Pin };
+export type Preset = 'none' | 'fade' | 'slide-up' | 'slide-down' | 'slide-left' | 'slide-right' | 'pop';
+export const PRESETS: readonly Preset[] = ['none', 'fade', 'slide-up', 'slide-down', 'slide-left', 'slide-right', 'pop'];
+export type TextStyle = { family: string; size: number; weight: number; color: string; align: 'left' | 'center' | 'right'; lineHeight: number };
+export type BoxStyle = { fill?: string; radius?: number; borderWidth?: number; borderColor?: string; opacity?: number };
+export type Content =
+  | { kind: 'box' }
+  | { kind: 'text'; text: string; style: TextStyle }
+  | { kind: 'image'; src: string; fit: 'contain' | 'cover' | 'fill' }
+  /** `skip` is the skip button's label; absent means the card has no skip. */
+  | { kind: 'card'; question: string; choices: string[]; skip?: string; text: TextStyle; choice: { fill: string; color: string; radius: number } };
+/** On the timeline, or bound to a Player-track event. */
+export type Timing = { in: Seconds; out: Seconds } | { event: string };
+/** `click` present = clickable; no `url` = the VAST click-through. */
+export type Layer = {
+  id: string; name: string; box: Box; timing: Timing; enter: Preset; exit: Preset;
+  style: BoxStyle; content: Content; click?: { url?: string };
+};
+export type Fallback = 'showAnyway' | 'skip';
+export type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+export type PlayerEvent =
+  | { id: string; type: 'shrink'; at: Seconds; duration: Seconds; scale: number; corner: Corner; fallback: Fallback }
+  | { id: string; type: 'pause' | 'mute' | 'fullscreen'; at: Seconds; duration: Seconds; fallback: Fallback }
+  | { id: string; type: 'extend'; by: Seconds; fallback: Fallback };
+/** `duration` is the reference video's length; layers are bottom-to-top. */
+export type Creative = {
+  version: 1; frame: { width: number; height: number }; duration: Seconds;
+  fonts: { family: string; src: string }[]; layers: Layer[]; events: PlayerEvent[];
+};
+
+export class CreativeError extends Error {}
+
+type Obj = Record<string, unknown>;
+const fail = (path: string, problem: string): never => { throw new CreativeError(`${path}: ${problem}`); };
+const obj = (v: unknown, p: string): Obj =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : fail(p, 'must be an object');
+const arr = (v: unknown, p: string): unknown[] => (Array.isArray(v) ? v : fail(p, 'must be an array'));
+const str = (v: unknown, p: string): string => (typeof v === 'string' ? v : fail(p, 'must be a string'));
+const num = (v: unknown, p: string, min?: 'pos' | 'nonneg'): number => {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return fail(p, 'must be a finite number');
+  if (min === 'pos' && v <= 0) fail(p, 'must be > 0');
+  if (min === 'nonneg' && v < 0) fail(p, 'must be >= 0');
+  return v;
+};
+const oneOf = <T extends string>(v: unknown, allowed: readonly T[], p: string): T =>
+  allowed.includes(v as T) ? (v as T) : fail(p, `must be one of ${allowed.join(', ')}`);
+const optional = (o: Obj, k: string, check: (v: unknown, p: string) => unknown, p: string) => {
+  if (o[k] !== undefined) check(o[k], `${p}.${k}`);
+};
+
+const PINS: readonly Pin[] = ['start', 'end', 'both', 'center', 'scale'];
+const KINDS = ['box', 'text', 'image', 'card'] as const;
+const EVENT_TYPES = ['shrink', 'pause', 'mute', 'fullscreen', 'extend'] as const;
+const CORNERS: readonly Corner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+const FALLBACKS: readonly Fallback[] = ['showAnyway', 'skip'];
+
+function textStyle(v: unknown, p: string): void {
+  const s = obj(v, p);
+  str(s.family, `${p}.family`);
+  num(s.size, `${p}.size`, 'pos');
+  num(s.weight, `${p}.weight`, 'pos');
+  str(s.color, `${p}.color`);
+  oneOf(s.align, ['left', 'center', 'right'], `${p}.align`);
+  num(s.lineHeight, `${p}.lineHeight`, 'pos');
+}
+
+function content(v: unknown, p: string): Obj {
+  const c = obj(v, p);
+  switch (oneOf(c.kind, KINDS, `${p}.kind`)) {
+    case 'text':
+      str(c.text, `${p}.text`);
+      textStyle(c.style, `${p}.style`);
+      break;
+    case 'image':
+      if (!str(c.src, `${p}.src`)) fail(`${p}.src`, 'must not be empty');
+      oneOf(c.fit, ['contain', 'cover', 'fill'], `${p}.fit`);
+      break;
+    case 'card': {
+      str(c.question, `${p}.question`);
+      const choices = arr(c.choices, `${p}.choices`);
+      if (choices.length < 2 || choices.length > 6) fail(`${p}.choices`, 'must have 2-6 choices');
+      choices.forEach((x, i) => { if (!str(x, `${p}.choices[${i}]`)) fail(`${p}.choices[${i}]`, 'must not be empty'); });
+      optional(c, 'skip', str, p);
+      textStyle(c.text, `${p}.text`);
+      const ch = obj(c.choice, `${p}.choice`);
+      str(ch.fill, `${p}.choice.fill`);
+      str(ch.color, `${p}.choice.color`);
+      num(ch.radius, `${p}.choice.radius`, 'nonneg');
+      break;
+    }
+  }
+  return c;
+}
+
+function layer(v: unknown, p: string, eventIds: Set<string>): Obj {
+  const l = obj(v, p);
+  str(l.id, `${p}.id`);
+  str(l.name, `${p}.name`);
+  const b = obj(l.box, `${p}.box`);
+  num(b.x, `${p}.box.x`);
+  num(b.y, `${p}.box.y`);
+  num(b.width, `${p}.box.width`, 'pos');
+  num(b.height, `${p}.box.height`, 'pos');
+  oneOf(b.h, PINS, `${p}.box.h`);
+  oneOf(b.v, PINS, `${p}.box.v`);
+  const t = obj(l.timing, `${p}.timing`);
+  if ('event' in t) {
+    if (!eventIds.has(str(t.event, `${p}.timing.event`))) fail(`${p}.timing.event`, `no event "${t.event}"`);
+  } else {
+    const start = num(t.in, `${p}.timing.in`, 'nonneg');
+    if (num(t.out, `${p}.timing.out`) <= start) fail(`${p}.timing`, 'out must be > in');
+  }
+  oneOf(l.enter, PRESETS, `${p}.enter`);
+  oneOf(l.exit, PRESETS, `${p}.exit`);
+  const s = obj(l.style, `${p}.style`);
+  optional(s, 'fill', str, `${p}.style`);
+  optional(s, 'radius', (x, q) => num(x, q, 'nonneg'), `${p}.style`);
+  optional(s, 'borderWidth', (x, q) => num(x, q, 'nonneg'), `${p}.style`);
+  optional(s, 'borderColor', str, `${p}.style`);
+  optional(s, 'opacity', (x, q) => { if (num(x, q) < 0 || (x as number) > 1) fail(q, 'must be 0-1'); }, `${p}.style`);
+  const c = content(l.content, `${p}.content`);
+  if (l.click !== undefined) {
+    const k = obj(l.click, `${p}.click`);
+    if (c.kind === 'card') fail(`${p}.click`, 'a card cannot be clickable');
+    if (k.url !== undefined && !isHttpUrl(k.url)) fail(`${p}.click.url`, 'must be an http(s) URL');
+  }
+  return l;
+}
+
+type Span = { type: string; at: number; end: number };
+
+/** Validates one event; returns its id, type and (except extend) its [at, end) span. */
+function event(v: unknown, p: string): { id: string; type: string; span?: Span } {
+  const e = obj(v, p);
+  const id = str(e.id, `${p}.id`);
+  const type = oneOf(e.type, EVENT_TYPES, `${p}.type`);
+  oneOf(e.fallback, FALLBACKS, `${p}.fallback`);
+  if (type === 'extend') {
+    num(e.by, `${p}.by`, 'pos');
+    return { id, type };
+  }
+  const at = num(e.at, `${p}.at`, 'nonneg');
+  const end = at + num(e.duration, `${p}.duration`, 'pos');
+  if (type === 'shrink') {
+    const scale = num(e.scale, `${p}.scale`);
+    if (scale <= 0 || scale >= 1) fail(`${p}.scale`, 'must be between 0 and 1 (exclusive)');
+    oneOf(e.corner, CORNERS, `${p}.corner`);
+  }
+  return { id, type, span: { type, at, end } };
+}
+
+/** Validates a creative; throws CreativeError naming the first bad field. */
+export function parseCreative(v: unknown): Creative {
+  const c = obj(v, 'creative');
+  if (c.version !== 1) fail('version', 'must be 1');
+  const f = obj(c.frame, 'frame');
+  num(f.width, 'frame.width', 'pos');
+  num(f.height, 'frame.height', 'pos');
+  num(c.duration, 'duration', 'pos');
+  arr(c.fonts, 'fonts').forEach((x, i) => {
+    const font = obj(x, `fonts[${i}]`);
+    str(font.family, `fonts[${i}].family`);
+    str(font.src, `fonts[${i}].src`);
+  });
+
+  const eventIds = new Set<string>();
+  const spans: (Span | undefined)[] = [];
+  let extend = false;
+  arr(c.events, 'events').forEach((x, i) => {
+    const p = `events[${i}]`;
+    const e = event(x, p);
+    if (eventIds.has(e.id)) fail(`${p}.id`, `duplicate id "${e.id}"`);
+    eventIds.add(e.id);
+    if (e.type === 'extend') {
+      if (extend) fail(p, 'only one extend event is allowed');
+      extend = true;
+    }
+    const s = e.span;
+    const clash = s && spans.findIndex(o => o && o.type === s.type && s.at < o.end && o.at < s.end);
+    if (s && clash !== undefined && clash >= 0) fail(p, `overlaps events[${clash}] of the same type`);
+    spans.push(s);
+  });
+
+  const layerIds = new Set<string>();
+  arr(c.layers, 'layers').forEach((x, i) => {
+    const l = layer(x, `layers[${i}]`, eventIds);
+    if (layerIds.has(l.id as string)) fail(`layers[${i}].id`, `duplicate id "${l.id}"`);
+    layerIds.add(l.id as string);
+  });
+  return v as Creative;
+}
