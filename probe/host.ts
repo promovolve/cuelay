@@ -28,7 +28,8 @@ setInterval(() => {
 }, 200);
 
 // ?vpaid=enabled|insecure|disabled (default: leave IMA's default). SIMID support may hinge on it.
-const vpaid = new URLSearchParams(location.search).get('vpaid')?.toUpperCase();
+const params = new URLSearchParams(location.search);
+const vpaid = params.get('vpaid')?.toUpperCase();
 if (vpaid) google.ima.settings.setVpaidMode(google.ima.ImaSdkSettings.VpaidMode[vpaid]);
 log(`vpaidMode ${google.ima.settings.getVpaidMode()} (${vpaid ?? 'default'})`);
 
@@ -54,11 +55,14 @@ function onError(e: any) {
   manager?.destroy();
 }
 
-// Default: IMA fetches the tag itself, as in production. ?load=response hands IMA the XML text instead.
+// Dev server: IMA fetches the tag itself, as in production. ?load=response hands IMA the XML text instead.
+// Static host (built probe): nothing fills the VAST and IMA's own fetch would need bucket CORS,
+// so fill it here and always pass it as adsResponse. The page query is forwarded to the creative.
 const request = new google.ima.AdsRequest();
-const tagUrl = new URL('./vast.xml', location.href).href;
-if (new URLSearchParams(location.search).get('load') === 'response') {
-  request.adsResponse = await (await fetch(tagUrl)).text();
+const tagUrl = new URL('./vast.xml' + location.search, location.href).href;
+const vast = await (await fetch(tagUrl)).text();
+if (vast.includes('{{BASE}}') || params.get('load') === 'response') {
+  request.adsResponse = vast.replaceAll('{{BASE}}', new URL('./', location.href).href).replaceAll('{{QUERY}}', location.search);
   log('VAST passed as adsResponse');
 } else {
   request.adTagUrl = tagUrl;
@@ -67,6 +71,12 @@ if (new URLSearchParams(location.search).get('load') === 'response') {
 request.linearAdSlotWidth = 640;
 request.linearAdSlotHeight = 360;
 loader.requestAds(request);
+
+// Phones: one tap puts the whole run on the clipboard to paste back.
+$('copy').addEventListener('click', () => {
+  navigator.clipboard.writeText(`${logEl.textContent}\n${$('report').textContent}`)
+    .then(() => log('copied to clipboard'), e => log(`copy failed: ${e}`));
+});
 
 $('play').addEventListener('click', () => {
   video.load();

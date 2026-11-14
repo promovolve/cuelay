@@ -76,6 +76,11 @@ async function run() {
   await step('requestNavigation', () => session.request('Creative:requestNavigation', { uri: 'https://example.com/' }));
   console.log('CUELAY_PROBE ' + JSON.stringify(report));
   session.log('CUELAY_PROBE ' + JSON.stringify(report.steps));
-  await step('requestSkip', () => session.request('Creative:requestSkip', {}));
+  // ?end=stop on the probe page ends with requestStop instead (forwarded through the VAST).
+  if (new URLSearchParams(location.search).get('end') === 'stop') {
+    await step('requestStop', () => session.request('Creative:requestStop', {}));
+  } else {
+    await step('requestSkip', () => session.request('Creative:requestSkip', {}));
+  }
   console.log('CUELAY_PROBE ' + JSON.stringify(report));
 }

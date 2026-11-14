@@ -39,6 +39,7 @@ Setup: `https://localhost:5173/probe/`, VAST by `adTagUrl`, default VPAID mode (
 | `clickThru` (`playerHandles: true`) | resolve | AdEvent click, then IMA paused the ad |
 | `requestNavigation` (`https://example.com/`) | resolve | not checked whether a window opened (`navigationSupport` is `adHandles`) |
 | `requestSkip` | resolve | `Player:adSkipped`, then AdEvent skip / allAdsCompleted, although `skippableState` was `notSkippable` |
+| `requestStop` (`?end=stop`, built probe via adsResponse) | resolve | `Player:adStopped` `{code: 4}` follows; the session answers it, then AdEvent contentResumeRequested / allAdsCompleted |
 
 ### Player → creative traffic
 
@@ -65,8 +66,15 @@ Locally, either disable `chrome://flags/#local-network-access-check` or serve th
 probe from a public HTTPS host. Production is unaffected, since exported bundles
 live on a public CDN.
 
+## Running the built probe on a public host
+
+`npm run build`, then upload `dist/` as is (keep `assets/` and `probe/` side by side) to any
+HTTPS static host, and open `<host>/<prefix>/probe/index.html`. The page fills the VAST itself
+and passes it as `adsResponse`, so the bucket needs no CORS setup. `.js` must be served as
+`text/javascript`, since module scripts refuse other types. Query options: `?end=stop` ends with
+`requestStop` instead of `requestSkip`; `?vpaid=enabled|insecure|disabled`. Tap **Play**, wait
+about 30 s for `allAdsCompleted`, then **Copy results**.
+
 ## Pending
 
-- Safari desktop, Chrome Android, iOS Safari. Phones and Safari need the probe on a
-  public HTTPS host (`vite build`, then upload).
-- `requestStop` path on real IMA (the probe ends with `requestSkip`).
+- Safari desktop, Chrome Android, iOS Safari (built probe on a public HTTPS host).
