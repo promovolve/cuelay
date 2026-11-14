@@ -245,3 +245,132 @@ test('dispose stops without a message', async () => {
   s.dispose();
   expect(onDispose).toHaveBeenCalledOnce();
 });
+
+describe('requests', () => {
+  const mediaState = { currentSrc: 'v.mp4', currentTime: 3, duration: 30, muted: false, paused: false, volume: 1, fullscreen: false };
+
+  async function ready() {
+    const t = setup();
+    await t.initialized();
+    const reply = (type: 'resolve' | 'reject', messageId: number, value?: unknown) =>
+      t.s.handle({ data: JSON.stringify({ sessionId: t.posts[0].sessionId, messageId: 900 + messageId, timestamp: 0, type,
+        args: value === undefined ? { messageId } : { messageId, value } }) });
+    const last = () => t.posts[t.posts.length - 1];
+    return { ...t, reply, last };
+  }
+
+  test('resolve', async () => {
+    const { s, reply, last, posts } = await ready();
+    const prev = posts[posts.length - 1].messageId;
+    const p = s.request('Creative:requestPause', {});
+    expect(last().type).toBe('SIMID:Creative:requestPause');
+    expect(last().messageId).toBeGreaterThan(prev);
+    reply('resolve', last().messageId);
+    await expect(p).resolves.toEqual({ ok: true, value: {} });
+  });
+
+  test('reject with value, and without value does not throw', async () => {
+    const { s, reply, last } = await ready();
+    const p1 = s.request('Creative:requestPlay', {});
+    reply('reject', last().messageId, { errorCode: 1200, message: 'no' });
+    await expect(p1).resolves.toEqual({ ok: false, errorCode: 1200, message: 'no' });
+    const p2 = s.request('Creative:requestPlay', {});
+    reply('reject', last().messageId);
+    await expect(p2).resolves.toEqual({ ok: false, errorCode: undefined, message: '' });
+  });
+
+  test('timeout clears its timer', async () => {
+    const { s, reply, posts } = await ready();
+    reply('resolve', 0); // settle createSession so only the request timer remains
+    const p = s.request('Creative:requestSkip', {});
+    await vi.advanceTimersByTimeAsync(5000);
+    await expect(p).resolves.toEqual({ ok: false, errorCode: undefined, message: 'timeout' });
+    expect(vi.getTimerCount()).toBe(0);
+    expect(posts.length).toBeGreaterThan(0);
+  });
+
+  test('duplicate and stray replies ignored', async () => {
+    const { s, reply, last } = await ready();
+    const p = s.request('Creative:requestPause', {});
+    const id = last().messageId;
+    reply('resolve', id, { first: true });
+    expect(() => { reply('reject', id, { errorCode: 1 }); reply('resolve', 999); }).not.toThrow();
+    await expect(p).resolves.toEqual({ ok: true, value: { first: true } });
+  });
+
+  test('invalid urls never posted', async () => {
+    const { s, posts, last, reply } = await ready();
+    const n = posts.length;
+    await expect(s.request('Creative:requestNavigation', { uri: 'javascript:x' }))
+      .resolves.toEqual({ ok: false, errorCode: undefined, message: 'invalid url' });
+    await expect(s.request('Creative:clickThru', { x: 0, y: 0, playerHandles: false, url: 'data:x' }))
+      .resolves.toMatchObject({ ok: false, message: 'invalid url' });
+    expect(posts.length).toBe(n);
+    const p = s.request('Creative:clickThru', { x: 0, y: 0, playerHandles: true });
+    expect(last().type).toBe('SIMID:Creative:clickThru');
+    reply('resolve', last().messageId);
+    await expect(p).resolves.toMatchObject({ ok: true });
+  });
+
+  test('requestResize sends mediaDimensions and videoDimensions', async () => {
+    const { s, last } = await ready();
+    const d = { x: 0, y: 0, width: 10, height: 10 };
+    s.request('Creative:requestResize', { mediaDimensions: d, creativeDimensions: d });
+    expect(last().args).toEqual({ mediaDimensions: d, videoDimensions: d, creativeDimensions: d });
+  });
+
+  test('getMediaState validates the response', async () => {
+    const { s, reply, last } = await ready();
+    const bad = s.request('Creative:getMediaState', {});
+    reply('resolve', last().messageId, { currentTime: 'x' });
+    await expect(bad).resolves.toMatchObject({ ok: false, message: 'bad response' });
+    const good = s.request('Creative:getMediaState', {});
+    reply('resolve', last().messageId, mediaState);
+    await expect(good).resolves.toEqual({ ok: true, value: mediaState });
+  });
+
+  test('not ready before init', async () => {
+    const { s, posts } = setup();
+    await expect(s.request('Creative:requestPause', {})).resolves.toMatchObject({ ok: false, message: 'not ready' });
+    s.start();
+    await expect(s.request('Creative:requestPause', {})).resolves.toMatchObject({ ok: false, message: 'not ready' });
+    expect(posts.length).toBe(1);
+  });
+
+  test('stop settles pending', async () => {
+    const { s, send, posts } = await ready();
+    const p1 = s.request('Creative:requestPause', {});
+    const p2 = s.request('Creative:requestResize', { mediaDimensions: { x: 0, y: 0, width: 1, height: 1 }, creativeDimensions: { x: 0, y: 0, width: 1, height: 1 } });
+    send('SIMID:Player:adStopped', { code: 0 });
+    await expect(p1).resolves.toMatchObject({ ok: false, message: 'session stopped' });
+    await expect(p2).resolves.toMatchObject({ ok: false, message: 'session stopped' });
+    expect(vi.getTimerCount()).toBe(0);
+    const n = posts.length;
+    await expect(s.request('Creative:requestPlay', {})).resolves.toMatchObject({ ok: false, message: 'session stopped' });
+    expect(posts.length).toBe(n);
+  });
+
+  test('log posts once, no timer', async () => {
+    const { s, reply, last } = await ready();
+    reply('resolve', 0);
+    s.log('hi');
+    expect(last()).toMatchObject({ type: 'SIMID:Creative:log', args: { message: 'hi' } });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test('fatalError expects no reply and stops', async () => {
+    const { s, last } = await ready();
+    await expect(s.request('Creative:fatalError', { errorCode: 1100, errorMessage: 'x' })).resolves.toMatchObject({ ok: true });
+    expect(last().type).toBe('SIMID:Creative:fatalError');
+    expect(s.state).toBe('stopped');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test('resolved requestStop stops', async () => {
+    const { s, reply, last } = await ready();
+    const p = s.request('Creative:requestStop', {});
+    reply('resolve', last().messageId);
+    await expect(p).resolves.toMatchObject({ ok: true });
+    expect(s.state).toBe('stopped');
+  });
+});

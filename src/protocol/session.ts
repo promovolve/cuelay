@@ -1,6 +1,8 @@
 import {
-  PREFIX, CREATIVE_ERROR, PLAYER_MISBEHAVED, PLAYER_REQUESTS, inbound, parseEnvelope,
-  type Envelope, type InboundPayload, type InitArgs, type PlayerRequest,
+  PREFIX, CREATIVE_ERROR, PLAYER_MISBEHAVED, PLAYER_REQUESTS, NO_REPLY, inbound, parseEnvelope,
+  isHttpUrl, isMediaState,
+  type CreativeRequest, type CreativeRequestArgs, type Envelope, type InboundPayload, type InitArgs,
+  type MediaState, type PlayerRequest,
 } from './messages';
 
 export type SessionState = 'idle' | 'session' | 'initialized' | 'started' | 'stopped';
@@ -66,6 +68,28 @@ export class SimidSession {
 
   dispose(): void { this.stop(); }
 
+  /** Sends a creative request. Never rejects: failures come back as `{ ok: false }`. */
+  async request<K extends CreativeRequest>(
+    type: K, args: CreativeRequestArgs[K],
+  ): Promise<RequestResult<K extends 'Creative:getMediaState' ? MediaState : unknown>> {
+    if (this._state === 'stopped') return fail('session stopped');
+    if (this._state !== 'initialized' && this._state !== 'started') return fail('not ready');
+    const a = args as Record<string, unknown>;
+    if (type === 'Creative:requestNavigation' && !isHttpUrl(a.uri)) return fail('invalid url');
+    if (type === 'Creative:clickThru' && a.url !== undefined && !isHttpUrl(a.url)) return fail('invalid url');
+    const wire = type === 'Creative:requestResize' ? { ...a, videoDimensions: a.mediaDimensions } : a;
+    const noReply = NO_REPLY.includes(type);
+    const r = await this.send(PREFIX + type, wire, !noReply);
+    if (noReply || (type === 'Creative:requestStop' && r.ok)) this.stop();
+    if (type === 'Creative:getMediaState' && r.ok && !isMediaState(r.value)) return fail('bad response');
+    return r as RequestResult<never>;
+  }
+
+  log(message: string): void {
+    if (this._state === 'idle' || this._state === 'stopped') return;
+    this.send(PREFIX + 'Creative:log', { message }, false);
+  }
+
   handle(event: { data: unknown; source?: unknown }): void {
     if (this._state === 'idle' || this._state === 'stopped') return;
     if (this.opts.expectedSource !== undefined && event.source !== this.opts.expectedSource) return;
@@ -84,7 +108,7 @@ export class SimidSession {
 
   // ---- internals ----
 
-  protected send(type: string, args: object, expectReply: boolean): Promise<RequestResult> {
+  private send(type: string, args: object, expectReply: boolean): Promise<RequestResult> {
     const messageId = this.nextId++;
     this.opts.post(JSON.stringify({ sessionId: this.sessionId, messageId, timestamp: Date.now(), type, args }));
     if (!expectReply) return Promise.resolve({ ok: true, value: {} });
