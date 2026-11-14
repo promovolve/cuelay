@@ -6,7 +6,7 @@ report to the owner before the Player track.
 
 **Gate status: passed** (resize honoured and visibly applied on Chrome and Safari desktop).
 **iOS Safari:** resize refused under IMA defaults, honoured when the publisher sets
-`setDisableCustomPlaybackForIOS10Plus(true)` (see below). Android Chrome is still to run.
+`setDisableCustomPlaybackForIOS10Plus(true)` (see below). Android Chrome not run (no device).
 
 ## Chrome 157 desktop (macOS) — IMA SDK 3.799.0 — 2026-11-14
 
@@ -115,4 +115,5 @@ about 30 s for `allAdsCompleted`, then **Copy results**.
 
 ## Pending
 
-- Chrome Android (built probe on a public HTTPS host).
+- Chrome Android: **not run** (owner has no Android device). Open item before claiming mobile web
+  support; run the built probe on any Android phone.
