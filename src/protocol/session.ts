@@ -53,7 +53,9 @@ export class SimidSession {
 
   start(): Promise<RequestResult> {
     if (this._state !== 'idle') return Promise.resolve(fail('already started'));
-    this.sessionId = crypto.randomUUID();
+    // randomUUID exists only in secure contexts; creatives also run under http publisher pages.
+    this.sessionId = crypto.randomUUID?.()
+      ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
     this._state = 'session';
     return this.send('createSession', {}, true);
   }
@@ -80,7 +82,9 @@ export class SimidSession {
     const wire = type === 'Creative:requestResize' ? { ...a, videoDimensions: a.mediaDimensions } : a;
     const noReply = NO_REPLY.includes(type);
     const r = await this.send(PREFIX + type, wire, !noReply);
-    if (noReply || (type === 'Creative:requestStop' && r.ok)) this.stop();
+    // A granted requestStop/requestSkip is followed by Player:adStopped/adSkipped (SIMID §6.9.6, §6.9.2),
+    // which must still be answered, so only fatalError (no reply, no follow-up) stops here.
+    if (noReply) this.stop();
     if (type === 'Creative:getMediaState' && r.ok && !isMediaState(r.value)) return fail('bad response');
     return r as RequestResult<never>;
   }

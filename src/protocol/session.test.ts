@@ -366,11 +366,31 @@ describe('requests', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  test('resolved requestStop stops', async () => {
-    const { s, reply, last } = await ready();
+  test('resolved requestStop waits for Player:adStopped and answers it once', async () => {
+    const { s, reply, last, send, replyTo } = await ready();
+    const stopped = vi.fn();
+    s.on('Player:adStopped', stopped);
     const p = s.request('Creative:requestStop', {});
     reply('resolve', last().messageId);
     await expect(p).resolves.toMatchObject({ ok: true });
+    expect(s.state).toBe('initialized');
+    const id = send('SIMID:Player:adStopped', { code: 4 });
+    await flush();
+    expect(replyTo(id).map(r => r.type)).toEqual(['resolve']);
+    expect(stopped).toHaveBeenCalledWith({ code: 4 });
     expect(s.state).toBe('stopped');
+  });
+
+  test('start works without crypto.randomUUID (non-secure context)', () => {
+    const real = globalThis.crypto;
+    vi.stubGlobal('crypto', { getRandomValues: real.getRandomValues.bind(real) });
+    try {
+      const { s, posts } = setup();
+      expect(() => s.start()).not.toThrow();
+      expect(posts[0]).toMatchObject({ type: 'createSession', messageId: 0 });
+      expect(posts[0].sessionId).toMatch(/^[0-9a-f]{32}$/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -143,3 +143,28 @@ test('player reply timeout reported as timeout', async () => {
   await vi.advanceTimersByTimeAsync(500);
   expect((await r).type).toBe('timeout');
 });
+
+test('requestStop: player follows with adStopped, which the session answers once', async () => {
+  const { session, player } = await started();
+  const r = session.request('Creative:requestStop', {});
+  await flush();
+  await expect(r).resolves.toMatchObject({ ok: true });
+  await flush();
+  expect(session.state).toBe('stopped');
+  expect(player.received.slice(-2).map(m => m.type)).toEqual(['SIMID:Creative:requestStop', 'resolve']);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test('requestSkip: player follows with adSkipped, which the session answers once', async () => {
+  const { session, player } = await started();
+  const skipped = vi.fn();
+  session.on('Player:adSkipped', skipped);
+  const r = session.request('Creative:requestSkip', {});
+  await flush();
+  await expect(r).resolves.toMatchObject({ ok: true });
+  await flush();
+  expect(skipped).toHaveBeenCalledOnce();
+  expect(session.state).toBe('stopped');
+  expect(player.received.slice(-2).map(m => m.type)).toEqual(['SIMID:Creative:requestSkip', 'resolve']);
+  expect(vi.getTimerCount()).toBe(0);
+});

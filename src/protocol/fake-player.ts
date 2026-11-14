@@ -91,6 +91,9 @@ export class FakePlayer {
   private accept(m: Envelope, type: CreativeRequest): void {
     if (type === 'Creative:getMediaState') return this.reply(m, true, { ...DEFAULT_MEDIA, ...this.opts.mediaState });
     this.reply(m, true);
+    // Real players end the ad after granting these (SIMID §6.9.6 stop, §6.9.2 skip).
+    if (type === 'Creative:requestStop') void this.stop(4);
+    if (type === 'Creative:requestSkip') void this.request('Player:adSkipped', {});
     if (type === 'Creative:requestResize') {
       // Real players announce the new layout after honouring a resize.
       void this.resize(
