@@ -352,3 +352,30 @@ Events:
 
   Record every item in `docs/ima-capabilities.md`.
 - [ ] **Step 7: Commit** `feat(probe): runtime end-to-end on IMA` (sample files, config, doc).
+
+### Task 7: Skip button when the player hands skip to the creative (owner decision, after Task 6)
+
+Task 6 found that with a VAST `skipoffset`, IMA reports `skippableState: 'adHandles'` and draws no skip button. The owner chose to have the runtime draw one. SIMID's `init` does not carry the skip offset, so it comes from AdParameters, which plan 3's export writes from the agency VAST.
+
+**Files:**
+- Create: `src/creative/ad-parameters.ts`, test `src/creative/ad-parameters.test.ts`
+- Modify: `src/runtime/overlay.ts`, `src/runtime/overlay.test.ts`
+
+**Interfaces:**
+- Produces (`src/creative/ad-parameters.ts`):
+  - `type AdParameters = { skipOffset?: number }`: the contract plan 3's export writes into `<AdParameters>` as JSON.
+  - `parseAdParameters(s: string): AdParameters`: never throws. Non-JSON, non-objects and a `skipOffset` that is not a finite number ≥ 0 are dropped.
+- Overlay behaviour: only when `skippableState === 'adHandles'`, the overlay adds a `<button data-cuelay-skip>` to the root, above the layers, at the right edge 64 px from the bottom. The offset is `skipOffset ?? 5`.
+  - While `t < offset` (video clock), the button is disabled and reads `Skip in N` (N = whole seconds left, rounded up).
+  - Once `t ≥ offset`, it reads `Skip ›` and is enabled. A tap sends `Creative:requestSkip`; a refusal is logged.
+  - `destroy` removes the button.
+
+- [ ] **Step 1: Write the failing tests.**
+  - `parseAdParameters`: `'{"skipOffset":7}'` → `{skipOffset:7}`; `'not json'`, `'[]'`, `'{"skipOffset":-1}'` and `'{"skipOffset":"5"}'` → `{}`.
+  - `adHandles: skip button counts down, then skips`: with AdParameters `{"skipOffset":5}`, `t=3.2` reads `Skip in 2` (disabled); `t=5` reads `Skip ›`; a click sends one `Creative:requestSkip`; the player's `Player:adSkipped` then empties the root.
+  - `default offset is 5 s`: AdParameters `not json` → disabled at `t=4.9`, enabled at `t=5`.
+  - `no skip button unless adHandles`: `playerHandles` and `notSkippable` render no `[data-cuelay-skip]`.
+- [ ] **Step 2: Run** `npx vitest run src/creative/ad-parameters src/runtime/overlay`. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** `npm test && npm run typecheck`. Expected: PASS, clean.
+- [ ] **Step 5: Commit** `feat(runtime): skip button when the player hands skip to the creative`.
