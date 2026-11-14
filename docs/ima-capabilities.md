@@ -111,6 +111,7 @@ origin as the host page), timed against `AdEvent start`.
 | 5 | CTA click, no layer url | ✅ exactly **one** tab, to the VAST `ClickThrough` (so `creativeData.clickThruUrl` arrives). `navigationSupport: adHandles` → overlay `window.open` once + `clickThru {playerHandles:false}`; IMA fired AdEvent click and did **not** pause the ad |
 | 6 | Extend +5 s → end card | ✅ AdEvent complete at video end, "thanks" on 0.04 s later, `requestStop` 5 s later → AdEvent allAdsCompleted. IMA holds the ad open for the extension |
 | 7 | `skippableState` with `skipoffset="00:00:05"` | ⚠️ **`adHandles`**, and IMA draws **no skip button**. The creative must draw it and call `requestSkip`; the runtime does not yet, so a skippable ad becomes unskippable. Reported to the owner |
+| 7b | Skip button (plan 2 Task 7, owner's option A) | ✅ the runtime draws it for `adHandles`: "Skip in 3" countdown, "Skip ›" at 5 s (default offset; AdParameters had none), tap → `requestSkip` → AdEvent skip + allAdsCompleted, so the agency's skip tracking fires |
 
 ## Local testing: Chrome Local Network Access
 
@@ -133,7 +134,7 @@ about 30 s for `allAdsCompleted`, then **Copy results**.
 ## Pending
 
 - Runtime end-to-end on iOS Safari (IMA defaults and `?iosplayback=own`): needs a public host.
-- Skip button for `skippableState: adHandles` (item 7 above): owner decision.
+- Plan 3: the export must copy the agency VAST's `skipoffset` into AdParameters `{"skipOffset": N}` (else the 5 s default applies).
 
 - Chrome Android: **not run** (owner has no Android device). Open item before claiming mobile web
   support; run the built probe on any Android phone.
