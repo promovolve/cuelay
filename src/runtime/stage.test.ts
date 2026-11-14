@@ -1,0 +1,125 @@
+// @vitest-environment happy-dom
+import { Stage, STAGE_CSS } from './stage';
+import { boxCss } from './layout';
+import { fixture } from '../creative/fixture';
+import { PRESETS, type Creative, type Layer } from '../creative/creative';
+
+const EVIL = '<img src=x onerror=alert(1)>';
+const textStyle = { family: 'sans-serif', size: 16, weight: 400, color: '#000', align: 'left' as const, lineHeight: 1.2 };
+
+function cardLayer(over: Partial<Extract<Layer['content'], { kind: 'card' }>> = {}): Layer {
+  return {
+    ...fixture().layers[0],
+    id: 'c1',
+    timing: { in: 0, out: 10 },
+    content: { kind: 'card', question: 'Q?', choices: ['A', 'B'], text: textStyle, choice: { fill: '#eee', color: '#000', radius: 4 }, ...over },
+  };
+}
+
+let root: HTMLElement;
+beforeEach(() => {
+  document.head.innerHTML = '';
+  document.body.innerHTML = '';
+  root = document.body.appendChild(document.createElement('div'));
+});
+
+const el = (id: string) => root.querySelector<HTMLElement>(`[data-layer="${id}"]`)!;
+const never = () => 'before' as const;
+
+test('renders layers in order with constraint css', () => {
+  const c = fixture();
+  c.layers.push({ ...c.layers[0], id: 't2', box: { ...c.layers[0].box, x: 100, h: 'end' } });
+  new Stage(c, root);
+  expect([...root.querySelectorAll<HTMLElement>('[data-layer]')].map(e => e.dataset.layer)).toEqual(['t1', 't2']);
+  expect(el('t1').style.left).toBe(boxCss(c.layers[0].box, c.frame).left);
+  expect(el('t2').style.right).toBe(boxCss(c.layers[1].box, c.frame).right);
+});
+
+test('text is never HTML', () => {
+  const c = fixture();
+  const t = c.layers[0];
+  if (t.content.kind === 'text') t.content.text = EVIL;
+  c.layers.push(cardLayer({ question: EVIL, choices: [EVIL, 'B'], skip: EVIL }));
+  new Stage(c, root);
+  expect(root.querySelector('img')).toBeNull();
+  expect(el('t1').textContent).toBe(EVIL);
+  expect(el('c1').querySelector('p')!.textContent).toBe(EVIL);
+  expect(el('c1').querySelector('button')!.textContent).toBe(EVIL);
+});
+
+test('update sets phases', () => {
+  const c = fixture({ events: [{ id: 'p', type: 'pause', at: 1, duration: 2, fallback: 'skip' }] });
+  c.layers.push({ ...c.layers[0], id: 'b1', timing: { event: 'p' } });
+  const s = new Stage(c, root);
+  const phases = (t: number, e: 'before' | 'on' | 'after') => {
+    s.update(t, () => e);
+    return [el('t1').dataset.phase, el('b1').dataset.phase];
+  };
+  expect(phases(0, 'on')).toEqual(['before', 'on']);
+  expect(phases(1, 'after')).toEqual(['on', 'after']);
+  expect(phases(2, 'before')).toEqual(['after', 'before']);
+});
+
+test('dismiss keeps a layer after', () => {
+  const s = new Stage(fixture(), root);
+  s.dismiss('t1');
+  s.update(1.5, never);
+  expect(el('t1').dataset.phase).toBe('after');
+});
+
+test('click only when on and clickable', () => {
+  const c = fixture();
+  c.layers[0].click = { url: 'https://example.com/' };
+  c.layers.push({ ...c.layers[0], id: 't2', click: undefined });
+  const clicked: string[] = [];
+  const s = new Stage(c, root, { click: l => clicked.push(l.id) });
+  el('t1').click();
+  s.update(1.5, never);
+  el('t1').click();
+  el('t2').click();
+  expect(clicked).toEqual(['t1']);
+});
+
+test('card answers', () => {
+  const c = fixture();
+  c.layers = [cardLayer({ skip: 'Skip' }), { ...cardLayer(), id: 'c2' }];
+  const answers: [string, number | 'skip'][] = [];
+  const s = new Stage(c, root, { answer: (l, choice) => answers.push([l.id, choice]) });
+  s.update(1, never);
+  const buttons = el('c1').querySelectorAll('button');
+  expect([...buttons].map(b => b.textContent)).toEqual(['A', 'B', 'Skip']);
+  buttons[1].click();
+  buttons[2].click();
+  expect(answers).toEqual([['c1', 1], ['c1', 'skip']]);
+  expect(el('c2').querySelectorAll('button')).toHaveLength(2);
+});
+
+test('stylesheet covers every preset', () => {
+  for (const p of PRESETS) expect(STAGE_CSS).toContain(p);
+});
+
+test('fonts become @font-face', () => {
+  const c: Creative = fixture({ fonts: [{ family: 'Brand Sans', src: 'assets/brand.woff2' }] });
+  new Stage(c, root);
+  const css = [...document.head.querySelectorAll('style')].map(s => s.textContent).join('');
+  expect(css).toContain('@font-face');
+  expect(css).toContain('"Brand Sans"');
+  expect(css).toContain('"assets/brand.woff2"');
+});
+
+test('images get alt text and object-fit', () => {
+  const c = fixture();
+  c.layers[0].content = { kind: 'image', src: 'assets/logo.png', fit: 'contain' };
+  new Stage(c, root);
+  const img = el('t1').querySelector('img')!;
+  expect(img.getAttribute('src')).toBe('assets/logo.png');
+  expect(img.alt).toBe('Title');
+  expect(img.style.objectFit).toBe('contain');
+});
+
+test('destroy removes everything', () => {
+  const s = new Stage(fixture({ fonts: [{ family: 'X', src: 'x.woff2' }] }), root);
+  s.destroy();
+  expect(root.innerHTML).toBe('');
+  expect(document.head.querySelectorAll('style')).toHaveLength(0);
+});
