@@ -1,0 +1,72 @@
+// The static export bundle (§5.1): overlay.html, vast/{tag}.xml per tag, the referenced assets, and a
+// README for ad ops. A path → content map; plan 4 turns it into a download.
+import runtime from 'virtual:cuelay-runtime';
+import { CreativeError, parseCreative, type Creative } from '../creative/creative';
+import { isHttpUrl } from '../protocol/messages';
+import type { Tag } from '../vast/tag';
+import { writeVast } from '../vast/write';
+import { overlayHtml } from './overlay-html';
+
+export type ExportInput = { baseUrl: string; creative: Creative; tags: Tag[]; assets: Map<string, Uint8Array> };
+export class ExportError extends Error {
+  override name = 'ExportError';
+}
+
+const TAG_ID = /^[a-z0-9][a-z0-9-]*$/;
+const ASSET = /^assets\/[\w.-]+$/;
+// Replaced by the rule measured on IMA (plan 3, Task 7).
+const ORIGIN_RULE = 'any origin, with credentials (echo the Origin header and send Access-Control-Allow-Credentials: true)';
+
+function checkBase(s: string): void {
+  let u: URL;
+  try { u = new URL(s); } catch { throw new ExportError('baseUrl: not a URL'); }
+  const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) throw new ExportError('baseUrl: must be https (http only for localhost)');
+  if (u.search || u.hash || !s.endsWith('/')) throw new ExportError('baseUrl: must end with "/" and have no query or hash');
+}
+
+export function exportBundle(i: ExportInput, runtimeJs: string = runtime): Map<string, string | Uint8Array> {
+  checkBase(i.baseUrl);
+  let creative: Creative;
+  try {
+    creative = parseCreative(i.creative);
+  } catch (e) {
+    throw e instanceof CreativeError ? new ExportError(`creative: ${e.message}`) : e;
+  }
+  if (!i.tags.length) throw new ExportError('tags: at least one tag is needed');
+  const ids = new Set<string>();
+  i.tags.forEach((t, n) => {
+    if (!TAG_ID.test(t.id)) throw new ExportError(`tags[${n}].id: lowercase letters, digits and "-" only`);
+    if (ids.has(t.id)) throw new ExportError(`tags[${n}].id: duplicate "${t.id}"`);
+    ids.add(t.id);
+    if (t.clickThrough !== undefined && !isHttpUrl(t.clickThrough)) throw new ExportError(`tags[${n}].clickThrough: must be an http(s) URL`);
+    t.extraImpressions.forEach((u, k) => { if (!isHttpUrl(u)) throw new ExportError(`tags[${n}].extraImpressions[${k}]: must be an http(s) URL`); });
+  });
+
+  const out = new Map<string, string | Uint8Array>();
+  const sources = [
+    ...creative.layers.flatMap((l, n) => (l.content.kind === 'image' ? [[`layers[${n}].content.src`, l.content.src] as const] : [])),
+    ...creative.fonts.map((f, n) => [`fonts[${n}].src`, f.src] as const),
+  ];
+  for (const [path, src] of sources) {
+    if (isHttpUrl(src)) continue;
+    if (!ASSET.test(src)) throw new ExportError(`creative.${path}: must be an http(s) URL or assets/<name>`);
+    const bytes = i.assets.get(src);
+    if (!bytes) throw new ExportError(`creative.${path}: ${src} is not in the project's assets`);
+    out.set(src, bytes);
+  }
+
+  out.set('overlay.html', overlayHtml(creative, runtimeJs));
+  const overlayUrl = `${i.baseUrl}overlay.html`;
+  for (const t of i.tags) out.set(`vast/${t.id}.xml`, writeVast(t, { overlayUrl, creative }));
+  out.set('README.txt', [
+    `Cuelay export. Base URL: ${i.baseUrl}`,
+    '',
+    'VAST tags for ad ops:',
+    ...i.tags.map(t => `${t.name}: ${i.baseUrl}vast/${t.id}.xml`),
+    '',
+    `Upload every file at the base URL, keeping paths. Serve .xml as application/xml and .html as text/html. The player fetches vast/*.xml from another origin: allow CORS from ${ORIGIN_RULE}.`,
+    '',
+  ].join('\n'));
+  return out;
+}
