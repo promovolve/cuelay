@@ -47,7 +47,17 @@ const text = (e: Element | undefined) => e?.textContent?.trim() ?? '';
 const urls = (e: Element | undefined, name: string) => kids(e, name).map(text).filter(Boolean);
 const attrs = (e: Element) => Object.fromEntries([...e.attributes].map(a => [a.name, a.value]));
 
-const PLAYABLE = /^(video\/|application\/x-mpegurl$|application\/vnd\.apple\.mpegurl$)/i;
+/**
+ * The player opens a ClickThrough, so it may only be http(s). A value without a leading scheme passes, so
+ * agency macros in front (`[CLICK]https://…`, `%%CLICK_URL_UNESC%%https://…`) survive. Browsers drop
+ * whitespace and control characters from a URL, so `java\tscript:` is checked as `javascript:`.
+ */
+export function clickUrlOk(s: string): boolean {
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(s.replace(/[\u0000- \u007f]/g, ''));
+  return !scheme || /^https?$/i.test(scheme[1]);
+}
+
+const PLAYABLE =/^(video\/|application\/x-mpegurl$|application\/vnd\.apple\.mpegurl$)/i;
 
 function measurement(level: Element, linear: Element | undefined): Measurement {
   const view = kid(level, 'ViewableImpression');
@@ -102,7 +112,8 @@ function inline(ad: Element, level: Element, notes: string[]): Level {
   const skipOffset = skip ? parseTime(skip, duration) : undefined;
   if (skipOffset !== undefined) out.skipOffset = skipOffset;
   const clickThrough = text(kid(kid(linear, 'VideoClicks'), 'ClickThrough'));
-  if (clickThrough) out.clickThrough = clickThrough;
+  if (clickThrough && clickUrlOk(clickThrough)) out.clickThrough = clickThrough;
+  else if (clickThrough) notes.push('ClickThrough is not an http(s) URL; it is not exported');
   // Say what the export leaves out that changes what the agency bought.
   if (skip && skipOffset === undefined) notes.push(`skipoffset "${skip}" not understood; the ad is exported non-skippable`);
   if (kid(linear, 'Icons')) notes.push('Icons (e.g. AdChoices) and their tracking are not exported');

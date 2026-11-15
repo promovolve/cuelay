@@ -79,6 +79,13 @@ test('dropped elements and an unreadable skipoffset leave notes', () => {
   ]);
 });
 
+test('a ClickThrough that is not http(s) is dropped with a note', () => {
+  const l = readVast(INLINE.replace('https://brand.example/landing', 'javascript:alert(1)'));
+  if (l.kind !== 'inline') throw new Error('expected inline');
+  expect(l.linear.clickThrough).toBeUndefined();
+  expect(l.notes).toEqual([expect.stringMatching(/ClickThrough/)]);
+});
+
 test('a pod uses the first linear ad', () => {
   const ad = /<Ad id="agency-ad">[\s\S]*<\/Ad>/.exec(INLINE)![0];
   const second = ad.replace('agency-ad', 'second').replace('Spring campaign', 'Second');

@@ -2,6 +2,7 @@
 // Checks warn; they never block export.
 import type { Creative } from '../creative/creative';
 import type { Snapshot } from './snapshot';
+import { clickUrlOk } from './vast';
 
 export type Tag = {
   /** File name of the exported VAST: `vast/{id}.xml`. Matches /^[a-z0-9][a-z0-9-]*$/. */
@@ -97,7 +98,7 @@ export function parseTag(v: unknown, path: string): Tag {
   optional(l, 'universalAdId', (x, p) => { const u = obj(x, p); str(u.registry, `${p}.registry`); str(u.value, `${p}.value`); }, lp);
   seconds(l.duration, `${lp}.duration`, 0);
   optional(l, 'skipOffset', (x, p) => seconds(x, p, 0), lp);
-  optional(l, 'clickThrough', url, lp);
+  optional(l, 'clickThrough', (x, p) => { url(x, p); if (!clickUrlOk(x as string)) fail(p, 'must be an http(s) URL'); }, lp);
   list(l.mediaFiles, `${lp}.mediaFiles`, (x, p) => {
     const f = obj(x, p);
     url(f.url, `${p}.url`);

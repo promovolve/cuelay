@@ -167,7 +167,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): { update(): vo
     if (!g || e.pointerId !== g.pointer) return;
     let dx = (e.clientX - g.x) / scale;
     let dy = (e.clientY - g.y) / scale;
-    if (!g.moved && dx === 0 && dy === 0) return; // a click is not an edit
+    if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 3) return; // a click (with jitter) is not an edit
     const layers = g.base.creative.layers;
     let next: Project;
     if (g.handle) {
@@ -178,7 +178,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): { update(): vo
       const moving = layers.filter(l => g.ids.includes(l.id));
       if (!moving.length) return end();
       const rect = union(moving.map(l => l.box));
-      const s = snap({ ...rect, x: rect.x + dx, y: rect.y + dy }, layers.filter(l => !g.ids.includes(l.id) && visible(l)).map(l => l.box), g.base.creative.frame);
+      const s = snap({ ...rect, x: rect.x + dx, y: rect.y + dy }, layers.filter(l => !g.ids.includes(l.id) && visible(l)).map(l => l.box), g.base.creative.frame, 4 / scale); // 4 screen px
       dx += s.dx;
       dy += s.dy;
       guides = s.guides;

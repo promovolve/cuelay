@@ -64,7 +64,14 @@ describe('parseTag', () => {
     ['extraImpressions that is not an array', o => { o.extraImpressions = 'x'; }, /^t\.extraImpressions/],
     ['an empty click-through', o => { o.clickThrough = ''; }, /^t\.clickThrough/],
     ['a javascript: click-through override', o => { o.clickThrough = 'javascript:alert(1)'; }, /^t\.clickThrough/],
+    ['a javascript: agency click-through', o => { o.snapshot.linear.clickThrough = 'javascript:alert(1)'; }, /^t\.snapshot\.linear\.clickThrough/],
+    ['an agency click-through hiding its scheme', o => { o.snapshot.linear.clickThrough = ' java\tscript:alert(1)'; }, /^t\.snapshot\.linear\.clickThrough/],
+    ['a data: agency click-through', o => { o.snapshot.linear.clickThrough = 'data:text/html,x'; }, /^t\.snapshot\.linear\.clickThrough/],
   ];
+  test('an agency click-through may start with a macro', () => {
+    for (const u of ['[CLICK]https://brand.example/a', '%%CLICK_URL_UNESC%%https://brand.example/a', 'HTTPS://brand.example/a'])
+      expect(parseTag(changed(o => { o.snapshot.linear.clickThrough = u; }), 't').snapshot.linear.clickThrough).toBe(u);
+  });
   test.each(bad)('rejects %s', (name, f, pattern) => {
     const v = name === 'not an object' ? 3 : changed(f);
     expect(() => parseTag(v, 't')).toThrow(TagError);

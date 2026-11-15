@@ -194,7 +194,12 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     }
   }
   function onLeave(e: Event): void {
-    if (dirty()) e.preventDefault(); // the browser asks before a reload or close
+    // A value typed but not yet committed: blurring fires its change, which commits it.
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && root.contains(active)) active.blur();
+    if (!dirty()) return;
+    e.preventDefault(); // the browser asks before a reload or close
+    (e as BeforeUnloadEvent).returnValue = ''; // Chromium before 119 needs this as well
   }
 
   const value = (e: Event): string => (e.target as HTMLInputElement | HTMLSelectElement).value;

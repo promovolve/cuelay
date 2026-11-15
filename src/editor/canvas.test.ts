@@ -253,6 +253,31 @@ test('pointer deltas are divided by the scale', () => {
   expect(box('box-1').x).toBe(40);
 });
 
+test('a press that moves under 3 screen px is a click, not an edit', () => {
+  mount();
+  down(30, 30);
+  move(32, 31);
+  up(32, 31);
+  expect(ui.selection).toEqual(['box-1']);
+  expect(box('box-1')).toMatchObject({ x: 20, y: 20 });
+  expect(store.canUndo).toBe(false);
+});
+
+test('the snap reach is 4 screen px at any scale', () => {
+  mount();
+  Object.defineProperty(host, 'clientWidth', { value: 1280 + 48 });
+  Object.defineProperty(host, 'clientHeight', { value: 720 + 48 });
+  canvas.update(); // scale 2
+  down(60, 60);
+  move(60 + 2 * 247, 60); // centre 317: 3 design px = 6 screen px from 320, out of reach
+  expect(box('box-1').x).toBe(267);
+  expect(guides()).toEqual([]);
+  move(60 + 2 * 249, 60); // centre 319: 2 screen px away
+  expect(box('box-1').x).toBe(270);
+  expect(guides()).toEqual(['x@320']);
+  up(60 + 2 * 249, 60);
+});
+
 test('a second pointer and a right button do not start a gesture', () => {
   mount();
   down(30, 30, { button: 2 });

@@ -272,6 +272,22 @@ test('the canvas is mounted in the centre column and follows the project and the
   expect(document.querySelector('.cuelay-frame')).toBeNull();
 });
 
+test('an edit still in a field is committed before leaving', () => {
+  mount();
+  click('add-text');
+  click('save');
+  const text = $<HTMLTextAreaElement>('[data-field="text"]');
+  text.focus();
+  text.value = 'Typed, not blurred';
+  // Browsers fire change on blur after typing; the stand-in does that here.
+  text.addEventListener('blur', () => text.dispatchEvent(new Event('change', { bubbles: true })), { once: true });
+  const e = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(e);
+  expect(layers()[0].content).toMatchObject({ text: 'Typed, not blurred' });
+  expect(e.defaultPrevented).toBe(true);
+  expect((e as BeforeUnloadEvent).returnValue).toBe('');
+});
+
 test('destroy stops listening', () => {
   mount();
   click('add-box');
