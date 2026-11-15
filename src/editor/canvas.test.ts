@@ -1,0 +1,273 @@
+// @vitest-environment happy-dom
+import { FRAME_SIZES, mountCanvas } from './canvas';
+import { addLayer, setBox, updateLayer } from './actions';
+import { Store } from './store';
+import type { Ui } from './app';
+import { emptyProject, type Project } from '../project/project';
+
+let host: HTMLElement;
+let store: Store<Project>;
+let ui: Ui;
+let canvas: ReturnType<typeof mountCanvas>;
+let video: string | null;
+
+/** box-1 at 20,20 100×50 (below) and text-2 at 300,200 100×40 (above), in a 640×360 frame. */
+function project(): Project {
+  let p = addLayer(emptyProject(), 'box').project;
+  p = addLayer(p, 'text').project;
+  p = setBox(p, 'box-1', { x: 20, y: 20, width: 100, height: 50 });
+  return setBox(p, 'text-2', { x: 300, y: 200, width: 100, height: 40 });
+}
+function mount(p = project(), over: Partial<Ui> = {}): void {
+  host = document.body.appendChild(document.createElement('div'));
+  store = new Store(p);
+  ui = { selection: [], time: 0, frame: 'design', ...over };
+  video = null;
+  canvas = mountCanvas(host, {
+    store, ui: () => ui, setUi: u => { ui = { ...ui, ...u }; canvas.update(); },
+    assetUrl: path => `blob:test/${path}`, videoUrl: () => video,
+  });
+  store.subscribe(() => canvas.update());
+}
+afterEach(() => { canvas.destroy(); host.remove(); });
+
+const frame = () => host.querySelector<HTMLElement>('.cuelay-frame')!;
+const fire = (type: string, x: number, y: number, o: PointerEventInit = {}, target: Element = frame()) =>
+  target.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true, pointerId: 1, button: 0, ...o }));
+const down = (x: number, y: number, o: PointerEventInit = {}) => fire('pointerdown', x, y, o);
+const move = (x: number, y: number) => fire('pointermove', x, y);
+const up = (x: number, y: number) => fire('pointerup', x, y);
+const click = (x: number, y: number, o: PointerEventInit = {}) => { down(x, y, o); fire('pointerup', x, y, o); };
+const box = (id: string) => store.state.creative.layers.find(l => l.id === id)!.box;
+const handle = (name: string) => host.querySelector<HTMLElement>(`[data-handle="${name}"]`)!;
+const guides = () => [...host.querySelectorAll<HTMLElement>('.cuelay-guide')].map(g => `${g.dataset.axis}@${g.dataset.at}`);
+
+test('renders the layers through Stage, over a backdrop video, at the playhead', () => {
+  let p = project();
+  p = updateLayer(p, 'box-1', l => ({ ...l, timing: { in: 5, out: 10 } }));
+  p = updateLayer(p, 'text-2', l => ({ ...l, content: { ...l.content, text: '<img src=x onerror=alert(1)>' } as typeof l.content }));
+  p = addLayer(p, 'image', { src: 'assets/abc.png', width: 10, height: 10 }).project;
+  p = addLayer(p, 'image', { src: 'https://cdn.example/b.png', width: 10, height: 10 }).project;
+  mount(p);
+  const phase = (id: string) => host.querySelector<HTMLElement>(`.cuelay-stage .cuelay-layer[data-layer="${id}"]`)!.dataset.phase;
+  expect([phase('box-1'), phase('text-2')]).toEqual(['before', 'on']);
+  expect(host.querySelector('[data-layer="text-2"]')!.textContent).toBe('<img src=x onerror=alert(1)>');
+  expect([...host.querySelectorAll('img')].map(i => i.getAttribute('src'))).toEqual(['blob:test/assets/abc.png', 'https://cdn.example/b.png']);
+  expect(store.state.creative.layers[2].content).toMatchObject({ src: 'assets/abc.png' }); // the project keeps the path
+
+  ui = { ...ui, time: 7 };
+  canvas.update();
+  expect(phase('box-1')).toBe('on');
+  expect(frame().style.width).toBe('640px');
+  expect(frame().style.height).toBe('360px');
+
+  const v = host.querySelector('video')!;
+  expect(v.muted).toBe(true);
+  expect(v.hasAttribute('src')).toBe(false);
+  video = 'https://cdn.example/v.mp4';
+  canvas.update();
+  expect(v.getAttribute('src')).toBe('https://cdn.example/v.mp4');
+  expect(v.currentTime).toBe(7);
+  expect(host.querySelectorAll('.cuelay-stage').length).toBe(1);
+});
+
+test('a layer bound to a Player event shows as on', () => {
+  const p = project();
+  const events = [{ id: 'p1', type: 'pause' as const, at: 5, duration: 2, fallback: 'skip' as const }];
+  const bound = { ...p, creative: { ...p.creative, events, layers: p.creative.layers.map(l => ({ ...l, timing: { event: 'p1' } })) } };
+  mount(bound);
+  expect(host.querySelector<HTMLElement>('[data-layer="box-1"]')!.dataset.phase).toBe('on');
+});
+
+test('click selects, shift-click toggles, empty click clears', () => {
+  mount();
+  click(30, 30);
+  expect(ui.selection).toEqual(['box-1']);
+  expect(host.querySelectorAll('.cuelay-outline').length).toBe(1);
+  expect(host.querySelectorAll('[data-handle]').length).toBe(8);
+  click(310, 210, { shiftKey: true });
+  expect(ui.selection).toEqual(['box-1', 'text-2']);
+  expect(host.querySelectorAll('.cuelay-outline').length).toBe(2);
+  expect(host.querySelectorAll('[data-handle]').length).toBe(0); // handles for a single selection only
+  click(30, 30, { shiftKey: true });
+  expect(ui.selection).toEqual(['text-2']);
+  click(310, 210);
+  expect(ui.selection).toEqual(['text-2']);
+  click(600, 340);
+  expect(ui.selection).toEqual([]);
+  expect(store.canUndo).toBe(false); // selecting is not an edit
+  expect(store.version).toBe(0);
+});
+
+test('the top layer under the pointer is the one selected; a layer outside its time is not', () => {
+  let p = setBox(project(), 'text-2', { x: 20, y: 20 }); // over box-1
+  mount(p);
+  click(30, 30);
+  expect(ui.selection).toEqual(['text-2']);
+  canvas.destroy(); host.remove();
+  p = updateLayer(p, 'text-2', l => ({ ...l, timing: { in: 5, out: 10 } }));
+  mount(p);
+  click(30, 30);
+  expect(ui.selection).toEqual(['box-1']);
+});
+
+test('a drag is one undo step', () => {
+  mount();
+  down(30, 30);
+  for (let i = 1; i <= 20; i++) move(30 + i, 30);
+  up(50, 30);
+  expect(box('box-1')).toMatchObject({ x: 40, y: 20 });
+  expect(ui.selection).toEqual(['box-1']);
+  store.undo();
+  expect(box('box-1')).toMatchObject({ x: 20, y: 20 });
+  expect(store.canUndo).toBe(false);
+});
+
+test('a drag moves every selected layer', () => {
+  mount();
+  click(30, 30);
+  click(310, 210, { shiftKey: true });
+  down(310, 210);
+  move(321, 223);
+  up(321, 223);
+  expect(box('box-1')).toMatchObject({ x: 31, y: 33 });
+  expect(box('text-2')).toMatchObject({ x: 311, y: 213 });
+  store.undo();
+  expect(box('text-2')).toMatchObject({ x: 300, y: 200 });
+});
+
+test('drag snaps to the frame centre', () => {
+  mount();
+  down(30, 30);
+  move(30 + 247, 30); // centre x 70 → 317: within 4 of 320
+  expect(box('box-1').x).toBe(270);
+  expect(guides()).toEqual(['x@320']);
+  expect(host.querySelector<HTMLElement>('.cuelay-guide')!.style.left).toBe('320px');
+  move(30 + 240, 30); // 310: out of reach again
+  expect(box('box-1').x).toBe(260);
+  expect(guides()).toEqual([]);
+  move(30 + 247, 30);
+  up(277, 30);
+  expect(guides()).toEqual([]); // guides only while dragging
+  expect(box('box-1').x).toBe(270);
+});
+
+test('drag snaps to another layer', () => {
+  mount();
+  down(30, 30);
+  move(30 + 182, 30 + 100); // box-1 x 202..302: right edge 2 from text-2's left edge (300)
+  expect(box('box-1')).toMatchObject({ x: 200, y: 120 });
+  expect(guides()).toEqual(['x@300']);
+  up(212, 130);
+});
+
+test('pointercancel ends the gesture', () => {
+  mount();
+  down(30, 30);
+  move(40, 30);
+  fire('pointercancel', 40, 30);
+  move(70, 30);
+  expect(box('box-1').x).toBe(30);
+  store.undo();
+  expect(box('box-1').x).toBe(20);
+  expect(store.canUndo).toBe(false);
+
+  down(30, 30);
+  move(45, 30);
+  fire('lostpointercapture', 45, 30);
+  move(90, 30);
+  up(90, 30);
+  expect(box('box-1').x).toBe(35);
+  expect(guides()).toEqual([]);
+});
+
+test('resize from the bottom-right handle', () => {
+  mount();
+  click(30, 30);
+  const v = store.version;
+  fire('pointerdown', 120, 70, {}, handle('se'));
+  for (let i = 1; i <= 10; i++) move(120 + 3 * i, 70 + 2 * i);
+  up(150, 90);
+  expect(box('box-1')).toEqual({ x: 20, y: 20, width: 130, height: 70, h: 'start', v: 'start' });
+  store.undo();
+  expect(box('box-1')).toMatchObject({ width: 100, height: 50 });
+  expect(store.version).toBe(v + 11); // one commit, nine replaces, one undo
+  expect(store.canUndo).toBe(false);
+});
+
+test('resize from the top-left handle keeps the opposite corner', () => {
+  mount();
+  click(30, 30);
+  fire('pointerdown', 20, 20, {}, handle('nw'));
+  move(10, 5);
+  up(10, 5);
+  expect(box('box-1')).toMatchObject({ x: 10, y: 5, width: 110, height: 65 });
+  fire('pointerdown', 65, 5, {}, handle('n'));
+  move(300, 15);
+  up(300, 15);
+  expect(box('box-1')).toMatchObject({ x: 10, y: 15, width: 110, height: 55 }); // an edge handle moves one axis
+});
+
+test('resize clamps to 8 px', () => {
+  mount();
+  click(30, 30);
+  fire('pointerdown', 120, 70, {}, handle('se'));
+  move(-900, -900);
+  up(-900, -900);
+  expect(box('box-1')).toMatchObject({ x: 20, y: 20, width: 8, height: 8 });
+  fire('pointerdown', 20, 20, {}, handle('nw'));
+  move(900, 900);
+  up(900, 900);
+  expect(box('box-1')).toMatchObject({ x: 20, y: 20, width: 8, height: 8 }); // the far corner stays put
+});
+
+test('preview sizes disable editing', () => {
+  mount(project(), { frame: 'vertical', selection: ['box-1'] });
+  expect(FRAME_SIZES.vertical).toMatchObject({ width: 360, height: 640 });
+  expect([frame().style.width, frame().style.height]).toEqual(['360px', '640px']);
+  expect(host.querySelectorAll('.cuelay-outline, [data-handle]').length).toBe(0);
+  down(30, 30);
+  move(80, 80);
+  up(80, 80);
+  click(310, 210);
+  expect(store.version).toBe(0);
+  expect(ui.selection).toEqual(['box-1']);
+  // The stage is laid out by the pins, as the runtime does it.
+  expect(host.querySelector<HTMLElement>('[data-layer="box-1"]')!.style.left).toBe('20px');
+  ui = { ...ui, frame: 'design' };
+  canvas.update();
+  expect(frame().style.width).toBe('640px');
+  expect(host.querySelectorAll('[data-handle]').length).toBe(8);
+});
+
+test('pointer deltas are divided by the scale', () => {
+  mount();
+  Object.defineProperty(host, 'clientWidth', { value: 1280 + 48 });
+  Object.defineProperty(host, 'clientHeight', { value: 720 + 48 });
+  canvas.update();
+  expect(frame().style.transform).toBe('scale(2)');
+  down(60, 60); // 30,30 in the design frame
+  move(100, 60);
+  up(100, 60);
+  expect(ui.selection).toEqual(['box-1']);
+  expect(box('box-1').x).toBe(40);
+});
+
+test('a second pointer and a right button do not start a gesture', () => {
+  mount();
+  down(30, 30, { button: 2 });
+  expect(ui.selection).toEqual([]);
+  down(30, 30);
+  fire('pointermove', 60, 30, { pointerId: 2 });
+  expect(box('box-1').x).toBe(20);
+  up(30, 30);
+});
+
+test('destroy removes the canvas and its stage styles', () => {
+  mount();
+  const sheets = document.head.querySelectorAll('style').length;
+  canvas.destroy();
+  expect(host.children.length).toBe(0);
+  expect(document.head.querySelectorAll('style').length).toBe(sheets - 1);
+  mount(); // afterEach destroys this one
+});

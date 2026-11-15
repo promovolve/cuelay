@@ -246,6 +246,32 @@ describe('reference video', () => {
   });
 });
 
+test('the canvas is mounted in the centre column and follows the project and the ui', () => {
+  mount();
+  click('add-box');
+  const layer = () => $('.columns > .canvas .cuelay-stage [data-layer="box-1"]');
+  expect(layer()).not.toBeNull();
+  expect($('.canvas .cuelay-outline')).not.toBeNull(); // the new layer is selected
+  const b = layers()[0].box;
+  const at = (type: string, x: number, y: number) => $('.cuelay-frame').dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, pointerId: 1, button: 0 }));
+  at('pointerdown', 5, 5); at('pointerup', 5, 5);
+  expect(app.ui().selection).toEqual([]);
+  expect($('.canvas .cuelay-outline')).toBeNull();
+  at('pointerdown', b.x + 1, b.y + 1); at('pointermove', b.x + 31, b.y + 1); at('pointerup', b.x + 31, b.y + 1);
+  expect(app.ui().selection).toEqual(['box-1']);
+  expect(layers()[0].box.x).toBe(b.x + 30);
+  expect(layer().style.left).toBe(`${b.x + 30}px`);
+  key('z', { metaKey: true }); // undoes the drag, not the layer
+  expect(layers()[0].box.x).toBe(b.x);
+
+  const frame = $<HTMLSelectElement>('[data-field="frame"]');
+  frame.value = 'small';
+  frame.dispatchEvent(new Event('change', { bubbles: true }));
+  expect($('.cuelay-frame').style.width).toBe('320px');
+  app.destroy();
+  expect(document.querySelector('.cuelay-frame')).toBeNull();
+});
+
 test('destroy stops listening', () => {
   mount();
   click('add-box');

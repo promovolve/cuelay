@@ -1,0 +1,217 @@
+// The canvas (§6.1): the design frame over the reference video's frame at the playhead. Layers are drawn
+// by the runtime's Stage (one render path); this file adds the backdrop, the selection overlay and the
+// pointer gestures. A gesture is one undo step: the first move commits, the rest replace.
+import { html, nothing, render } from 'lit-html';
+import type { Box, Creative, Layer } from '../creative/creative';
+import type { Project } from '../project/project';
+import { Stage } from '../runtime/stage';
+import { layerPhase } from '../runtime/timing';
+import { MIN_SIZE, moveLayers, setBox } from './actions';
+import type { FrameSize, Ui } from './app';
+import { snap, type Guide, type Rect } from './snap';
+import type { Store } from './store';
+
+/** Preview sizes of the frame-size switcher (§6.1); `design` is the creative's own frame. */
+export const FRAME_SIZES: Record<Exclude<FrameSize, 'design'>, { width: number; height: number; label: string }> = {
+  small: { width: 320, height: 180, label: 'Small inline' },
+  large: { width: 1280, height: 720, label: 'Large inline' },
+  fullscreen: { width: 1920, height: 1080, label: 'Fullscreen' },
+  vertical: { width: 360, height: 640, label: 'Vertical' },
+};
+
+export type CanvasOptions = {
+  store: Store<Project>;
+  ui: () => Ui;
+  setUi: (u: Partial<Ui>) => void;
+  /** The URL an `assets/…` path is shown from (an object URL the app owns). */
+  assetUrl: (path: string) => string;
+  /** The reference video to show, or null when there is none to show. */
+  videoUrl: () => string | null;
+};
+
+const MARGIN = 24; // px around the fitted frame
+const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const;
+type Handle = (typeof HANDLES)[number];
+type Gesture = {
+  pointer: number; x: number; y: number;
+  /** The project when the gesture began: every move is computed from it, not from the last move. */
+  base: Project; ids: string[]; handle?: Handle; moved: boolean;
+};
+
+const ASSET = /^assets\//;
+
+function union(boxes: Box[]): Rect {
+  const x = Math.min(...boxes.map(b => b.x));
+  const y = Math.min(...boxes.map(b => b.y));
+  return { x, y, width: Math.max(...boxes.map(b => b.x + b.width)) - x, height: Math.max(...boxes.map(b => b.y + b.height)) - y };
+}
+
+/** A box resized from `handle` by (dx, dy), the opposite side staying where it is. */
+function resized(b: Box, handle: Handle, dx: number, dy: number): Partial<Box> {
+  const out: Partial<Box> = {};
+  if (handle.includes('e')) out.width = Math.max(MIN_SIZE, Math.round(b.width + dx));
+  if (handle.includes('w')) { out.width = Math.max(MIN_SIZE, Math.round(b.width - dx)); out.x = b.x + b.width - out.width; }
+  if (handle.includes('s')) out.height = Math.max(MIN_SIZE, Math.round(b.height + dy));
+  if (handle.includes('n')) { out.height = Math.max(MIN_SIZE, Math.round(b.height - dy)); out.y = b.y + b.height - out.height; }
+  return out;
+}
+
+export function mountCanvas(host: HTMLElement, o: CanvasOptions): { update(): void; destroy(): void } {
+  const { store } = o;
+  const frame = host.appendChild(document.createElement('div'));
+  frame.className = 'cuelay-frame';
+  const video = frame.appendChild(document.createElement('video'));
+  video.className = 'cuelay-backdrop';
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'auto';
+  const stageRoot = frame.appendChild(document.createElement('div'));
+  stageRoot.className = 'cuelay-stage-root';
+  const overlay = frame.appendChild(document.createElement('div'));
+  overlay.className = 'cuelay-overlay';
+
+  let stage: Stage | undefined;
+  let drawn: Creative | undefined;
+  let scale = 1;
+  let gesture: Gesture | null = null;
+  let guides: Guide[] = [];
+
+  const editing = (): boolean => o.ui().frame === 'design';
+  const visible = (l: Layer): boolean => layerPhase(l, o.ui().time, () => 'on') === 'on';
+
+  /** Asset paths become the app's object URLs for display; the project keeps the paths. */
+  function shown(c: Creative): Creative {
+    const url = (src: string) => (ASSET.test(src) ? o.assetUrl(src) : src);
+    return {
+      ...c,
+      fonts: c.fonts.map(f => ({ ...f, src: url(f.src) })),
+      layers: c.layers.map(l => (l.content.kind === 'image' ? { ...l, content: { ...l.content, src: url(l.content.src) } } : l)),
+    };
+  }
+
+  function update(): void {
+    const p = store.state;
+    const ui = o.ui();
+    const size = ui.frame === 'design' ? p.creative.frame : FRAME_SIZES[ui.frame];
+
+    // Fit the frame in the column. A host with no size yet (or in a test DOM) shows it 1:1.
+    const fit = Math.min((host.clientWidth - 2 * MARGIN) / size.width, (host.clientHeight - 2 * MARGIN) / size.height);
+    scale = fit > 0 ? fit : 1;
+    Object.assign(frame.style, {
+      width: `${size.width}px`, height: `${size.height}px`, transform: `scale(${scale})`,
+      left: `${Math.max(MARGIN, (host.clientWidth - size.width * scale) / 2)}px`,
+      top: `${Math.max(MARGIN, (host.clientHeight - size.height * scale) / 2)}px`,
+    });
+    frame.style.setProperty('--k', String(scale));
+
+    const src = o.videoUrl();
+    if (src === null) video.removeAttribute('src');
+    else if (video.getAttribute('src') !== src) video.setAttribute('src', src);
+    if (src !== null && Math.abs(video.currentTime - ui.time) > 0.01) video.currentTime = ui.time;
+
+    // ponytail: the Stage is rebuilt on every project change (each move of a drag). Stage has no
+    // per-layer update; add one there if a creative with many images makes dragging stutter.
+    if (drawn !== p.creative) {
+      stage?.destroy();
+      stage = new Stage(shown(p.creative), stageRoot);
+      drawn = p.creative;
+    }
+    stage!.update(ui.time, () => 'on');
+
+    const selected = editing() ? p.creative.layers.filter(l => ui.selection.includes(l.id)) : [];
+    render(html`
+      ${selected.map(l => html`
+        <div class="cuelay-outline" data-selected=${l.id}
+          style="left:${l.box.x}px;top:${l.box.y}px;width:${l.box.width}px;height:${l.box.height}px">
+          ${selected.length === 1 ? HANDLES.map(h => html`<i data-handle=${h}></i>`) : nothing}
+        </div>`)}
+      ${guides.map(g => html`<div class="cuelay-guide" data-axis=${g.axis} data-at=${g.at} style="${g.axis === 'x' ? 'left' : 'top'}:${g.at}px"></div>`)}
+    `, overlay);
+  }
+
+  function onDown(e: PointerEvent): void {
+    if (!editing() || e.button !== 0 || gesture) return;
+    const p = store.state;
+    const ui = o.ui();
+    const begin = (ids: string[], handle?: Handle): void => {
+      gesture = { pointer: e.pointerId, x: e.clientX, y: e.clientY, base: p, ids, handle, moved: false };
+      // A captured pointer keeps reporting outside the frame and the window. Synthetic pointers can't be captured.
+      try { frame.setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
+      // No preventDefault: the press must still take focus out of a field, or Delete would edit the field.
+    };
+
+    const handle = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-handle]')?.dataset.handle : undefined;
+    if (handle && ui.selection.length === 1) return begin(ui.selection, handle as Handle);
+
+    // Hit-test by the boxes, top layer first: the DOM is scaled and the overlay covers the stage.
+    const r = frame.getBoundingClientRect();
+    const x = (e.clientX - r.left) / scale;
+    const y = (e.clientY - r.top) / scale;
+    const hit = e.target instanceof Node && frame.contains(e.target)
+      ? [...p.creative.layers].reverse().find(l => visible(l) && x >= l.box.x && x < l.box.x + l.box.width && y >= l.box.y && y < l.box.y + l.box.height)
+      : undefined;
+    if (!hit) {
+      if (!e.shiftKey && ui.selection.length) o.setUi({ selection: [] });
+    } else if (e.shiftKey) {
+      o.setUi({ selection: ui.selection.includes(hit.id) ? ui.selection.filter(id => id !== hit.id) : [...ui.selection, hit.id] });
+    } else {
+      // Pressing an unselected layer selects it, and the same press can drag it.
+      const ids = ui.selection.includes(hit.id) ? ui.selection : [hit.id];
+      if (ids !== ui.selection) o.setUi({ selection: ids });
+      begin(ids);
+    }
+  }
+
+  function onMove(e: PointerEvent): void {
+    const g = gesture;
+    if (!g || e.pointerId !== g.pointer) return;
+    let dx = (e.clientX - g.x) / scale;
+    let dy = (e.clientY - g.y) / scale;
+    if (!g.moved && dx === 0 && dy === 0) return; // a click is not an edit
+    const layers = g.base.creative.layers;
+    let next: Project;
+    if (g.handle) {
+      const l = layers.find(l => l.id === g.ids[0]);
+      if (!l) return end();
+      next = setBox(g.base, l.id, resized(l.box, g.handle, dx, dy));
+    } else {
+      const moving = layers.filter(l => g.ids.includes(l.id));
+      if (!moving.length) return end();
+      const rect = union(moving.map(l => l.box));
+      const s = snap({ ...rect, x: rect.x + dx, y: rect.y + dy }, layers.filter(l => !g.ids.includes(l.id) && visible(l)).map(l => l.box), g.base.creative.frame);
+      dx += s.dx;
+      dy += s.dy;
+      guides = s.guides;
+      next = moveLayers(g.base, g.ids, dx, dy);
+    }
+    if (g.moved) store.replace(() => next); else store.commit(() => next);
+    g.moved = true;
+  }
+
+  /** pointerup, pointercancel and a lost capture all end the gesture the same way: nothing stays in drag mode. */
+  function end(e?: PointerEvent): void {
+    if (!gesture || (e && e.pointerId !== gesture.pointer)) return;
+    const { pointer } = gesture;
+    gesture = null;
+    guides = [];
+    try { frame.releasePointerCapture(pointer); } catch { /* already released */ }
+    update();
+  }
+
+  host.addEventListener('pointerdown', onDown);
+  frame.addEventListener('pointermove', onMove);
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) frame.addEventListener(type, end);
+  const resize = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => update());
+  resize?.observe(host);
+  update();
+
+  return {
+    update,
+    destroy() {
+      resize?.disconnect();
+      host.removeEventListener('pointerdown', onDown);
+      stage?.destroy();
+      frame.remove();
+    },
+  };
+}

@@ -4,6 +4,7 @@ import { html, nothing, render } from 'lit-html';
 import { isHttpUrl } from '../protocol/messages';
 import { emptyProject, parseProject, serializeProject, type Project, type ReferenceVideo } from '../project/project';
 import { addLayer, deleteLayers, duplicateLayers, moveLayers, setReference } from './actions';
+import { FRAME_SIZES, mountCanvas } from './canvas';
 import * as files from './files';
 import { Store } from './store';
 
@@ -17,13 +18,7 @@ export type AppDeps = {
   probeVideo?: (src: string) => Promise<{ width: number; height: number; duration: number }>;
 };
 
-/** Preview sizes of the frame-size switcher (§6.1); `design` is the creative's own frame. */
-export const FRAME_SIZES: Record<Exclude<FrameSize, 'design'>, { width: number; height: number; label: string }> = {
-  small: { width: 320, height: 180, label: 'Small inline' },
-  large: { width: 1280, height: 720, label: 'Large inline' },
-  fullscreen: { width: 1920, height: 1080, label: 'Fullscreen' },
-  vertical: { width: 360, height: 640, label: 'Vertical' },
-};
+const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', woff2: 'font/woff2' };
 
 const ARROWS: Record<string, [dx: number, dy: number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
@@ -53,6 +48,19 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   function videoUrl(): string | null {
     const r = store.state.reference;
     return r ? r.url ?? (local?.name === r.name ? local.url : null) : null;
+  }
+
+  /** One object URL per asset, made when first shown and revoked when the app goes. */
+  const shown = new Map<string, { bytes: Uint8Array; url: string }>();
+  function assetUrl(path: string): string {
+    const bytes = store.state.assets[path];
+    const had = shown.get(path);
+    if (!bytes) return had?.url ?? ''; // a path with no bytes shows as a broken image
+    if (had?.bytes === bytes) return had.url;
+    if (had) URL.revokeObjectURL(had.url);
+    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: MIME[path.split('.').pop()!.toLowerCase()] ?? '' }));
+    shown.set(path, { bytes, url });
+    return url;
   }
 
   function load(p: Project): void {
@@ -201,8 +209,10 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
         <aside class="panel properties" aria-label="Properties"></aside>
       </main>`;
   }
+  let canvas: ReturnType<typeof mountCanvas> | undefined;
   function draw(): void {
     render(view(), root);
+    canvas?.update();
   }
 
   const off = store.subscribe(() => {
@@ -216,6 +226,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   window.addEventListener('beforeunload', onLeave);
   root.classList.add('cuelay-editor');
   draw();
+  canvas = mountCanvas(root.querySelector<HTMLElement>('.canvas')!, { store, ui: () => ui, setUi, assetUrl, videoUrl });
 
   return {
     store,
@@ -224,7 +235,10 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       off();
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('beforeunload', onLeave);
+      canvas?.destroy();
       dropLocal();
+      for (const a of shown.values()) URL.revokeObjectURL(a.url);
+      shown.clear();
       render(nothing, root);
     },
   };
