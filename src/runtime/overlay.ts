@@ -1,6 +1,7 @@
 // Wires the creative, the stage, the clock and the Player track to a SIMID session.
 import { parseAdParameters } from '../creative/ad-parameters';
 import { parseCreative, type Creative, type Layer } from '../creative/creative';
+import { fillVariables } from '../creative/variables';
 import type { InitArgs } from '../protocol/messages';
 import type { SessionHandlers, SimidSession } from '../protocol/session';
 import { PlayerTrack } from './player-track';
@@ -99,14 +100,15 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void } {
 
   const session: SimidSession = opts.connect({
     init: args => {
-      const c = parseCreative(opts.read());
+      const params = parseAdParameters(args.creativeData.adParameters);
+      const c = fillVariables(parseCreative(opts.read()), params.vars ?? {});
       creative = c;
       init = args;
       stage = new Stage(c, opts.root, { click, answer });
       const tr = new PlayerTrack(c.events, { session, clock, now, videoDuration: () => videoDuration ?? c.duration });
       track = tr;
       if (args.environmentData.skippableState === 'adHandles') {
-        const offset = parseAdParameters(args.creativeData.adParameters).skipOffset ?? DEFAULT_SKIP_OFFSET;
+        const offset = params.skipOffset ?? DEFAULT_SKIP_OFFSET;
         skip = { button: skipButton(opts.root, requestSkip), offset, label: '' };
       }
       // Render only: no track.tick here. session.env is set once init resolves, and events fire after start.

@@ -219,3 +219,15 @@ describe('skip button', () => {
     expect(button()).toBeNull();
   });
 });
+
+test("the tag's variables fill the overlay's text", async () => {
+  const base = fixture().layers[0];
+  const c = fixture({ layers: [{ ...base, timing: { in: 0, out: 5 }, content: { ...base.content, text: 'Now {price}' } as Layer['content'] }] });
+  const s = await setup(c);
+  expect((await s.player.init('{"vars":{"price":"<i>¥980</i>"}}')).type).toBe('resolve');
+  expect(s.root.textContent).toContain('Now <i>¥980</i>');
+  expect(s.root.querySelector('i')).toBeNull();
+  const plain = await setup(c);
+  expect((await plain.player.init('{}')).type).toBe('resolve');
+  expect(plain.root.textContent).toContain('Now {price}');
+});
