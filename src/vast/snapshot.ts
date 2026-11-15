@@ -9,7 +9,12 @@ export type Snapshot = {
   m: Measurement;
   notes: string[];
 };
-export type SnapshotDeps = { fetchText?: (url: string) => Promise<string>; now?: () => Date };
+export type SnapshotDeps = {
+  fetchText?: (url: string) => Promise<string>;
+  now?: () => Date;
+  /** XML the user pasted for a URL the browser could not fetch (CORS): the chain resumes there, keeping the outer levels. */
+  pasted?: Record<string, string>;
+};
 
 export const MAX_WRAPPERS = 5;
 
@@ -47,12 +52,13 @@ export async function snapshot(source: { url: string } | { xml: string }, deps: 
   async function load(url: string): Promise<string> {
     if (seen.has(url)) throw new VastError(`wrapper loop at ${url}`);
     seen.add(url);
+    if (deps.pasted && Object.hasOwn(deps.pasted, url)) return deps.pasted[url];
     // Fill cache-busting macros in the URL we fetch only; stored URLs keep theirs for the player.
     const target = url.replaceAll('[CACHEBUSTING]', String(Math.floor(1e7 + Math.random() * 9e7))).replaceAll('[TIMESTAMP]', now().toISOString());
     try {
       return await fetchText(target);
     } catch (e) {
-      throw new VastError(`fetch ${url}: ${e instanceof Error ? e.message : String(e)}`);
+      throw new VastError(`fetch ${url}: ${e instanceof Error ? e.message : String(e)} (paste its XML to continue)`);
     }
   }
 

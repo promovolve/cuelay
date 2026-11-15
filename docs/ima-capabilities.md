@@ -124,7 +124,7 @@ Run 1 clicked the CTA and then Skip; run 2 watched to the end.
 
 | # | Check | Result |
 |---|---|---|
-| 1 | IMA fetches `vast/sample.xml` | ✅ with `Origin: http://imasdk.googleapis.com` (its own iframe; `https://` on https pages). Bundle hosts must allow that origin with credentials; the README says so |
+| 1 | IMA fetches `vast/sample.xml` | ✅ with `Origin: http://imasdk.googleapis.com` (its own iframe). `https://imasdk.googleapis.com` on https pages is **inferred, not measured** (pending the CDN run). The README tells hosts to allow both, with credentials |
 | 2 | Creative requests | ✅ `overlay.html` only (runtime + creative inlined), no other request to the bundle |
 | 3 | Skip offset from the agency's `skipoffset="00:00:07"` | ✅ "Skip in 3" about 4 s in, "Skip ›" at 7 s: AdParameters `{"skipOffset":7}` reached the runtime |
 | 4 | Impressions, both levels | ✅ `w-imp` and `i-imp` once per run, `[CACHEBUSTING]` filled by IMA (e.g. `cb=25434738`) |

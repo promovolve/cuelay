@@ -62,6 +62,18 @@ describe('rejects', () => {
   test('html page', () => rejects({ [TAG]: '<html><body>Bad gateway</body></html>' }, /w\.xml.*not a VAST/));
 });
 
+test('pasted inner level keeps the outer levels', async () => {
+  const f = fetcher({ [TAG]: WRAPPER });
+  const s = await snapshot({ url: TAG }, { fetchText: f.fetchText, now, pasted: { [INLINE_URL]: INLINE } });
+  expect(f.fetched).toEqual([TAG]);
+  expect(s.m.impressions).toHaveLength(3);
+  expect(s.m.impressions[0]).toBe('https://dsp.example/imp');
+});
+
+test('a failed fetch says the XML can be pasted', async () => {
+  await expect(snapshot({ url: TAG }, { fetchText: fetcher({ [TAG]: WRAPPER }).fetchText, now })).rejects.toThrow(/paste/);
+});
+
 test('exactly 5 wrappers is fine', async () => {
   const docs: Record<string, string> = { [TAG]: wrapperTo('https://w.example/2') };
   for (let i = 2; i <= MAX_WRAPPERS; i++) docs[`https://w.example/${i}`] = wrapperTo(i === MAX_WRAPPERS ? INLINE_URL : `https://w.example/${i + 1}`);

@@ -24,7 +24,7 @@ test('writes the bundle', () => {
   const readme = b.get('README.txt') as string;
   expect(readme).toContain('Site a: https://cdn.example/c/vast/a.xml');
   expect(readme).toContain('Site b: https://cdn.example/c/vast/b.xml');
-  expect(readme).toContain('allow CORS from https://imasdk.googleapis.com with credentials (Access-Control-Allow-Origin: https://imasdk.googleapis.com, Access-Control-Allow-Credentials: true)');
+  expect(readme).toContain('allow CORS from both https://imasdk.googleapis.com and http://imasdk.googleapis.com with credentials');
 });
 
 describe('rejects', () => {

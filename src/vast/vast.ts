@@ -103,6 +103,10 @@ function inline(ad: Element, level: Element, notes: string[]): Level {
   if (skipOffset !== undefined) out.skipOffset = skipOffset;
   const clickThrough = text(kid(kid(linear, 'VideoClicks'), 'ClickThrough'));
   if (clickThrough) out.clickThrough = clickThrough;
+  // Say what the export leaves out that changes what the agency bought.
+  if (skip && skipOffset === undefined) notes.push(`skipoffset "${skip}" not understood; the ad is exported non-skippable`);
+  if (kid(linear, 'Icons')) notes.push('Icons (e.g. AdChoices) and their tracking are not exported');
+  if (kid(kid(linear, 'MediaFiles'), 'ClosedCaptionFiles')) notes.push('ClosedCaptionFiles are not exported');
   return { kind: 'inline', linear: out, m: measurement(level, linear), notes };
 }
 

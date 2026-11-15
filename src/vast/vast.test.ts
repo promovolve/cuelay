@@ -64,6 +64,21 @@ test.each([
   expect(() => readVast(xml)).toThrow(msg);
 });
 
+test('dropped elements and an unreadable skipoffset leave notes', () => {
+  const xml = INLINE
+    .replace('<VideoClicks>', '<Icons><Icon program="AdChoices"><IconViewTracking><![CDATA[https://i.example/v]]></IconViewTracking></Icon></Icons><VideoClicks>')
+    .replace('</MediaFiles>', '<ClosedCaptionFiles><ClosedCaptionFile type="text/vtt"><![CDATA[https://cc.example/a.vtt]]></ClosedCaptionFile></ClosedCaptionFiles></MediaFiles>')
+    .replace('skipoffset="00:00:05"', 'skipoffset="5"');
+  const l = readVast(xml);
+  if (l.kind !== 'inline') throw new Error('expected inline');
+  expect(l.linear.skipOffset).toBeUndefined();
+  expect(l.notes).toEqual([
+    expect.stringMatching(/skipoffset "5"/),
+    expect.stringMatching(/Icons/),
+    expect.stringMatching(/ClosedCaptionFiles/),
+  ]);
+});
+
 test('a pod uses the first linear ad', () => {
   const ad = /<Ad id="agency-ad">[\s\S]*<\/Ad>/.exec(INLINE)![0];
   const second = ad.replace('agency-ad', 'second').replace('Spring campaign', 'Second');

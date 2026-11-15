@@ -14,9 +14,10 @@ export class ExportError extends Error {
 
 const TAG_ID = /^[a-z0-9][a-z0-9-]*$/;
 const ASSET = /^assets\/[\w.-]+$/;
-// Measured on IMA HTML5 3.799 (docs/ima-capabilities.md, "Export end-to-end"): IMA fetches the tag from
-// its own iframe. An exact origin with credentials works whether or not IMA sends cookies.
-const ORIGIN_RULE = 'https://imasdk.googleapis.com with credentials (Access-Control-Allow-Origin: https://imasdk.googleapis.com, Access-Control-Allow-Credentials: true)';
+// IMA HTML5 3.799 fetched the tag from its own iframe with Origin http://imasdk.googleapis.com on an http page
+// (docs/ima-capabilities.md, "Export end-to-end"); https on https pages is inferred, not yet measured.
+// Exact origins with credentials work whether or not IMA sends cookies; "*" fails a credentialed fetch.
+const ORIGIN_RULE = 'both https://imasdk.googleapis.com and http://imasdk.googleapis.com with credentials (Access-Control-Allow-Origin set to the request Origin when it is one of these, and Access-Control-Allow-Credentials: true)';
 
 function checkBase(s: string): void {
   let u: URL;
