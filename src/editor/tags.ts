@@ -125,6 +125,8 @@ function existing(p: Project, tag: Tag, setup: TagSetup, on: TagEvents): Templat
   const scripts = m.verifications.map(verificationSummary).flatMap(v => v.scripts.map(u => `${v.vendor} — ${u}`));
   const video = (linear.mediaFiles.find(f => f.attrs.type?.toLowerCase() === 'video/mp4') ?? linear.mediaFiles[0])?.url;
   const view = m.viewable.viewable.length + m.viewable.notViewable.length + m.viewable.undetermined.length;
+  // The two lists are not live(): lit rewrites them only when the stored value changes, so a refused list or an
+  // unrelated redraw leaves the user's lines in place to fix. The one-line fields revert (live) on a refusal.
   return html`
     <div class="tag-panel">
       <h2 class="props-title"><span>${tag.name}</span><small>tag</small></h2>
@@ -136,10 +138,10 @@ function existing(p: Project, tag: Tag, setup: TagSetup, on: TagEvents): Templat
         <label class="field stack"><span>Click-through</span>
           <input type="url" data-field="tag-click" placeholder=${linear.clickThrough ?? ''} .value=${live(tag.clickThrough ?? '')} @change=${click}></label>
         <label class="field stack"><span>Extra impression URLs, one per line</span>
-          <textarea data-field="tag-impressions" rows="2" spellcheck="false" .value=${live(tag.extraImpressions.join('\n'))} @change=${impressions}></textarea></label>
+          <textarea data-field="tag-impressions" rows="2" spellcheck="false" .value=${tag.extraImpressions.join('\n')} @change=${impressions}></textarea></label>
         <label class="field stack"><span>Text variables, one name = value per line</span>
           <textarea data-field="tag-vars" rows="3" spellcheck="false" placeholder="price = ¥980"
-            .value=${live(Object.entries(tag.variables ?? {}).map(([k, v]) => `${k} = ${v}`).join('\n'))} @change=${variables}></textarea></label>`)}
+            .value=${Object.entries(tag.variables ?? {}).map(([k, v]) => `${k} = ${v}`).join('\n')} @change=${variables}></textarea></label>`)}
       ${checks.length ? section('Checks', html`<ul class="checks">${checks.map(c => html`<li data-code=${c.code}>${c.message}</li>`)}</ul>`) : nothing}
       ${section('Snapshot', html`
         <p class="note">Snapshot ${new Date(s.takenAt).toLocaleString()} from ${'url' in s.source ? s.source.url : 'pasted XML'}</p>

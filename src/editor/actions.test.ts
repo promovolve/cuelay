@@ -285,6 +285,14 @@ describe('tags', () => {
     expect(updateTag(p, 'nope', t => ({ ...t, name: 'x' }))).toBe(p);
   });
 
+  test('updateTag refuses a URL the export would refuse', () => {
+    const p = two();
+    expect(updateTag(p, 'tag-1', t => ({ ...t, extraImpressions: ['https://a.example/i', 'foo'] }))).toEqual({ error: 'Extra impression 2: must be an http(s) URL' });
+    expect(updateTag(p, 'tag-1', t => ({ ...t, clickThrough: 'https://' }))).toEqual({ error: 'Click-through: must be an http(s) URL' });
+    expect(updateTag(p, 'tag-1', t => ({ ...t, clickThrough: 'https://brand .example/' }))).toEqual({ error: 'Click-through: must be an http(s) URL' });
+    expect('error' in updateTag(p, 'tag-1', t => ({ ...t, extraImpressions: ['https://a.example/i?cb=[CACHEBUSTING]'] }))).toBe(false);
+  });
+
   test('every tag action leaves a project that reopens', () => {
     let p = two();
     const other = p.tags[1];

@@ -12,7 +12,10 @@ export type Snapshot = {
 export type SnapshotDeps = {
   fetchText?: (url: string) => Promise<string>;
   now?: () => Date;
-  /** XML the user pasted for a URL the browser could not fetch (CORS): the chain resumes there, keeping the outer levels. */
+  /**
+   * XML the user pasted for a URL the browser could not fetch (CORS): the chain resumes there, keeping the outer levels.
+   * Each level fetched is added to it, so a retry with the same map fetches nothing it already has.
+   */
   pasted?: Record<string, string>;
 };
 
@@ -62,7 +65,11 @@ export async function snapshot(source: { url: string } | { xml: string }, deps: 
     // Fill cache-busting macros in the URL we fetch only; stored URLs keep theirs for the player.
     const target = url.replaceAll('[CACHEBUSTING]', String(Math.floor(1e7 + Math.random() * 9e7))).replaceAll('[TIMESTAMP]', now().toISOString());
     try {
-      return await fetchText(target);
+      const text = await fetchText(target);
+      // Kept for the retry after a paste, so it replays this level instead of asking the agency again
+      // (a wrapper may name a new inner URL on every response).
+      if (deps.pasted) deps.pasted[url] = text;
+      return text;
     } catch (e) {
       throw new FetchError(url, `fetch ${url}: ${e instanceof Error ? e.message : String(e)} (paste its XML to continue)`);
     }

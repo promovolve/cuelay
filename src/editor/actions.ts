@@ -3,6 +3,7 @@
 import type { Box, Content, Layer, PlayerEvent, TextStyle } from '../creative/creative';
 import { baseUrlProblem } from '../export/export';
 import type { Project, ReferenceVideo } from '../project/project';
+import { isHttpUrl } from '../protocol/messages';
 import type { Snapshot } from '../vast/snapshot';
 import { parseTag, TagError, type Tag } from '../vast/tag';
 
@@ -214,6 +215,10 @@ export function updateTag(p: Project, id: string, f: (t: Tag) => Tag): Project |
     if (!(e instanceof TagError)) throw e;
     return { error: e.message.slice(e.message.indexOf(': ') + 2) };
   }
+  // The export's own rule, stricter than parseTag's prefix test (kept lenient so older files still open).
+  if (tag.clickThrough !== undefined && !isHttpUrl(tag.clickThrough)) return { error: 'Click-through: must be an http(s) URL' };
+  const bad = tag.extraImpressions.findIndex(u => !isHttpUrl(u));
+  if (bad >= 0) return { error: `Extra impression ${bad + 1}: must be an http(s) URL` };
   // The id is the exported file name.
   if (p.tags.some(t => t !== old && t.id === tag.id)) return { error: `Another tag already uses the file name vast/${tag.id}.xml` };
   return { ...p, tags: p.tags.map(t => (t === old ? tag : t)) };

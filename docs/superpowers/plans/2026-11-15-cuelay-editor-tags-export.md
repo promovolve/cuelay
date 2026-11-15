@@ -271,7 +271,7 @@ test('setBaseUrl', () => {
     - one row per tag, `[data-tag=<id>]`, showing its name, with `data-warnings=<n>` and `⚠ n` when `checkTag` returns n > 0
   - **The tag panel.** It replaces the properties panel while `ui.tag !== undefined`.
     - **New-tag form.** It has `data-field="tag-url"` with `data-action="snapshot"`, and "or paste the VAST XML": `data-field="tag-xml"` with `data-action="snapshot-xml"`. A successful snapshot runs `addTag` and selects the new tag, as one undo step.
-    - **Fields for an existing tag.** Each one commits on change through `updateTag`. A refusal is shown in the banner and the field shows the old value again.
+    - **Fields for an existing tag.** Each one commits on change through `updateTag`. A refusal is shown in the banner and the field shows the old value again, except the two lists (extra impressions, variables), which keep what was typed so the line the banner names can be fixed (final review).
 
       | Field | What it holds |
       |---|---|

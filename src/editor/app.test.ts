@@ -628,7 +628,15 @@ describe('tags', () => {
     change('[data-field="tag-vars"]', 'oops');
     expect(text('[role=alert]').trim()).toBe('Line 1: write name = value ×');
     expect(tags()[1].variables).toEqual({ price: '¥980 = cheap', store: 'Shibuya' });
-    expect($<HTMLTextAreaElement>('[data-field="tag-vars"]').value).toBe('price = ¥980 = cheap\nstore = Shibuya');
+    // A refused list keeps what was typed, so the line the banner names can still be fixed.
+    expect($<HTMLTextAreaElement>('[data-field="tag-vars"]').value).toBe('oops');
+    change('[data-field="tag-impressions"]', 'https://a.example/i\nfoo');
+    expect(text('[role=alert]')).toContain('Extra impression 2: must be an http(s) URL');
+    expect($<HTMLTextAreaElement>('[data-field="tag-impressions"]').value).toBe('https://a.example/i\nfoo');
+    // A redraw from another edit leaves text still being typed alone.
+    $<HTMLTextAreaElement>('[data-field="tag-vars"]').value = 'price = 1200\nsto';
+    change('[data-field="tag-name"]', 'Site B');
+    expect($<HTMLTextAreaElement>('[data-field="tag-vars"]').value).toBe('price = 1200\nsto');
     change('[data-field="tag-id"]', 'tag-1');
     expect(text('[role=alert]')).toContain('Another tag already uses the file name vast/tag-1.xml');
     expect($<HTMLInputElement>('[data-field="tag-id"]').value).toBe('tag-2');

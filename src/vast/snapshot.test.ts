@@ -108,6 +108,18 @@ test('a blocked fetch names the URL as the VAST wrote it, macros unfilled', asyn
   expect((await snapshot({ url: TAG }, { fetchText, pasted: { [e.url]: INLINE } })).m.impressions).toHaveLength(3);
 });
 
+test('pasting resumes a wrapper that names a new inner URL on every fetch, without asking the agency again', async () => {
+  let calls = 0;
+  const fetchText = (url: string) => (url === TAG ? Promise.resolve(wrapperTo(`https://agency.example/inline.xml?rid=${++calls}`)) : Promise.reject(new Error('Failed to fetch')));
+  const pasted: Record<string, string> = {};
+  const e = await snapshot({ url: TAG }, { fetchText, pasted }).catch(x => x);
+  expect(e.url).toBe('https://agency.example/inline.xml?rid=1');
+  pasted[e.url] = INLINE;
+  const s = await snapshot({ url: TAG }, { fetchText, pasted });
+  expect(calls).toBe(1);
+  expect(s.m.impressions).toHaveLength(3);
+});
+
 test('an XML problem is not a FetchError', async () => {
   const e = await snapshot({ xml: '<VAST version="4.2"/>' }).catch(x => x);
   expect(e).toBeInstanceOf(VastError);

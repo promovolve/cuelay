@@ -59,7 +59,7 @@ test('tag fields commit, and refuse with the reason', () => {
   change('tag-vars', 'oops');
   expect(error).toBe('Line 1: write name = value');
   expect(tag().variables).toEqual({ price: '¥980 = cheap', store: 'Shibuya' });
-  expect(field('tag-vars').value).toBe('price = ¥980 = cheap\nstore = Shibuya');
+  expect(field('tag-vars').value).toBe('oops'); // kept, to be fixed
   change('tag-vars', 'price = 1\n\nno equals here');
   expect(error).toBe('Line 3: write name = value');
   change('tag-vars', 'a b = x');
