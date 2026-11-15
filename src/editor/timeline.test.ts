@@ -219,6 +219,21 @@ test('an event past the end of the video is flagged', () => {
   expect($(ev('pause-2')).title).toBe('Past the end of the video');
 });
 
+test('what lies past the end of a shorter video is still drawn on the track', () => {
+  const bound = bindLayer(project(), 'box-1', 'pause-2');
+  mount(setReference(bound, { name: 'v', width: 640, height: 360, duration: 8 })); // 75 px a second, 600 px of track
+  for (const sel of [ev('pause-2'), bar('box-1')]) {
+    const [left, width] = place(sel).map(parseFloat);
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(width).toBeGreaterThanOrEqual(6);
+    expect(left + width).toBeLessThanOrEqual(600);
+    expect($(sel).hasAttribute('data-beyond')).toBe(true);
+  }
+  click(ev('pause-2'));
+  expect(ui.event).toBe('pause-2');
+  expect(place(ev('pause-1'))).toEqual(['300px', '225px']); // inside the video: unchanged
+});
+
 test('pointercancel ends the gesture', () => {
   mount();
   down(bar('box-1'), X(6));

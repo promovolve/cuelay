@@ -12,6 +12,7 @@ export type TimelineOptions = { store: Store<Project>; ui: () => Ui; setUi: (u: 
 const LABELS = 120; // px, the column of row names
 const DRAG = 3; // screen px before a press becomes a drag
 const SNAP = 6; // screen px within which an edge takes the playhead's time
+const PAST = 8; // px: the least a span past the video's end is drawn with, pinned to the track's end
 type Gesture = {
   pointer: number; x: number;
   /** The project when the gesture began: every move is computed from it, not from the last move. */
@@ -43,10 +44,17 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
     const ui = o.ui();
     const k = scale();
     const px = (s: number): string => `${Math.round(s * k * 100) / 100}px`;
-    const span = (w: { in: number; out: number }): string => `left:${px(w.in)};width:${px(w.out - w.in)}`;
+    const past = (w: { out: number }): boolean => w.out > duration + 1e-9;
+    /** A span past the end of a shorter reference video is pinned to the track's end, so it can still be seen and pressed. */
+    const span = (w: { in: number; out: number }): string => {
+      if (!past(w)) return `left:${px(w.in)};width:${px(w.out - w.in)}`;
+      const end = duration * k;
+      const left = Math.max(0, Math.min(w.in * k, end - PAST));
+      return `left:${Math.round(left * 100) / 100}px;width:${Math.round((end - left) * 100) / 100}px`;
+    };
 
     const event = (e: PlayerEvent) => {
-      const beyond = e.type !== 'extend' && e.at + e.duration > duration + 1e-9;
+      const beyond = e.type !== 'extend' && past(eventWindow(store.state, e));
       return html`
         <div class="tl-event ${e.type === 'extend' ? 'tl-extend' : ''} ${ui.event === e.id ? 'selected' : ''}" data-event=${e.id} ?data-beyond=${beyond}
           role="button" tabindex="0" title=${beyond ? 'Past the end of the video' : e.type}
@@ -61,7 +69,7 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
         <div class="tl-row" data-row=${l.id}>
           <span class="tl-label">${l.name}</span>
           <div class="tl-track">${w ? html`
-            <div class="tl-bar ${ui.selection.includes(l.id) ? 'selected' : ''}" data-bar=${l.id} ?data-bound=${'event' in t} style=${span(w)}>
+            <div class="tl-bar ${ui.selection.includes(l.id) ? 'selected' : ''}" data-bar=${l.id} ?data-bound=${'event' in t} ?data-beyond=${past(w)} style=${span(w)}>
               ${'event' in t ? nothing : html`<i data-edge="in"></i><i data-edge="out"></i>`}
             </div>` : nothing}</div>
         </div>`;

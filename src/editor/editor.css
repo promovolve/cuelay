@@ -151,7 +151,7 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .tl-bar [data-edge=out] { right: 0; }
 .tl-event { background: #6b4a1f; color: #ffe2b8; padding: 0 5px; }
 .tl-event.tl-extend { cursor: pointer; background: #3d5a2c; color: #d6f2c4; }
-.tl-event[data-beyond] { background: #5a2a31; color: var(--danger); }
+.tl-event[data-beyond], .tl-bar[data-beyond] { background: #5a2a31; color: var(--danger); }
 .tl-playhead { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--guide); pointer-events: none; }
 
 .props .choice { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: start; }
