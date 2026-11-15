@@ -40,6 +40,29 @@ type Gesture = {
 
 const ASSET = /^assets\//;
 
+/** Asset paths become the app's object URLs for display; the project keeps the paths. */
+export function shownCreative(c: Creative, assetUrl: (path: string) => string): Creative {
+  const url = (src: string) => (ASSET.test(src) ? assetUrl(src) : src);
+  return {
+    ...c,
+    fonts: c.fonts.map(f => ({ ...f, src: url(f.src) })),
+    layers: c.layers.map(l => (l.content.kind === 'image' ? { ...l, content: { ...l.content, src: url(l.content.src) } } : l)),
+  };
+}
+
+/** Sizes `el` to `size` and scales and centres it in `host`; returns the scale. A host with no size yet (or in a test DOM) shows it 1:1. */
+export function fitFrame(host: HTMLElement, el: HTMLElement, size: { width: number; height: number }): number {
+  const fit = Math.min((host.clientWidth - 2 * MARGIN) / size.width, (host.clientHeight - 2 * MARGIN) / size.height);
+  const scale = fit > 0 ? fit : 1;
+  Object.assign(el.style, {
+    width: `${size.width}px`, height: `${size.height}px`, transform: `scale(${scale})`,
+    left: `${Math.max(MARGIN, (host.clientWidth - size.width * scale) / 2)}px`,
+    top: `${Math.max(MARGIN, (host.clientHeight - size.height * scale) / 2)}px`,
+  });
+  el.style.setProperty('--k', String(scale));
+  return scale;
+}
+
 function union(boxes: Box[]): Rect {
   const x = Math.min(...boxes.map(b => b.x));
   const y = Math.min(...boxes.map(b => b.y));
@@ -76,33 +99,15 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): { update(): vo
   let gesture: Gesture | null = null;
   let guides: Guide[] = [];
 
-  const editing = (): boolean => o.ui().frame === 'design';
+  const editing = (): boolean => o.ui().frame === 'design' && !o.ui().preview;
   const visible = (l: Layer): boolean => layerPhase(l, o.ui().time, () => 'on') === 'on';
-
-  /** Asset paths become the app's object URLs for display; the project keeps the paths. */
-  function shown(c: Creative): Creative {
-    const url = (src: string) => (ASSET.test(src) ? o.assetUrl(src) : src);
-    return {
-      ...c,
-      fonts: c.fonts.map(f => ({ ...f, src: url(f.src) })),
-      layers: c.layers.map(l => (l.content.kind === 'image' ? { ...l, content: { ...l.content, src: url(l.content.src) } } : l)),
-    };
-  }
 
   function update(): void {
     const p = store.state;
     const ui = o.ui();
     const size = ui.frame === 'design' ? p.creative.frame : FRAME_SIZES[ui.frame];
 
-    // Fit the frame in the column. A host with no size yet (or in a test DOM) shows it 1:1.
-    const fit = Math.min((host.clientWidth - 2 * MARGIN) / size.width, (host.clientHeight - 2 * MARGIN) / size.height);
-    scale = fit > 0 ? fit : 1;
-    Object.assign(frame.style, {
-      width: `${size.width}px`, height: `${size.height}px`, transform: `scale(${scale})`,
-      left: `${Math.max(MARGIN, (host.clientWidth - size.width * scale) / 2)}px`,
-      top: `${Math.max(MARGIN, (host.clientHeight - size.height * scale) / 2)}px`,
-    });
-    frame.style.setProperty('--k', String(scale));
+    scale = fitFrame(host, frame, size);
 
     const src = o.videoUrl();
     if (src === null) video.removeAttribute('src');
@@ -113,7 +118,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): { update(): vo
     // per-layer update; add one there if a creative with many images makes dragging stutter.
     if (drawn !== p.creative) {
       stage?.destroy();
-      stage = new Stage(shown(p.creative), stageRoot);
+      stage = new Stage(shownCreative(p.creative, o.assetUrl), stageRoot);
       drawn = p.creative;
     }
     stage!.update(ui.time, () => 'on');

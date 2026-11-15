@@ -1,0 +1,171 @@
+// @vitest-environment happy-dom
+import { mountPreview } from './preview';
+import { fixture } from '../creative/fixture';
+import type { Creative, Layer, PlayerEvent } from '../creative/creative';
+
+let host: HTMLElement;
+let log: string[];
+let preview: ReturnType<typeof mountPreview> | undefined;
+let play: ReturnType<typeof vi.fn<(this: HTMLMediaElement) => Promise<void>>>;
+let pause: ReturnType<typeof vi.fn<(this: HTMLMediaElement) => void>>;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  document.head.innerHTML = '';
+  document.body.innerHTML = '';
+  host = document.body.appendChild(document.createElement('div'));
+  log = [];
+  // happy-dom plays nothing: play and pause only report, as a real video would.
+  play = vi.fn(function (this: HTMLMediaElement) { this.dispatchEvent(new Event('play')); return Promise.resolve(); });
+  pause = vi.fn(function (this: HTMLMediaElement) { this.dispatchEvent(new Event('pause')); });
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(play);
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(pause);
+});
+afterEach(() => {
+  preview?.destroy();
+  preview = undefined;
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+const flush = () => vi.advanceTimersByTimeAsync(0);
+const video = () => host.querySelector('video')!;
+const layer = (id: string) => host.querySelector<HTMLElement>(`.cuelay-preview [data-layer="${id}"]`)!;
+/** The video reports its time, as it does about four times a second while playing. */
+async function at(t: number): Promise<void> {
+  video().currentTime = t;
+  video().dispatchEvent(new Event('timeupdate'));
+  await vi.advanceTimersByTimeAsync(60); // one runtime frame
+}
+async function start(creative: Creative, refuse = false): Promise<void> {
+  preview = mountPreview(host, { creative, videoUrl: 'https://cdn.example/v.mp4', log: line => { log.push(line); } });
+  preview.refuse(refuse);
+  await flush();
+}
+const bound = (event: string): Layer => ({ ...fixture().layers[0], id: 'b1', timing: { event } });
+const shrink = (fallback: 'showAnyway' | 'skip'): PlayerEvent => ({ id: 's', type: 'shrink', at: 1, duration: 5, scale: 0.5, corner: 'top-right', fallback });
+const card = (): Layer => ({
+  ...fixture().layers[0], id: 'card-1', timing: { event: 'p' },
+  content: {
+    kind: 'card', question: 'Q?', choices: ['A', 'B'],
+    text: { family: 'sans-serif', size: 16, weight: 400, color: '#000', align: 'left', lineHeight: 1.2 },
+    choice: { fill: '#eee', color: '#000', radius: 4 },
+  },
+});
+
+test('preview runs the creative through the runtime', async () => {
+  const creative = fixture();
+  creative.layers[0].timing = { in: 0, out: 5 };
+  const frozen = JSON.stringify(creative);
+  await start(creative);
+  const frame = host.querySelector<HTMLElement>('.cuelay-preview')!;
+  expect([frame.style.width, frame.style.height]).toEqual(['640px', '360px']);
+  expect(video().getAttribute('src')).toBe('https://cdn.example/v.mp4');
+  expect(video().playsInline).toBe(true);
+  expect(play).toHaveBeenCalledTimes(1);
+  await at(1);
+  expect(layer('t1').dataset.phase).toBe('on');
+  await at(6);
+  expect(layer('t1').dataset.phase).toBe('after');
+  expect(JSON.stringify(creative)).toBe(frozen); // the runtime got a copy
+});
+
+test('a granted shrink shrinks the video', async () => {
+  await start(fixture({ events: [shrink('skip')], layers: [bound('s')] }));
+  await at(0.5);
+  expect(log).toEqual([]);
+  await at(1);
+  expect([video().style.left, video().style.top, video().style.width, video().style.height]).toEqual(['320px', '0px', '320px', '180px']);
+  expect(log).toEqual(['granted requestResize']);
+  expect(layer('b1').dataset.phase).toBe('on');
+  await at(6.5); // the shrink is over: the video is the whole frame again
+  expect([video().style.left, video().style.width, video().style.height]).toEqual(['0px', '640px', '360px']);
+  expect(layer('b1').dataset.phase).toBe('after');
+});
+
+test('a refusing player applies the fallback', async () => {
+  await start(fixture({ events: [shrink('skip')], layers: [bound('s')] }), true);
+  await at(1);
+  await at(1.2);
+  expect(video().style.width).not.toBe('320px');
+  expect(layer('b1').dataset.phase).toBe('after');
+  expect(log.join('\n')).toMatch(/refused shrink/);
+  expect(log.join('\n')).not.toMatch(/granted/);
+});
+
+test('a refused event with "show anyway" still shows its layers', async () => {
+  await start(fixture({ events: [shrink('showAnyway')], layers: [bound('s')] }), true);
+  await at(1);
+  await at(1.2);
+  expect(layer('b1').dataset.phase).toBe('on');
+});
+
+test("a pause event pauses the video, and its card's answer resumes it", async () => {
+  await start(fixture({ events: [{ id: 'p', type: 'pause', at: 1, duration: 8, fallback: 'showAnyway' }], layers: [card()] }));
+  await at(1);
+  expect(pause).toHaveBeenCalledTimes(1);
+  expect(log).toEqual(['granted requestPause']);
+  expect(layer('card-1').dataset.phase).toBe('on');
+  layer('card-1').querySelector('button')!.click();
+  await flush();
+  expect(log).toEqual(['granted requestPause', 'answer card-1 0', 'granted requestPlay']);
+  expect(play).toHaveBeenCalledTimes(2);
+});
+
+test('mute, fullscreen and the end of an extended ad', async () => {
+  await start(fixture({
+    events: [
+      { id: 'm', type: 'mute', at: 1, duration: 2, fallback: 'skip' },
+      { id: 'f', type: 'fullscreen', at: 1, duration: 2, fallback: 'skip' },
+      { id: 'x', type: 'extend', by: 2, fallback: 'skip' },
+    ],
+  }));
+  await at(1);
+  expect(video().muted).toBe(true);
+  expect(log).toContain('granted requestFullscreen');
+  expect(log).toContain('fullscreen (not shown in the preview)');
+  await at(3.5);
+  expect(video().muted).toBe(false);
+  video().dispatchEvent(new Event('ended'));
+  await vi.advanceTimersByTimeAsync(2100);
+  expect(log.slice(-2)).toEqual(['granted requestStop', 'ad stopped']);
+});
+
+test('a video that cannot play says so', async () => {
+  play.mockImplementation(() => Promise.reject(new Error('NotAllowedError')));
+  await start(fixture());
+  expect(log.join('\n')).toMatch(/could not play/);
+});
+
+test('destroy leaves nothing behind', async () => {
+  const styles = document.head.querySelectorAll('style').length;
+  await start(fixture({ events: [{ id: 'p', type: 'pause', at: 1, duration: 8, fallback: 'showAnyway' }], layers: [card()] }));
+  await at(1);
+  expect(pause).toHaveBeenCalledTimes(1);
+  const v = video();
+  const lines = log.length;
+  preview!.destroy();
+  preview = undefined;
+  expect(host.childElementCount).toBe(0);
+  expect(document.head.querySelectorAll('style')).toHaveLength(styles);
+  expect(v.hasAttribute('src')).toBe(false);
+  expect(pause).toHaveBeenCalledTimes(2); // the video is stopped
+  await vi.advanceTimersByTimeAsync(10_000); // the pause would have ended, and resumed the video, after 8 s
+  expect(play).toHaveBeenCalledTimes(1);
+  expect(log).toHaveLength(lines);
+  expect(vi.getTimerCount()).toBe(0);
+
+  await start(fixture()); // a second preview starts fresh
+  await at(1.5);
+  expect(layer('t1').dataset.phase).toBe('on');
+  expect(host.querySelectorAll('.cuelay-preview')).toHaveLength(1);
+});
+
+test('destroy before the session is up sends nothing more', async () => {
+  preview = mountPreview(host, { creative: fixture(), videoUrl: 'https://cdn.example/v.mp4', log: line => { log.push(line); } });
+  preview.destroy();
+  preview = undefined;
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(play).not.toHaveBeenCalled();
+  expect(host.childElementCount).toBe(0);
+});

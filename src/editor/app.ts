@@ -5,16 +5,17 @@ import { isHttpUrl } from '../protocol/messages';
 import { emptyProject, parseProject, serializeProject, type Project, type ReferenceVideo } from '../project/project';
 import type { Content, PlayerEvent } from '../creative/creative';
 import { addAsset, addEvent, addLayer, deleteEvent, deleteLayers, duplicateLayers, moveLayers, setReference, updateLayer } from './actions';
-import { FRAME_SIZES, mountCanvas } from './canvas';
+import { FRAME_SIZES, mountCanvas, shownCreative } from './canvas';
 import * as files from './files';
 import { layersPanel, type PanelEvents } from './layers-panel';
+import { mountPreview } from './preview';
 import { properties } from './properties';
 import { Store } from './store';
 import { mountTimeline } from './timeline';
 
 export type FrameSize = 'design' | 'small' | 'large' | 'fullscreen' | 'vertical';
 /** `event` is the selected Player event: either layers are selected or an event is, never both. */
-export type Ui = { selection: string[]; time: number; frame: FrameSize; event?: string; error?: string };
+export type Ui = { selection: string[]; time: number; frame: FrameSize; event?: string; preview?: boolean; error?: string };
 /** Stand-ins for the browser's dialogs and video element, for tests. */
 export type AppDeps = {
   download?: (name: string, text: string) => void;
@@ -74,6 +75,29 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: MIME[path.split('.').pop()!.toLowerCase()] ?? '' }));
     shown.set(path, { bytes, url });
     return url;
+  }
+
+  // The preview: the creative as it is now, run by the real runtime. It never outlives a project change.
+  let preview: ReturnType<typeof mountPreview> | undefined;
+  let previewLog: string[] = [];
+  /** The "refusing player" switch. It can be set before a preview, for events that fire at the start. */
+  let refusing = false;
+  function stopPreview(): void {
+    preview?.destroy();
+    preview = undefined;
+    if (ui.preview) ui = { ...ui, preview: false };
+  }
+  function togglePreview(): void {
+    if (ui.preview) { stopPreview(); return draw(); }
+    const url = videoUrl();
+    if (url === null) return;
+    previewLog = [];
+    setUi({ preview: true }); // drawn first: the canvas column is the preview's now
+    preview = mountPreview(root.querySelector<HTMLElement>('.canvas')!, {
+      creative: shownCreative(store.state.creative, assetUrl), videoUrl: url,
+      log: line => { previewLog = [...previewLog.slice(-199), line]; draw(); },
+    });
+    preview.refuse(refusing);
   }
 
   function load(p: Project): void {
@@ -185,6 +209,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   }
 
   function onKey(e: KeyboardEvent): void {
+    if (ui.preview) return; // nothing is edited while previewing
     // A field keeps its keys. A layer row's name is read-only until it is being renamed.
     if (e.target instanceof Element && e.target.closest('input:not([readonly]), select, textarea')) return;
     const mod = e.metaKey || e.ctrlKey;
@@ -276,6 +301,12 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             ${Object.entries(FRAME_SIZES).map(([k, s]) => html`<option value=${k} ?selected=${ui.frame === k} .selected=${ui.frame === k}>${s.label} ${s.width}×${s.height}</option>`)}
           </select>
         </div>
+        <div class="group">
+          <button data-action="preview" class=${ui.preview ? 'primary' : ''} ?disabled=${videoUrl() === null}
+            title=${videoUrl() === null ? 'Set a reference video to preview' : ''} @click=${togglePreview}>${ui.preview ? 'Stop preview' : 'Preview'}</button>
+          <label class="check"><input type="checkbox" data-field="refuse" .checked=${refusing}
+            @change=${(e: Event) => { refusing = (e.target as HTMLInputElement).checked; preview?.refuse(refusing); }}>Refusing player</label>
+        </div>
         <div class="group grow">
           <input type="range" data-field="playhead" aria-label="Playhead" min="0" max=${p.creative.duration} step="0.1"
             .value=${String(ui.time)} @input=${(e: Event) => setUi({ time: Number(value(e)) })}>
@@ -287,12 +318,13 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
           <span>${ui.error}</span>
           <button data-action="dismiss-error" aria-label="Dismiss" @click=${() => setUi({ error: undefined })}>×</button>
         </div>`}
+      ${ui.preview ? html`<ol class="preview-log" aria-label="What the player did">${previewLog.map(line => html`<li>${line}</li>`)}</ol>` : nothing}
       <main class="columns">
-        <aside class="panel layers" aria-label="Layers">${layersPanel(p, ui, panel)}</aside>
-        <section class="canvas" aria-label="Canvas"></section>
-        <aside class="panel properties" aria-label="Properties">${properties(p, ui, panel)}</aside>
+        <aside class="panel layers" aria-label="Layers" ?inert=${!!ui.preview}>${layersPanel(p, ui, panel)}</aside>
+        <section class="canvas" aria-label="Canvas" ?data-previewing=${!!ui.preview}></section>
+        <aside class="panel properties" aria-label="Properties" ?inert=${!!ui.preview}>${properties(p, ui, panel)}</aside>
       </main>
-      <footer class="timeline-row" aria-label="Timeline"></footer>`;
+      <footer class="timeline-row" aria-label="Timeline" ?inert=${!!ui.preview}></footer>`;
   }
   let canvas: ReturnType<typeof mountCanvas> | undefined;
   let timeline: ReturnType<typeof mountTimeline> | undefined;
@@ -300,12 +332,15 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     render(view(), root);
     canvas?.update();
     timeline?.update();
+    const log = root.querySelector('.preview-log');
+    if (log) log.scrollTop = log.scrollHeight; // newest last, and in view
   }
 
   const off = store.subscribe(() => {
     // A selection never names a layer or an event that is gone (undo, delete), the playhead never passes
     // the end, and a message about something that failed does not outlive the next change.
     const { layers, events, duration } = store.state.creative;
+    stopPreview();
     ui = {
       ...ui, selection: ui.selection.filter(id => layers.some(l => l.id === id)), event: events.some(e => e.id === ui.event) ? ui.event : undefined,
       time: Math.min(ui.time, duration), error: undefined,
@@ -326,6 +361,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       off();
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('beforeunload', onLeave);
+      stopPreview();
       canvas?.destroy();
       timeline?.destroy();
       dropLocal();

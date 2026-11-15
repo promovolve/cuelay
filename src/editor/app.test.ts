@@ -372,3 +372,76 @@ test('add card, add marquee, add event at the playhead; an overlapping event sho
   expect(events().map(e => e.id)).toEqual(['pause-1', 'shrink-2']);
   expect(app.ui().error).toBeUndefined();
 });
+
+test('preview needs a reference video, locks editing while on, and ends on exit', async () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }) });
+  const preview = () => $<HTMLButtonElement>('[data-action="preview"]');
+  const inert = () => ['.layers', '.properties', '.timeline-row'].map(sel => $(sel).hasAttribute('inert'));
+  expect(preview().disabled).toBe(true);
+  expect(preview().title).toBe('Set a reference video to preview');
+  preview().click();
+  expect(app.ui().preview).toBeFalsy();
+
+  change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
+  await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
+  click('add-box');
+  expect(preview().disabled).toBe(false);
+  expect(preview().title).toBe('');
+  expect(inert()).toEqual([false, false, false]);
+
+  click('preview');
+  expect(app.ui().preview).toBe(true);
+  expect($('.canvas .cuelay-preview video').getAttribute('src')).toBe('https://cdn.example/v.mp4');
+  expect(inert()).toEqual([true, true, true]);
+  expect($('.preview-log')).not.toBeNull();
+  await vi.waitFor(() => expect($('.canvas .cuelay-preview [data-layer="box-1"]')).not.toBeNull());
+  key('Delete'); // shortcuts are off: box-1 is selected, and stays
+  key('z', { metaKey: true });
+  expect(layers()).toHaveLength(1);
+  // The editing canvas takes no presses while the preview covers it.
+  $('.canvas').dispatchEvent(new PointerEvent('pointerdown', { clientX: 5, clientY: 5, bubbles: true, pointerId: 1, button: 0 }));
+  expect(app.ui().selection).toEqual(['box-1']);
+
+  click('preview');
+  expect(app.ui().preview).toBe(false);
+  expect($('.cuelay-preview')).toBeNull();
+  expect(inert()).toEqual([false, false, false]);
+  expect($('.preview-log')).toBeNull();
+
+  click('preview');
+  click('add-text'); // any change to the project ends the preview
+  expect(app.ui().preview).toBe(false);
+  expect($('.cuelay-preview')).toBeNull();
+  expect(layers()).toHaveLength(2);
+
+  click('preview');
+  app.destroy();
+  expect(root.querySelector('.cuelay-preview')).toBeNull();
+  vi.restoreAllMocks();
+  mount();
+});
+
+test('the refusing-player switch reaches the preview, and the log shows what the player did', async () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }) });
+  change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
+  await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
+  change('[data-field="add-event"]', 'extend'); // asked for as soon as the ad starts
+  const refuse = $<HTMLInputElement>('[data-field="refuse"]');
+  refuse.checked = true;
+  refuse.dispatchEvent(new Event('change', { bubbles: true }));
+  click('preview');
+  await vi.waitFor(() => expect($('.preview-log').textContent).toMatch(/refused extend extend-1/));
+  expect($('.preview-log').textContent).not.toMatch(/granted/);
+  click('preview');
+  refuse.checked = false;
+  refuse.dispatchEvent(new Event('change', { bubbles: true }));
+  click('preview');
+  await vi.waitFor(() => expect($('.preview-log').textContent).toMatch(/granted requestChangeAdDuration/));
+  expect($('.preview-log').textContent).not.toMatch(/refused/); // a new preview, a new log
+  click('preview');
+  vi.restoreAllMocks();
+});

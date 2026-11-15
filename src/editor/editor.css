@@ -157,3 +157,15 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .props .choice { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: start; }
 .props .choice .field { grid-template-columns: 14px minmax(0, 1fr); }
 .props .bound { margin: 0; padding-left: 18px; }
+
+/* Preview: takes the canvas column; the editing frame is hidden under it. */
+.canvas[data-previewing] > .cuelay-frame { display: none; }
+.cuelay-preview { position: absolute; transform-origin: 0 0; background: #000; overflow: hidden; box-shadow: 0 12px 40px rgb(0 0 0 / .5); }
+.cuelay-preview video { position: absolute; object-fit: contain; background: #000; transition: left .3s, top .3s, width .3s, height .3s; }
+.cuelay-preview-overlay { position: absolute; inset: 0; }
+.toolbar label.check { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.preview-log {
+  flex: none; margin: 0; padding: 4px 12px 4px 32px; max-height: 64px; overflow-y: auto; background: var(--bg);
+  border-bottom: 1px solid var(--line); color: var(--muted); font: 12px/1.4 ui-monospace, monospace;
+}
+.preview-log:empty { display: none; }

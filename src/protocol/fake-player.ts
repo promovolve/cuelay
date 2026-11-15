@@ -15,6 +15,10 @@ export type FakePlayerOptions = {
   mediaState?: Partial<MediaState>;
   policy?: Partial<Record<CreativeRequest, Policy>>;
   replyTimeoutMs?: number;
+  /** Called after a creative request is resolved (the preview applies it to its video). */
+  onGranted?: (type: CreativeRequest, args: Record<string, unknown>) => void;
+  /** Called with each Creative:log message. */
+  onLog?: (message: string) => void;
 };
 
 const DEFAULT_ENV: EnvironmentData = {
@@ -63,7 +67,8 @@ export class FakePlayer {
     }
     if (!m.type.startsWith(PREFIX)) return;
     const type = m.type.slice(PREFIX.length) as CreativeRequest;
-    if ((type as string) === 'Creative:log' || NO_REPLY.includes(type)) return;
+    if ((type as string) === 'Creative:log') return this.opts.onLog?.(String(m.args.message));
+    if (NO_REPLY.includes(type)) return;
     const policy = this.refuseAll ? 'reject' : this.opts.policy?.[type] ?? 'resolve';
     if (policy === 'ignore') return;
     if (policy === 'reject') return this.reply(m, false, { errorCode: PLAYER_ERROR, message: 'refused' });
@@ -95,6 +100,7 @@ export class FakePlayer {
   private accept(m: Envelope, type: CreativeRequest): void {
     if (type === 'Creative:getMediaState') return this.reply(m, true, { ...DEFAULT_MEDIA, ...this.opts.mediaState });
     this.reply(m, true);
+    this.opts.onGranted?.(type, m.args);
     // Real players end the ad after granting these (SIMID §6.9.6 stop, §6.9.2 skip).
     if (type === 'Creative:requestStop') void this.stop(4);
     if (type === 'Creative:requestSkip') void this.request('Player:adSkipped', {});

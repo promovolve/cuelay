@@ -168,3 +168,24 @@ test('requestSkip: player follows with adSkipped, which the session answers once
   expect(player.received.slice(-2).map(m => m.type)).toEqual(['SIMID:Creative:requestSkip', 'resolve']);
   expect(vi.getTimerCount()).toBe(0);
 });
+
+test('fake player reports granted requests and creative logs', async () => {
+  const granted: [string, unknown][] = [];
+  const logs: string[] = [];
+  const { session, player } = await started({}, {}, {
+    policy: { 'Creative:requestPause': 'reject' },
+    onGranted: (type, args) => { granted.push([type, args]); },
+    onLog: m => { logs.push(m); },
+  });
+  await session.request('Creative:requestPause', {});
+  await session.request('Creative:requestResize', { mediaDimensions: d(320, 180), creativeDimensions: d(640, 360) });
+  session.log('hello');
+  await flush();
+  // The session also sends the SIMID 1.0 name of the media box.
+  expect(granted).toMatchObject([['Creative:requestResize', { mediaDimensions: d(320, 180), creativeDimensions: d(640, 360) }]]);
+  expect(granted).toHaveLength(1);
+  expect(logs).toEqual(['hello']);
+  player.refuseAll = true;
+  await session.request('Creative:requestPlay', {});
+  expect(granted).toHaveLength(1);
+});
