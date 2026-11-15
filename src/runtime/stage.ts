@@ -30,6 +30,8 @@ export const STAGE_CSS = [
   '.cuelay-card{display:flex;flex-direction:column;gap:8px;padding:12px}',
   '.cuelay-card p{margin:0}',
   '.cuelay-card button{font:inherit;border:0;padding:8px 12px;cursor:pointer}',
+  '.cuelay-marquee{position:relative}',
+  '.cuelay-marquee>span{position:absolute;top:0;height:100%;display:flex;align-items:center;white-space:nowrap}',
 ].join('\n');
 
 export type StageHandlers = {
@@ -50,6 +52,8 @@ export class Stage {
   private readonly els = new Map<string, HTMLElement>();
   private readonly phases = new Map<string, Phase>();
   private readonly dismissed = new Set<string>();
+  /** `p` is the last progress written (0 at in, 1 at out). */
+  private readonly marquees: { span: HTMLElement; in: number; out: number; p: number }[] = [];
 
   constructor(private readonly creative: Creative, root: HTMLElement, private readonly handlers: StageHandlers = {}) {
     this.sheet = document.createElement('style');
@@ -64,6 +68,14 @@ export class Stage {
   }
 
   update(t: number, eventPhase: (id: string) => Phase): void {
+    // A marquee's position is a function of t alone: percentages of the band and of the text, nothing measured.
+    for (const m of this.marquees) {
+      const p = Math.round(Math.min(1, Math.max(0, (t - m.in) / (m.out - m.in))) * 1e4) / 1e4;
+      if (p === m.p) continue;
+      m.p = p;
+      m.span.style.left = `${100 - 100 * p}%`;
+      m.span.style.transform = `translateX(${p ? -100 * p : 0}%)`;
+    }
     for (const layer of this.creative.layers) {
       const phase = this.dismissed.has(layer.id) ? 'after' : layerPhase(layer, t, eventPhase);
       if (this.phases.get(layer.id) === phase) continue;
@@ -116,6 +128,14 @@ export class Stage {
         applyText(inner, c.style);
         inner.textContent = c.text;
         break;
+      case 'marquee': {
+        inner.classList.add('cuelay-marquee');
+        applyText(inner, c.style);
+        const span = inner.appendChild(document.createElement('span'));
+        span.textContent = c.text;
+        if ('in' in layer.timing) this.marquees.push({ span, in: layer.timing.in, out: layer.timing.out, p: -1 });
+        break;
+      }
       case 'image': {
         const img = inner.appendChild(document.createElement('img'));
         img.alt = layer.name;

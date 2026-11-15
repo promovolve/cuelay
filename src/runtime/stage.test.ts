@@ -134,3 +134,28 @@ test('destroy removes everything', () => {
   expect(root.innerHTML).toBe('');
   expect(document.head.querySelectorAll('style')).toHaveLength(0);
 });
+
+function marqueeLayer(text = 'Sale now on'): Layer {
+  return { ...fixture().layers[0], id: 'm1', timing: { in: 10, out: 20 }, enter: 'none', exit: 'none', content: { kind: 'marquee', text, style: textStyle } };
+}
+
+test("marquee crosses once, right to left, on the video's clock", () => {
+  const s = new Stage(fixture({ layers: [marqueeLayer()] }), root);
+  const span = el('m1').querySelector<HTMLElement>('.cuelay-marquee > span')!;
+  const at = (t: number) => { s.update(t, never); return [span.style.left, span.style.transform]; };
+  expect(at(5)).toEqual(['100%', 'translateX(0%)']);
+  expect(at(10)).toEqual(['100%', 'translateX(0%)']);
+  expect(at(15)).toEqual(['50%', 'translateX(-50%)']);
+  expect(at(20)).toEqual(['0%', 'translateX(-100%)']);
+  expect(at(25)).toEqual(['0%', 'translateX(-100%)']);
+  expect(at(15)).toEqual(['50%', 'translateX(-50%)']);
+  expect(span.textContent).toBe('Sale now on');
+  expect(el('m1').querySelector<HTMLElement>('.cuelay-inner')!.style.fontSize).toBe('16px');
+  expect(STAGE_CSS).toContain('.cuelay-marquee>span{position:absolute');
+});
+
+test('marquee text is never HTML', () => {
+  new Stage(fixture({ layers: [marqueeLayer(EVIL)] }), root);
+  expect(root.querySelector('img')).toBeNull();
+  expect(el('m1').querySelector('span')!.textContent).toBe(EVIL);
+});

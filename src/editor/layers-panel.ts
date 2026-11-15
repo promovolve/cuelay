@@ -14,7 +14,7 @@ export type PanelEvents = {
   replaceImage?(id: string): void;
 };
 
-const KIND: Record<Layer['content']['kind'], string> = { text: 'T', box: 'B', image: 'I', card: 'Q' };
+const KIND: Record<Layer['content']['kind'], string> = { text: 'T', box: 'B', image: 'I', card: 'Q', marquee: 'M' };
 
 export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult {
   const layers = [...p.creative.layers].reverse();

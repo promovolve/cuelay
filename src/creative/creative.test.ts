@@ -65,3 +65,31 @@ test('a card with a skip label and a bound layer parse', () => {
   c.layers.push(l);
   expect(parseCreative(c)).toEqual(c);
 });
+
+const marquee = (over: Partial<Layer> = {}): Layer => ({
+  ...fixture().layers[0],
+  id: 'm1',
+  timing: { in: 0, out: 10 },
+  content: { kind: 'marquee', text: 'Sale now on', style: { family: 'sans-serif', size: 16, weight: 400, color: '#000', align: 'left', lineHeight: 1.2 } },
+  ...over,
+});
+
+test('a marquee parses', () => {
+  const c = fixture();
+  c.layers.push(marquee());
+  expect(parseCreative(c)).toEqual(c);
+});
+
+test('rejects a marquee bound to an event', () => {
+  const c = fixture({ events: [{ id: 'p', type: 'pause', at: 6, duration: 3, fallback: 'skip' }] });
+  c.layers = [marquee({ timing: { event: 'p' } })];
+  expect(() => parseCreative(c)).toThrow(CreativeError);
+  expect(() => parseCreative(c)).toThrow(/^layers\[0\]\.timing: a marquee needs in\/out timing/);
+});
+
+test('rejects a marquee without a text style', () => {
+  const c = fixture();
+  c.layers = [marquee()];
+  delete (c.layers[0].content as { style?: unknown }).style;
+  expect(() => parseCreative(c)).toThrow(/content\.style/);
+});

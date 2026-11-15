@@ -14,6 +14,8 @@ export type Content =
   | { kind: 'box' }
   | { kind: 'text'; text: string; style: TextStyle }
   | { kind: 'image'; src: string; fit: 'contain' | 'cover' | 'fill' }
+  /** A band: the text crosses it once, right to left, from the layer's in to its out. */
+  | { kind: 'marquee'; text: string; style: TextStyle }
   /** `skip` is the skip button's label; absent means the card has no skip. */
   | { kind: 'card'; question: string; choices: string[]; skip?: string; text: TextStyle; choice: { fill: string; color: string; radius: number } };
 /** On the timeline, or bound to a Player-track event. */
@@ -56,7 +58,7 @@ const optional = (o: Obj, k: string, check: (v: unknown, p: string) => unknown, 
 };
 
 const PINS: readonly Pin[] = ['start', 'end', 'both', 'center', 'scale'];
-const KINDS = ['box', 'text', 'image', 'card'] as const;
+const KINDS = ['box', 'text', 'image', 'card', 'marquee'] as const;
 const EVENT_TYPES = ['shrink', 'pause', 'mute', 'fullscreen', 'extend'] as const;
 const CORNERS: readonly Corner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 const FALLBACKS: readonly Fallback[] = ['showAnyway', 'skip'];
@@ -75,6 +77,7 @@ function content(v: unknown, p: string): Obj {
   const c = obj(v, p);
   switch (oneOf(c.kind, KINDS, `${p}.kind`)) {
     case 'text':
+    case 'marquee':
       str(c.text, `${p}.text`);
       textStyle(c.style, `${p}.style`);
       break;
@@ -126,6 +129,7 @@ function layer(v: unknown, p: string, eventIds: Set<string>): Obj {
   optional(s, 'borderColor', str, `${p}.style`);
   optional(s, 'opacity', (x, q) => { if (num(x, q) < 0 || (x as number) > 1) fail(q, 'must be 0-1'); }, `${p}.style`);
   const c = content(l.content, `${p}.content`);
+  if (c.kind === 'marquee' && 'event' in t) fail(`${p}.timing`, 'a marquee needs in/out timing');
   if (l.click !== undefined) {
     const k = obj(l.click, `${p}.click`);
     if (c.kind === 'card') fail(`${p}.click`, 'a card cannot be clickable');
