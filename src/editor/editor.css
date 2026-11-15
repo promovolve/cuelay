@@ -131,7 +131,7 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .field[data-error]::after { content: attr(data-error); grid-column: 1 / -1; color: var(--danger); font-size: 12px; }
 
 /* Timeline: a label column and a track per row. The track's width is the video's length. */
-.timeline-row { flex: none; max-height: 34vh; overflow-y: auto; background: var(--panel); border-top: 1px solid var(--line); }
+.timeline-row { flex: none; max-height: 34vh; overflow: hidden auto; background: var(--panel); border-top: 1px solid var(--line); }
 .timeline { position: relative; padding: 0 0 6px; user-select: none; touch-action: none; }
 .tl-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); height: 24px; align-items: stretch; }
 .tl-row + .tl-row { border-top: 1px solid #23262d; }

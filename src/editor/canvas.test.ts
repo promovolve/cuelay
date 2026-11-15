@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { FRAME_SIZES, mountCanvas } from './canvas';
-import { addLayer, setBox, updateLayer } from './actions';
+import { addEvent, addLayer, bindLayer, setBox, updateLayer } from './actions';
 import { Store } from './store';
 import type { Ui } from './app';
 import { emptyProject, type Project } from '../project/project';
@@ -71,11 +71,11 @@ test('renders the layers through Stage, over a backdrop video, at the playhead',
   expect(host.querySelectorAll('.cuelay-stage').length).toBe(1);
 });
 
-test('a layer bound to a Player event shows as on', () => {
+test('a layer bound to a Player event shows while the event runs', () => {
   const p = project();
   const events = [{ id: 'p1', type: 'pause' as const, at: 5, duration: 2, fallback: 'skip' as const }];
   const bound = { ...p, creative: { ...p.creative, events, layers: p.creative.layers.map(l => ({ ...l, timing: { event: 'p1' } })) } };
-  mount(bound);
+  mount(bound, { time: 5 });
   expect(host.querySelector<HTMLElement>('[data-layer="box-1"]')!.dataset.phase).toBe('on');
 });
 
@@ -295,4 +295,22 @@ test('destroy removes the canvas and its stage styles', () => {
   expect(host.children.length).toBe(0);
   expect(document.head.querySelectorAll('style').length).toBe(sheets - 1);
   mount(); // afterEach destroys this one
+});
+
+test('a layer bound to a Player event shows, and can be pressed, only during the event', () => {
+  const made = addEvent(project(), 'pause', 4);
+  if ('error' in made) throw new Error(made.error);
+  mount(bindLayer(made.project, 'box-1', 'pause-1'));
+  const phase = () => host.querySelector<HTMLElement>('.cuelay-stage [data-layer="box-1"]')!.dataset.phase;
+  expect(phase()).toBe('before');
+  click(50, 40); // where box-1 would be
+  expect(ui.selection).toEqual([]);
+  ui = { ...ui, time: 5 };
+  canvas.update();
+  expect(phase()).toBe('on');
+  click(50, 40);
+  expect(ui.selection).toEqual(['box-1']);
+  ui = { ...ui, time: 7 };
+  canvas.update();
+  expect(phase()).toBe('after');
 });

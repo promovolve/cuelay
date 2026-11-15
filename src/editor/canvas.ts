@@ -5,8 +5,8 @@ import { html, nothing, render } from 'lit-html';
 import type { Box, Creative, Layer } from '../creative/creative';
 import type { Project } from '../project/project';
 import { Stage } from '../runtime/stage';
-import { layerPhase } from '../runtime/timing';
-import { MIN_SIZE, moveLayers, setBox } from './actions';
+import { layerPhase, windowPhase, type Phase } from '../runtime/timing';
+import { eventWindow, MIN_SIZE, moveLayers, setBox } from './actions';
 import type { FrameSize, Ui } from './app';
 import { snap, type Guide, type Rect } from './snap';
 import type { Store } from './store';
@@ -100,7 +100,14 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): { update(): vo
   let guides: Guide[] = [];
 
   const editing = (): boolean => o.ui().frame === 'design' && !o.ui().preview;
-  const visible = (l: Layer): boolean => layerPhase(l, o.ui().time, () => 'on') === 'on';
+  /** In the editor every Player event is granted: its layers show for its window, as the timeline draws them. */
+  const eventPhase = (id: string): Phase => {
+    const e = store.state.creative.events.find(x => x.id === id);
+    if (!e) return 'after';
+    const w = eventWindow(store.state, e);
+    return windowPhase(o.ui().time, w.in, w.out);
+  };
+  const visible = (l: Layer): boolean => layerPhase(l, o.ui().time, eventPhase) === 'on';
 
   function update(): void {
     const p = store.state;
@@ -121,7 +128,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): { update(): vo
       stage = new Stage(shownCreative(p.creative, o.assetUrl), stageRoot);
       drawn = p.creative;
     }
-    stage!.update(ui.time, () => 'on');
+    stage!.update(ui.time, eventPhase);
 
     const selected = editing() ? p.creative.layers.filter(l => ui.selection.includes(l.id)) : [];
     render(html`
