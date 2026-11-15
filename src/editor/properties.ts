@@ -1,12 +1,12 @@
-// The properties panel (§6.1): one layer at a time. Every field commits on `change` (one undo step per
-// edit, never per keystroke). A value that is not taken is put back, and the field says why.
+// The properties panel (§6.1): one layer or one Player event at a time. Every field commits on `change`
+// (one undo step per edit, never per keystroke). A value that is not taken is put back, and the field says why.
 import { html, nothing, type TemplateResult } from 'lit-html';
 import { keyed } from 'lit-html/directives/keyed.js';
 import { live } from 'lit-html/directives/live.js';
-import { PRESETS, type Box, type BoxStyle, type Layer, type Pin, type TextStyle } from '../creative/creative';
+import { PRESETS, type Box, type BoxStyle, type Content, type Corner, type Fallback, type Layer, type Pin, type PlayerEvent, type TextStyle } from '../creative/creative';
 import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
-import { setBox, updateLayer } from './actions';
+import { bindLayer, deleteEvent, setBox, updateEvent, updateLayer } from './actions';
 import type { Ui } from './app';
 import type { PanelEvents } from './layers-panel';
 
@@ -17,7 +17,10 @@ const FAMILIES: Options = [['system-ui, sans-serif', 'Sans'], ['Georgia, serif',
 const ALIGN: Options = [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']];
 const FIT: Options = [['contain', 'Contain'], ['cover', 'Cover'], ['fill', 'Stretch']];
 const SAME: Options = PRESETS.map(x => [x, x] as const);
+const CORNERS: readonly (readonly [Corner, string])[] = [['top-left', 'Top left'], ['top-right', 'Top right'], ['bottom-left', 'Bottom left'], ['bottom-right', 'Bottom right']];
+const FALLBACKS: readonly (readonly [Fallback, string])[] = [['showAnyway', 'Show layers anyway over the full video'], ['skip', 'Skip this part']];
 const DEFAULT_FILL = '#2563eb';
+type Card = Extract<Content, { kind: 'card' }>;
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 const control = (e: Event) => e.target as Control;
@@ -49,9 +52,15 @@ function number(name: string, label: string, value: number, o: { min?: number; m
 }
 
 /** `selected` twice: the attribute for the first render, the property so the select follows later changes (undo). */
-function select(name: string, label: string, value: string, options: Options, apply: (v: string) => void): TemplateResult {
+function select(name: string, label: string, value: string, options: Options, apply: (v: string) => string | void): TemplateResult {
+  const change = (e: Event): void => {
+    const el = control(e);
+    accept(el);
+    const problem = apply(el.value);
+    if (problem) refuse(el, value, problem);
+  };
   return html`<label class="field"><span>${label}</span>
-    <select data-field=${name} @change=${(e: Event) => apply(control(e).value)}>
+    <select data-field=${name} @change=${change}>
       ${options.map(([v, text]) => html`<option value=${v} ?selected=${v === value} .selected=${v === value}>${text}</option>`)}
     </select></label>`;
 }
@@ -67,12 +76,69 @@ function color(name: string, label: string, value: string, apply: (v: string) =>
 
 const section = (title: string, body: unknown): TemplateResult => html`<section class="props"><h3>${title}</h3>${body}</section>`;
 
+/** A text field that must not be left empty. */
+function label(name: string, title: string, value: string, empty: string, apply: (v: string) => void): TemplateResult {
+  const change = (e: Event): void => {
+    const el = control(e);
+    accept(el);
+    const v = el.value.trim();
+    if (v) apply(v); else refuse(el, value, empty);
+  };
+  return html`<label class="field"><span>${title}</span><input data-field=${name} .value=${live(value)} @change=${change}></label>`;
+}
+
+/** The text style controls, shared by text, cards (the question) and marquees. */
+function textControls(s: TextStyle, text: (s: Partial<TextStyle>) => void, align: boolean): TemplateResult {
+  return html`
+    ${select('family', 'Font', s.family, FAMILIES.some(([v]) => v === s.family) ? FAMILIES : [...FAMILIES, [s.family, s.family]], v => text({ family: v }))}
+    <div class="pair">
+      ${number('size', 'Size', s.size, { min: 1 }, n => text({ size: n }))}
+      ${number('weight', 'Weight', s.weight, { min: 100, max: 900, step: 100 }, n => text({ weight: n }))}
+      ${number('line-height', 'Line', s.lineHeight, { min: 0.5, max: 4, step: 0.1 }, n => text({ lineHeight: n }))}
+      ${color('color', 'Colour', s.color, v => text({ color: v }))}
+    </div>
+    ${align ? select('align', 'Align', s.align, ALIGN, v => text({ align: v as TextStyle['align'] })) : nothing}`;
+}
+
+const eventLabel = (e: PlayerEvent): string => (e.type === 'extend' ? `With extend (+${e.by} s)` : `With ${e.type} at ${e.at} s`);
+
+function eventPanel(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResult {
+  /** Commits the change, or returns why the event can't be like that (an overlap, past the end). */
+  const set = (f: (e: PlayerEvent) => PlayerEvent): string | void => {
+    const r = updateEvent(p, e.id, f);
+    if ('error' in r) return r.error;
+    on.commit(() => r);
+  };
+  const bound = p.creative.layers.filter(l => 'event' in l.timing && l.timing.event === e.id);
+  return html`
+    <h2 class="props-title"><span>${e.type}</span><small>${e.id}</small></h2>
+    ${section('Player event', html`
+      ${e.type === 'extend' ? number('by', 'Adds (s)', e.by, { min: 0.1, max: 30, step: 0.1 }, n => set(x => (x.type === 'extend' ? { ...x, by: n } : x))) : html`
+        <div class="pair">
+          ${number('at', 'At', e.at, { min: 0, step: 0.1 }, n => set(x => (x.type === 'extend' ? x : { ...x, at: n })))}
+          ${number('duration', 'Duration', e.duration, { min: 0.1, step: 0.1 }, n => set(x => (x.type === 'extend' ? x : { ...x, duration: n })))}
+        </div>`}
+      ${e.type !== 'shrink' ? nothing : html`
+        ${number('scale', 'Scale %', Math.round(e.scale * 100), { min: 10, max: 90 }, n => set(x => (x.type === 'shrink' ? { ...x, scale: n / 100 } : x)))}
+        ${select('corner', 'Corner', e.corner, CORNERS, v => set(x => (x.type === 'shrink' ? { ...x, corner: v as Corner } : x)))}`}`)}
+    ${section('If the player refuses', select('fallback', 'Fallback', e.fallback, FALLBACKS, v => set(x => ({ ...x, fallback: v as Fallback }))))}
+    ${section('Layers shown with it', bound.length
+      ? html`<ul class="bound">${bound.map(l => html`<li>${l.name}</li>`)}</ul>`
+      : html`<p class="note">None. Pick this event in a layer's Timing to show the layer with it.</p>`)}
+    <section class="props"><button data-action="delete-event" @click=${() => on.commit(q => deleteEvent(q, e.id))}>Delete event</button></section>`;
+}
+
 function one(p: Project, l: Layer, on: PanelEvents): TemplateResult {
   const set = (f: (l: Layer) => Layer): void => on.commit(q => updateLayer(q, l.id, f));
   const box = (b: Partial<Box>): void => on.commit(q => setBox(q, l.id, b));
   const style = (s: Partial<BoxStyle>): void => set(x => ({ ...x, style: { ...x.style, ...s } }));
-  const text = (s: Partial<TextStyle>): void =>
-    set(x => (x.content.kind === 'text' ? { ...x, content: { ...x.content, style: { ...x.content.style, ...s } } } : x));
+  /** The layer's text style: a card keeps it under `text`, text and marquee under `style`. */
+  const text = (s: Partial<TextStyle>): void => set(x => {
+    const k = x.content;
+    return k.kind === 'card' ? { ...x, content: { ...k, text: { ...k.text, ...s } } }
+      : k.kind === 'text' || k.kind === 'marquee' ? { ...x, content: { ...k, style: { ...k.style, ...s } } } : x;
+  });
+  const card = (f: (c: Card) => Card): void => set(x => (x.content.kind === 'card' ? { ...x, content: f(x.content) } : x));
   const { timing: t, content: c, style: s } = l;
 
   const clickUrl = (e: Event): void => {
@@ -96,29 +162,49 @@ function one(p: Project, l: Layer, on: PanelEvents): TemplateResult {
       ${select('h', 'Horizontal', l.box.h, PINS_H, v => box({ h: v as Pin }))}
       ${select('v', 'Vertical', l.box.v, PINS_V, v => box({ v: v as Pin }))}`)}
     ${section('Timing', html`
-      ${'event' in t ? html`<p class="note">Shown by Player event ${t.event}.</p>` : html`
+      ${c.kind === 'marquee' ? nothing : select('timing', 'Shown', 'event' in t ? t.event : '',
+        [['', 'Timeline'], ...p.creative.events.map(e => [e.id, eventLabel(e)] as const)], v => on.commit(q => bindLayer(q, l.id, v || null)))}
+      ${'event' in t ? nothing : html`
         <div class="pair">
           ${number('in', 'In', t.in, { min: 0, step: 0.1 }, n => (n >= t.out ? 'In must be before Out' : set(x => ({ ...x, timing: { in: n, out: t.out } }))))}
           ${number('out', 'Out', t.out, { min: 0, max: p.creative.duration, step: 0.1 }, n => (n <= t.in ? 'Out must be after In' : set(x => ({ ...x, timing: { in: t.in, out: n } }))))}
         </div>`}
       ${select('enter', 'Enter', l.enter, SAME, v => set(x => ({ ...x, enter: v as Layer['enter'] })))}
       ${select('exit', 'Exit', l.exit, SAME, v => set(x => ({ ...x, exit: v as Layer['exit'] })))}`)}
-    ${c.kind === 'text' ? section('Text', html`
+    ${c.kind === 'text' || c.kind === 'marquee' ? section(c.kind === 'text' ? 'Text' : 'Marquee', html`
       <label class="field stack"><span>Text</span>
         <textarea data-field="text" rows="3" .value=${live(c.text)}
-          @change=${(e: Event) => { const v = control(e).value; set(x => (x.content.kind === 'text' ? { ...x, content: { ...x.content, text: v } } : x)); }}></textarea></label>
-      ${select('family', 'Font', c.style.family, FAMILIES.some(([v]) => v === c.style.family) ? FAMILIES : [...FAMILIES, [c.style.family, c.style.family]], v => text({ family: v }))}
-      <div class="pair">
-        ${number('size', 'Size', c.style.size, { min: 1 }, n => text({ size: n }))}
-        ${number('weight', 'Weight', c.style.weight, { min: 100, max: 900, step: 100 }, n => text({ weight: n }))}
-        ${number('line-height', 'Line', c.style.lineHeight, { min: 0.5, max: 4, step: 0.1 }, n => text({ lineHeight: n }))}
-        ${color('color', 'Colour', c.style.color, v => text({ color: v }))}
-      </div>
-      ${select('align', 'Align', c.style.align, ALIGN, v => text({ align: v as TextStyle['align'] }))}`) : nothing}
+          @change=${(e: Event) => { const v = control(e).value; set(x => (x.content.kind === 'text' || x.content.kind === 'marquee' ? { ...x, content: { ...x.content, text: v } } : x)); }}></textarea></label>
+      ${textControls(c.style, text, c.kind === 'text')}`) : nothing}
     ${c.kind === 'image' ? section('Image', html`
       ${select('fit', 'Fit', c.fit, FIT, v => set(x => (x.content.kind === 'image' ? { ...x, content: { ...x.content, fit: v as typeof c.fit } } : x)))}
       <button data-action="replace-image" @click=${() => on.replaceImage?.(l.id)}>Replace image</button>`) : nothing}
-    ${c.kind === 'card' ? html`<p class="note">Question cards are edited in a later version.</p>` : nothing}
+    ${c.kind === 'card' ? html`
+      ${section('Question', html`
+        <label class="field stack"><span>Question</span>
+          <textarea data-field="question" rows="3" .value=${live(c.question)}
+            @change=${(e: Event) => { const v = control(e).value; card(k => ({ ...k, question: v })); }}></textarea></label>
+        ${textControls(c.text, text, true)}`)}
+      ${section('Choices', html`
+        ${c.choices.map((choice, i) => html`
+          <div class="choice">
+            ${label(`choice-${i}`, String(i + 1), choice, 'A choice needs a label', v => card(k => ({ ...k, choices: k.choices.map((x, j) => (j === i ? v : x)) })))}
+            <button data-action="remove-choice-${i}" title="Remove" aria-label="Remove choice ${i + 1}" ?disabled=${c.choices.length <= 2}
+              @click=${() => card(k => ({ ...k, choices: k.choices.filter((_, j) => j !== i) }))}>×</button>
+          </div>`)}
+        <button data-action="add-choice" ?disabled=${c.choices.length >= 6}
+          @click=${() => card(k => ({ ...k, choices: [...k.choices, `Choice ${k.choices.length + 1}`] }))}>Add choice</button>
+        <label class="field check"><input type="checkbox" data-field="skip-on" .checked=${live(c.skip !== undefined)}
+          @change=${(e: Event) => {
+            const skip = (control(e) as HTMLInputElement).checked;
+            card(k => { const { skip: _, ...rest } = k; return skip ? { ...rest, skip: 'Skip' } : rest; });
+          }}><span>Skip button</span></label>
+        ${c.skip === undefined ? nothing : label('skip', 'Skip label', c.skip, 'The skip button needs a label', v => card(k => ({ ...k, skip: v })))}
+        <div class="pair">
+          ${color('choice-fill', 'Fill', c.choice.fill, v => card(k => ({ ...k, choice: { ...k.choice, fill: v } })))}
+          ${color('choice-color', 'Text', c.choice.color, v => card(k => ({ ...k, choice: { ...k.choice, color: v } })))}
+        </div>
+        ${number('choice-radius', 'Radius', c.choice.radius, { min: 0 }, n => card(k => ({ ...k, choice: { ...k.choice, radius: n } })))}`)}` : nothing}
     ${section('Box', html`
       <label class="field check"><input type="checkbox" data-field="fill-on" .checked=${live(s.fill !== undefined)}
         @change=${(e: Event) => {
@@ -144,6 +230,8 @@ function one(p: Project, l: Layer, on: PanelEvents): TemplateResult {
 }
 
 export function properties(p: Project, ui: Ui, on: PanelEvents): TemplateResult {
+  const event = p.creative.events.find(e => e.id === ui.event);
+  if (event) return html`${keyed(event.id, eventPanel(p, event, on))}`;
   const selected = p.creative.layers.filter(l => ui.selection.includes(l.id));
   if (selected.length !== 1) return html`<p class="empty">${selected.length ? `${selected.length} layers selected` : 'Select a layer to edit it.'}</p>`;
   // Keyed by layer: another layer gets fresh fields, so a refused value's message never follows the selection.

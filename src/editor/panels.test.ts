@@ -2,12 +2,12 @@
 import { html, render } from 'lit-html';
 import { layersPanel, type PanelEvents } from './layers-panel';
 import { properties } from './properties';
-import { addLayer, updateLayer } from './actions';
+import { addEvent, addLayer, bindLayer, updateLayer } from './actions';
 import { mountApp } from './app';
 import { Store } from './store';
 import type { Ui } from './app';
-import type { Layer } from '../creative/creative';
-import { emptyProject, type Project } from '../project/project';
+import { parseCreative, type Layer, type PlayerEvent } from '../creative/creative';
+import { emptyProject, serializeProject, type Project } from '../project/project';
 
 const EVIL = '<img src=x onerror=alert(1)>';
 // A 1×1 transparent PNG.
@@ -24,11 +24,13 @@ function three(): Project {
   p = addLayer(p, 'box').project;
   return addLayer(p, 'image', { src: 'assets/aaaaaaaa.png', width: 100, height: 50 }).project;
 }
-function mount(p = three(), selection: string[] = []): void {
+let show: (u: Partial<Ui>) => void;
+function mount(p = three(), selection: string[] = [], event?: string): void {
   root = document.body.appendChild(document.createElement('div'));
   store = new Store(p);
-  ui = { selection, time: 0, frame: 'design' };
+  ui = { selection, time: 0, frame: 'design', event };
   replaced = [];
+  show = u => { ui = { ...ui, ...u }; draw(); };
   const on: PanelEvents = {
     select: ids => { ui = { ...ui, selection: ids }; draw(); },
     commit: f => store.commit(f),
@@ -208,7 +210,7 @@ test('a layer shown by a Player event has no in/out fields', () => {
   const events = [{ id: 'p1', type: 'pause' as const, at: 5, duration: 2, fallback: 'skip' as const }];
   mount(updateLayer({ ...p, creative: { ...p.creative, events } }, 'box-2', l => ({ ...l, timing: { event: 'p1' } })), ['box-2']);
   expect(root.querySelector('.properties [data-field="in"]')).toBeNull();
-  expect($('.properties').textContent).toMatch(/p1/);
+  expect(field<HTMLSelectElement>('timing').value).toBe('p1');
 });
 
 test('box style', () => {
@@ -394,4 +396,191 @@ describe('add image', () => {
     nameOf('box-1').dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }));
     expect(layers().map(l => l.id)).toEqual(['text-2']);
   });
+});
+
+/** three() plus pause-1 at 4 s, pause-2 at 10 s, shrink-3 at 8 s and extend-4. */
+function withEvents(): Project {
+  let p = three();
+  for (const [type, at] of [['pause', 4], ['pause', 10], ['shrink', 8], ['extend', 0]] as const) {
+    const r = addEvent(p, type, at);
+    if ('error' in r) throw new Error(r.error);
+    p = r.project;
+  }
+  return p;
+}
+const event = (id: string) => store.state.creative.events.find(e => e.id === id) as PlayerEvent & { at?: number; duration?: number; by?: number };
+const has = (name: string) => root.querySelector(`.properties [data-field="${name}"]`) !== null;
+const press = (action: string) => $<HTMLButtonElement>(`.properties [data-action="${action}"]`).click();
+const options = (name: string) => [...field<HTMLSelectElement>(name).options].map(o => o.textContent!.trim());
+
+test('event properties: at, duration, scale, corner, fallback; an overlap is refused on the field', () => {
+  mount(bindLayer(withEvents(), 'box-2', 'pause-2'), [], 'shrink-3');
+  expect($('.props-title').textContent).toMatch(/shrink/);
+  expect($('.props-title').textContent).toMatch(/shrink-3/);
+  expect(['at', 'duration', 'scale', 'corner', 'fallback'].map(f => field(f).value)).toEqual(['8', '3', '60', 'top-left', 'showAnyway']);
+  expect([field('at').step, field('duration').step]).toEqual(['0.1', '0.1']);
+  expect(has('by')).toBe(false);
+  expect(options('fallback')).toEqual(['Show layers anyway over the full video', 'Skip this part']);
+  change('at', '12');
+  change('duration', '4.5');
+  change('scale', '50');
+  change('corner', 'bottom-right');
+  change('fallback', 'skip');
+  expect(event('shrink-3')).toEqual({ id: 'shrink-3', type: 'shrink', at: 12, duration: 4.5, scale: 0.5, corner: 'bottom-right', fallback: 'skip' });
+  expect(store.version).toBe(5);
+  change('scale', '95');
+  expect(errorOf('scale')).toMatch(/at most 90/);
+  change('scale', '5');
+  change('duration', '0');
+  expect(errorOf('duration')).toMatch(/at least 0.1/);
+  change('at', '-1');
+  expect(store.version).toBe(5);
+
+  show({ event: 'pause-2' });
+  expect(['scale', 'corner', 'by'].map(has)).toEqual([false, false, false]);
+  expect(field('at').value).toBe('10');
+  expect($('.properties').textContent).toContain('Box 2'); // the layer bound to it
+  expect($('.properties').textContent).not.toContain('Text 1');
+  change('at', '5');
+  expect(errorOf('at')).toMatch(/Overlaps the pause at 4\.0–7\.0 s/);
+  expect(field('at').value).toBe('10');
+  expect(field('at').getAttribute('aria-invalid')).toBe('true');
+  change('duration', '25');
+  expect(errorOf('duration')).toBe('Ends after the video (30 s)');
+  expect(event('pause-2')).toMatchObject({ at: 10, duration: 3 });
+  expect(store.version).toBe(5);
+  change('at', '7');
+  expect(event('pause-2').at).toBe(7);
+  expect(errorOf('at')).toBeUndefined();
+  expect(() => parseCreative(store.state.creative)).not.toThrow();
+});
+
+test('extend: adds', () => {
+  mount(withEvents(), [], 'extend-4');
+  expect(['at', 'duration', 'scale', 'corner'].map(has)).toEqual([false, false, false, false]);
+  expect(field('by').value).toBe('5');
+  change('by', '8');
+  expect(event('extend-4').by).toBe(8);
+  change('by', '31');
+  expect(errorOf('by')).toMatch(/at most 30/);
+  change('by', '0');
+  expect(errorOf('by')).toMatch(/at least 0.1/);
+  expect(event('extend-4').by).toBe(8);
+  change('fallback', 'skip');
+  expect(event('extend-4').fallback).toBe('skip');
+});
+
+test('delete event', () => {
+  mount(bindLayer(withEvents(), 'box-2', 'pause-1'), [], 'pause-1');
+  press('delete-event');
+  expect(store.state.creative.events.map(e => e.id)).toEqual(['pause-2', 'shrink-3', 'extend-4']);
+  expect(layer('box-2').timing).toEqual({ in: 4, out: 7 });
+  expect(store.version).toBe(1);
+  expect($('.properties').textContent).toMatch(/Select a layer/);
+});
+
+test('timing select binds a layer to an event and back', () => {
+  mount(withEvents(), ['box-2']);
+  expect(options('timing')).toEqual(['Timeline', 'With pause at 4 s', 'With pause at 10 s', 'With shrink at 8 s', 'With extend (+5 s)']);
+  expect(field('timing').value).toBe('');
+  change('timing', 'pause-1');
+  expect(layer('box-2').timing).toEqual({ event: 'pause-1' });
+  expect([has('in'), has('out')]).toEqual([false, false]);
+  expect(field('timing').value).toBe('pause-1');
+  change('timing', 'extend-4');
+  expect(layer('box-2').timing).toEqual({ event: 'extend-4' });
+  change('timing', '');
+  expect(layer('box-2').timing).toEqual({ in: 25, out: 30 });
+  expect([field('in').value, field('out').value]).toEqual(['25', '30']);
+  expect(store.version).toBe(3);
+  store.undo();
+  expect(field('timing').value).toBe('extend-4');
+});
+
+test('card: question, choices 2–6, empty choice refused, skip on/off, empty skip refused, choice colours', () => {
+  mount(addLayer(three(), 'card').project, ['card-4']);
+  const card = () => layer('card-4').content as Extract<Layer['content'], { kind: 'card' }>;
+  expect($('.properties').textContent).not.toMatch(/later version/);
+  expect(field<HTMLTextAreaElement>('question').value).toBe('Have you heard of this brand?');
+  change('question', 'Which one?');
+  expect(card().question).toBe('Which one?');
+
+  expect([field('choice-0').value, field('choice-1').value, has('choice-2')]).toEqual(['Yes', 'No', false]);
+  expect($<HTMLButtonElement>('.properties [data-action="remove-choice-0"]').disabled).toBe(true);
+  change('choice-1', 'Never');
+  change('choice-0', '   ');
+  expect(errorOf('choice-0')).toBe('A choice needs a label');
+  expect(field('choice-0').value).toBe('Yes');
+  expect(card().choices).toEqual(['Yes', 'Never']);
+  for (let i = 0; i < 4; i++) press('add-choice');
+  expect(card().choices).toHaveLength(6);
+  expect(card().choices.every(Boolean)).toBe(true);
+  expect($<HTMLButtonElement>('.properties [data-action="add-choice"]').disabled).toBe(true);
+  press('remove-choice-0');
+  expect(card().choices[0]).toBe('Never');
+  expect(card().choices).toHaveLength(5);
+  expect(field('choice-0').value).toBe('Never');
+  expect($<HTMLButtonElement>('.properties [data-action="add-choice"]').disabled).toBe(false);
+
+  expect([field('skip-on').checked, field('skip').value]).toEqual([true, 'Skip']);
+  change('skip', '');
+  expect(errorOf('skip')).toMatch(/needs a label/);
+  expect(card().skip).toBe('Skip');
+  change('skip', 'Not now');
+  expect(card().skip).toBe('Not now');
+  change('skip-on', false);
+  expect('skip' in card()).toBe(false);
+  expect(has('skip')).toBe(false);
+  change('skip-on', true);
+  expect(card().skip).toBe('Skip');
+
+  change('size', '22');
+  change('color', '#ff0000');
+  change('align', 'center');
+  expect(card().text).toMatchObject({ size: 22, color: '#ff0000', align: 'center' });
+  expect([field('choice-fill').value, field('choice-color').value, field('choice-radius').value]).toEqual(['#2563eb', '#ffffff', '6']);
+  change('choice-fill', '#00ff00');
+  change('choice-color', '#000000');
+  change('choice-radius', '0');
+  expect(card().choice).toEqual({ fill: '#00ff00', color: '#000000', radius: 0 });
+  expect(has('click')).toBe(false); // a card is never a link
+  expect(() => parseCreative(store.state.creative)).not.toThrow();
+});
+
+test('marquee: text and style, no timing select', () => {
+  mount(addLayer(withEvents(), 'marquee').project, ['marquee-4']);
+  const marquee = () => layer('marquee-4').content as Extract<Layer['content'], { kind: 'marquee' }>;
+  expect(field<HTMLTextAreaElement>('text').value).toBe('Your message here');
+  change('text', 'Sale ends Sunday');
+  change('size', '30');
+  change('weight', '400');
+  change('color', '#ffff00');
+  change('family', 'Georgia, serif');
+  expect(marquee()).toEqual({ kind: 'marquee', text: 'Sale ends Sunday', style: { family: 'Georgia, serif', size: 30, weight: 400, color: '#ffff00', align: 'left', lineHeight: 1.2 } });
+  expect([has('align'), has('timing')]).toEqual([false, false]);
+  expect([field('in').value, field('out').value]).toEqual(['0', '10']);
+  expect(() => parseCreative(store.state.creative)).not.toThrow();
+});
+
+test('markup stays text in a card and a marquee, in the properties and on the canvas', async () => {
+  let p = addLayer(addLayer(emptyProject(), 'card').project, 'marquee').project;
+  p = updateLayer(p, 'card-1', l => (l.content.kind === 'card' ? { ...l, content: { ...l.content, question: EVIL, choices: [EVIL, 'No'], skip: EVIL } } : l));
+  p = updateLayer(p, 'marquee-2', l => (l.content.kind === 'marquee' ? { ...l, content: { ...l.content, text: EVIL } } : l));
+  root = document.body.appendChild(document.createElement('div'));
+  const app = mountApp(root, { pickFile: async () => new File([serializeProject(p)], 'p.cuelay') });
+  $<HTMLButtonElement>('[data-action="open"]').click();
+  await vi.waitFor(() => expect(app.store.state.creative.layers).toHaveLength(2));
+
+  $('.layers [data-layer="card-1"]').click();
+  expect(field<HTMLTextAreaElement>('question').value).toBe(EVIL);
+  expect([field('choice-0').value, field('skip').value]).toEqual([EVIL, EVIL]);
+  $('.layers [data-layer="marquee-2"]').click();
+  expect(field<HTMLTextAreaElement>('text').value).toBe(EVIL);
+
+  expect(root.querySelector('img')).toBeNull();
+  expect(root.querySelectorAll('[onerror]')).toHaveLength(0);
+  expect($('.canvas [data-layer="card-1"] p').textContent).toBe(EVIL);
+  expect($('.canvas [data-layer="card-1"] button').textContent).toBe(EVIL);
+  expect($('.canvas [data-layer="marquee-2"] span').textContent).toBe(EVIL);
+  app.destroy();
 });
