@@ -130,3 +130,68 @@ No console errors in the session.
 - Snapping an edge to the playhead, and Shift-click selection in the timeline, in Chrome (unit tests only).
 - A local reference video file in the preview; an image layer in the preview (object URLs).
 - Browsers other than Chrome; touch input.
+
+---
+
+# Editor 4c end-to-end in Chrome, through IMA
+
+Plan `docs/superpowers/plans/2026-11-15-cuelay-editor-tags-export.md`, Task 7. Run on 2026-11-15 against
+`HTTP=1 npx vite --host 127.0.0.1 --port 5173 --strictPort`, page `http://127.0.0.1:5173/editor/`, Chrome 157
+desktop on macOS, IMA HTML5 3.799. Driven through the Claude-in-Chrome extension.
+
+## How it was driven
+
+- **Real pointer:** Add text, Add tag, Take snapshot (both URLs), Continue with this XML, the Tag 1 row,
+  Use this video as the reference, Preview / Stop preview, **Export**, **Save**, and Play on the IMA host page.
+- **Set from the console, through the field's own `change` event** (the app's handler ran): the layer's text,
+  the tag's variables, extra impression URL and name, the project name and the base URL. The VAST URL and the
+  pasted XML were put into their fields from the console (the buttons read the fields).
+- **Two projects.** Steps 1–6 ran in one editor tab. Closing the IMA tab then dissolved the extension's tab
+  group and the editor tab could no longer be reached (see "Looked wrong"). Step 7 was run in a new tab on a
+  project built again from the console (same text layer, Tag 1 from the wrapper URL with the two variables and
+  an extra impression, Tag 2 from pasted XML through "Snapshot from XML", base URL); there the buttons were
+  clicked from the console, except Save.
+- **Real downloads.** Export and Save wrote `cuelay-4c-e2e.zip` and `cuelay-4c-e2e.cuelay` to the Downloads
+  folder; Chrome did not ask where to save. Both were read back from disk.
+- **Stood in for, inside the page:** Open's native file picker. A click on the app's hidden file input was
+  handed the Blob Save had just made, as a `File`, with the input's real `change` event. `window.confirm`
+  was replaced by a counter that answers "no"; it was never called.
+- The previewed and the IMA videos were muted from the console. Sound was not listened to.
+
+## Results
+
+| # | Step | Result | What was seen |
+|---|---|---|---|
+| 1 | Text `Now {price} at {store_location}`; tag from `…/probe/agency-wrapper.xml` | ✅ | "Taking the snapshot…", then `Tag 1` (`vast/tag-1.xml`), selected, with its panel. Snapshot line with the local time and the wrapper URL; `Probe agency ad · 115.3 s`; `1 video file`; `2 impressions · 8 tracking events · 2 click trackers · 1 viewability` (the wrapper's 1 + 1 + 1 + 1 and the inline's 1 + 7 + 1 + 0). Measurement scripts: `cuelay-probe — http://127.0.0.1:5173/probe/px/omid.js`. Checks: the 115.3 s / 30 s duration and the two missing variables; the list row shows `⚠ 3`. |
+| 2 | Use this video as the reference | ✅ | The reference URL field took `…/android.mp4`, the playhead reads `0.0 / 115.3 s`, the backdrop `<video>` loaded (640 wide, readyState 4). The duration check went away (`⚠ 2`); the tag panel stayed open. |
+| 3 | Tag from `https://agency.invalid/vast.xml`, then paste | ✅ | Banner `fetch https://agency.invalid/vast.xml: Failed to fetch (paste its XML to continue)`, and in the form `The browser could not fetch https://agency.invalid/vast.xml (blocked or offline). Paste its XML:` with its own field. No tag was made. With the text served at `/probe/agency-inline.xml` pasted and "Continue with this XML": `Tag 2`, selected, banner gone; its snapshot says `from https://agency.invalid/vast.xml`, `1 impression · 7 tracking events · 1 click tracker · 0 viewability`, scripts `None`. |
+| 4 | Tag 1: `price = ¥980`, `store_location = <b>Shibuya</b>`; Preview | ✅ | Tag 1's row lost its ⚠ and its Checks section; Tag 2's row still `⚠ 2`. Preview with Tag 1 selected: the layer reads `Now ¥980 at <b>Shibuya</b>` as text (no `<b>` element), over the playing video. The 240×60 text box clips the second line, in the preview as on the canvas. |
+| 5 | Base URL, Export, unzip | ✅ | Export was disabled with "Set the base URL to export". `http://cdn.example/x/` was refused (`Base URL: must be https (http only for localhost)`, field empty again). With `http://127.0.0.1:5173/export/`, Export wrote `cuelay-4c-e2e.zip` to Downloads. `unzip -t`: `overlay.html`, `vast/tag-1.xml`, `vast/tag-2.xml`, `README.txt` OK, "No errors detected". Unzipped over `dist/export/`. Tag 1's AdParameters: `{"skipOffset":7,"vars":{"price":"¥980","store_location":"<b>Shibuya</b>"}}`; Tag 2's: `{"skipOffset":7}`. Tag 1's VAST has the `w-imp` and `i-imp` Impressions with `[CACHEBUSTING]` left in. |
+| 6 | Through IMA: `probe/index.html?tag=…/export/vast/tag-1.xml`, then `tag-2.xml` | ✅ | Dev-server log: `export /vast/tag-1.xml origin=http://imasdk.googleapis.com GET`, then `overlay.html`, then `px /omid.js`, `px /w-imp?cb=15289079`, `px /i-imp?cb=78569870`, `px /i-start`, `px /w-start`, `px /i-progress3`. Over the ad: `Now ¥980 at <b>Shibuya</b>` as text, and "Skip in 1" at about 6 s (the agency's 7 s skip offset). With `tag-2.xml`: IMA fetched it the same way, `px /i-imp`, `/i-start`, `/i-progress3` only (no wrapper level in that tag), and the overlay shows `Now {price} at {store_location}` literally. Each run was watched for about 6 s, not to the end. |
+| 7 | Save, New, Open | ⚠️ | Save wrote `cuelay-4c-e2e.cuelay` (3943 characters; its SHA-256 on disk equals that of the Blob in the page) and lost its highlight. In the file: the base URL, `tag-1` with both variables, the extra impression with `[CACHEBUSTING]` and `source.url`, `tag-2` named `Pasted <b>tag</b>` with `source.pasted`. New gave an empty project without asking. Open brought back the name, the base URL, the layer, both tags with their ⚠ counts, Tag 1's variables, extra impression and measurement script; Save not highlighted; no `<b>` element anywhere. A pasted tag's panel: Re-sync disabled with "Pasted XML: paste it again to re-sync", and the XML field shown. ⚠️ only because Open's native picker was stood in for (above). |
+
+No console errors in the step-7 tab (console tracking started at the end of the run; the first tab was not read).
+
+## Looked wrong
+
+- **The first editor tab was lost with an unsaved project.** Closing the IMA tab (the extension's first tab)
+  removed the extension's tab group, and the editor tab went with it or was left outside it. If it is still
+  open, closing it by hand will raise Chrome's "Leave site?" prompt; nothing in it is needed.
+- Nothing in the app. One thing to know: an **extra impression URL** only has to be non-empty to be taken by
+  the tag panel (as `parseTag` has it, so agency macros survive), while `exportBundle` wants an http(s) URL.
+  A line such as `foo` is accepted, saved and reopened, and then stops the export with
+  `Export failed: tags[0].extraImpressions[0]: must be an http(s) URL`.
+
+## Not checked
+
+- Open's native file picker; sound.
+- A wrapper whose **inner** level is blocked, in Chrome (the outer URL was the blocked one here);
+  `snapshot.test.ts` and `app.test.ts` cover the inner level and two blocked levels in a row.
+- Re-sync from a URL, a failed re-sync, renaming a tag's file, the click-through field and Delete tag in
+  Chrome (unit tests only).
+- Tag 1 with its extra impression through IMA (the export in step 5 was made before that URL was added).
+- An export with image assets (`assets/…` in the zip) in Chrome; `zip.test.ts` and `scripts/zip-check.test.ts`
+  cover binary entries.
+- The ads to their end (quartiles, `complete`), clicks and skip through IMA: unchanged since plan 3
+  (`docs/ima-capabilities.md`, "Export end-to-end").
+- A real CDN over https; browsers other than Chrome.
