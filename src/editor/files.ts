@@ -32,3 +32,14 @@ export function probeVideo(src: string): Promise<{ width: number; height: number
     v.src = src;
   });
 }
+
+/** An image's natural size. It rejects a file the browser cannot show as an image, whatever its type says. */
+export function imageSize(file: File): Promise<{ width: number; height: number }> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.addEventListener('load', () => { URL.revokeObjectURL(url); resolve({ width: img.naturalWidth, height: img.naturalHeight }); });
+    img.addEventListener('error', () => { URL.revokeObjectURL(url); reject(new Error('it could not be read as an image')); });
+    img.src = url;
+  });
+}

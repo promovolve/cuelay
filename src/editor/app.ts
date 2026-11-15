@@ -3,9 +3,11 @@
 import { html, nothing, render } from 'lit-html';
 import { isHttpUrl } from '../protocol/messages';
 import { emptyProject, parseProject, serializeProject, type Project, type ReferenceVideo } from '../project/project';
-import { addLayer, deleteLayers, duplicateLayers, moveLayers, setReference } from './actions';
+import { addAsset, addLayer, deleteLayers, duplicateLayers, moveLayers, setReference, updateLayer } from './actions';
 import { FRAME_SIZES, mountCanvas } from './canvas';
 import * as files from './files';
+import { layersPanel, type PanelEvents } from './layers-panel';
+import { properties } from './properties';
 import { Store } from './store';
 
 export type FrameSize = 'design' | 'small' | 'large' | 'fullscreen' | 'vertical';
@@ -16,9 +18,11 @@ export type AppDeps = {
   pickFile?: (accept: string) => Promise<File | null>;
   confirm?: (message: string) => boolean;
   probeVideo?: (src: string) => Promise<{ width: number; height: number; duration: number }>;
+  imageSize?: (file: File) => Promise<{ width: number; height: number }>;
 };
 
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', woff2: 'font/woff2' };
+const IMAGE_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/svg+xml': 'svg' };
 
 const ARROWS: Record<string, [dx: number, dy: number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
@@ -27,6 +31,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   const pickFile = deps.pickFile ?? files.pickFile;
   const confirm = deps.confirm ?? ((m: string) => window.confirm(m));
   const probeVideo = deps.probeVideo ?? files.probeVideo;
+  const imageSize = deps.imageSize ?? files.imageSize;
 
   const store = new Store<Project>(emptyProject());
   let ui: Ui = { selection: [], time: 0, frame: 'design' };
@@ -96,6 +101,40 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     setUi({ selection: [made.id] });
   }
 
+  /** An image from the file dialog, as an asset named by its content: the same image twice is one asset. */
+  async function pickImage(): Promise<{ path: string; bytes: Uint8Array; width: number; height: number } | null> {
+    const file = await pickFile(Object.keys(IMAGE_EXT).join(','));
+    if (!file) return null;
+    const ext = IMAGE_EXT[file.type];
+    if (!ext) throw new Error(`${file.name} is not a PNG, JPEG, WebP or SVG image.`);
+    let size;
+    try {
+      size = await imageSize(file); // also proves the browser can show it
+    } catch (e) {
+      throw new Error(`${file.name}: ${e instanceof Error ? e.message : e}`);
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    const hash = [...digest.subarray(0, 4)].map(b => b.toString(16).padStart(2, '0')).join('');
+    return { path: `assets/${hash}.${ext}`, bytes, ...size };
+  }
+  async function addImage(): Promise<void> {
+    const image = await pickImage();
+    if (!image) return;
+    // Natural size, shrunk to fit the frame. An SVG without a size reports 0: addLayer's default then.
+    const { frame } = store.state.creative;
+    const k = Math.min(1, frame.width / image.width, frame.height / image.height);
+    const sized = image.width > 0 && image.height > 0 ? { width: image.width * k, height: image.height * k } : {};
+    const made = addLayer(addAsset(store.state, image.path, image.bytes), 'image', { src: image.path, ...sized });
+    store.commit(() => made.project);
+    setUi({ selection: [made.id] });
+  }
+  async function replaceImage(id: string): Promise<void> {
+    const image = await pickImage();
+    if (!image) return;
+    store.commit(p => updateLayer(addAsset(p, image.path, image.bytes), id, l => (l.content.kind === 'image' ? { ...l, content: { ...l.content, src: image.path } } : l)));
+  }
+
   /** Picking the same video again (a local one, after opening the project) is not a change. */
   function refer(r: ReferenceVideo): void {
     const now = store.state.reference;
@@ -129,7 +168,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   }
 
   function onKey(e: KeyboardEvent): void {
-    if (e.target instanceof Element && e.target.closest('input, select, textarea')) return;
+    // A field keeps its keys. A layer row's name is read-only until it is being renamed.
+    if (e.target instanceof Element && e.target.closest('input:not([readonly]), select, textarea')) return;
     const mod = e.metaKey || e.ctrlKey;
     const k = e.key.toLowerCase();
     if (mod && k === 'z') {
@@ -159,6 +199,12 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
 
   const value = (e: Event): string => (e.target as HTMLInputElement | HTMLSelectElement).value;
 
+  const panel: PanelEvents = {
+    select: ids => setUi({ selection: ids }),
+    commit: f => store.commit(f),
+    replaceImage: id => run(() => replaceImage(id))(),
+  };
+
   function view() {
     const p = store.state;
     const r = p.reference;
@@ -178,7 +224,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
         <div class="group">
           <button data-action="add-text" @click=${() => add('text')}>Add text</button>
           <button data-action="add-box" @click=${() => add('box')}>Add box</button>
-          <button data-action="add-image">Add image</button>
+          <button data-action="add-image" @click=${run(addImage)}>Add image</button>
         </div>
         <div class="group">
           <button data-action="reference-file" @click=${run(referenceFile)}>Reference video</button>
@@ -188,8 +234,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
         </div>
         <div class="group">
           <select data-field="frame" aria-label="Frame size" @change=${(e: Event) => setUi({ frame: value(e) as FrameSize })}>
-            <option value="design" ?selected=${ui.frame === 'design'}>Design ${p.creative.frame.width}×${p.creative.frame.height}</option>
-            ${Object.entries(FRAME_SIZES).map(([k, s]) => html`<option value=${k} ?selected=${ui.frame === k}>${s.label} ${s.width}×${s.height}</option>`)}
+            <option value="design" ?selected=${ui.frame === 'design'} .selected=${ui.frame === 'design'}>Design ${p.creative.frame.width}×${p.creative.frame.height}</option>
+            ${Object.entries(FRAME_SIZES).map(([k, s]) => html`<option value=${k} ?selected=${ui.frame === k} .selected=${ui.frame === k}>${s.label} ${s.width}×${s.height}</option>`)}
           </select>
         </div>
         <div class="group grow">
@@ -204,9 +250,9 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
           <button data-action="dismiss-error" aria-label="Dismiss" @click=${() => setUi({ error: undefined })}>×</button>
         </div>`}
       <main class="columns">
-        <aside class="panel layers" aria-label="Layers"></aside>
+        <aside class="panel layers" aria-label="Layers">${layersPanel(p, ui, panel)}</aside>
         <section class="canvas" aria-label="Canvas"></section>
-        <aside class="panel properties" aria-label="Properties"></aside>
+        <aside class="panel properties" aria-label="Properties">${properties(p, ui, panel)}</aside>
       </main>`;
   }
   let canvas: ReturnType<typeof mountCanvas> | undefined;

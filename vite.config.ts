@@ -90,5 +90,6 @@ export default defineConfig({
   build: { rollupOptions: { input: { probe: 'probe/index.html', creative: 'probe/creative.html', overlay: 'probe/overlay.html', editor: 'editor/index.html' } } },
   // CORS for the VAST is set by probeVast; Vite's own `*` would break IMA's credentialed fetch.
   server: { cors: false },
-  test: { environment: 'node', globals: true },
+  // Tests run lit-html's development build (it checks templates); its one-line notice about that is noise.
+  test: { environment: 'node', globals: true, onConsoleLog: log => !log.includes('Lit is in dev mode') },
 });

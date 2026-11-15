@@ -1,0 +1,397 @@
+// @vitest-environment happy-dom
+import { html, render } from 'lit-html';
+import { layersPanel, type PanelEvents } from './layers-panel';
+import { properties } from './properties';
+import { addLayer, updateLayer } from './actions';
+import { mountApp } from './app';
+import { Store } from './store';
+import type { Ui } from './app';
+import type { Layer } from '../creative/creative';
+import { emptyProject, type Project } from '../project/project';
+
+const EVIL = '<img src=x onerror=alert(1)>';
+// A 1×1 transparent PNG.
+const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+
+let root: HTMLElement;
+let store: Store<Project>;
+let ui: Ui;
+let replaced: string[];
+
+/** text-1, box-2, image-3 (bottom to top). */
+function three(): Project {
+  let p = addLayer(emptyProject(), 'text').project;
+  p = addLayer(p, 'box').project;
+  return addLayer(p, 'image', { src: 'assets/aaaaaaaa.png', width: 100, height: 50 }).project;
+}
+function mount(p = three(), selection: string[] = []): void {
+  root = document.body.appendChild(document.createElement('div'));
+  store = new Store(p);
+  ui = { selection, time: 0, frame: 'design' };
+  replaced = [];
+  const on: PanelEvents = {
+    select: ids => { ui = { ...ui, selection: ids }; draw(); },
+    commit: f => store.commit(f),
+    replaceImage: id => { replaced.push(id); },
+  };
+  const draw = () => render(html`
+    <div class="layers">${layersPanel(store.state, ui, on)}</div>
+    <div class="properties">${properties(store.state, ui, on)}</div>`, root);
+  store.subscribe(draw);
+  draw();
+}
+afterEach(() => { root.remove(); });
+
+const $ = <T extends HTMLElement = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+const rows = () => [...root.querySelectorAll<HTMLElement>('.layers [data-layer]')];
+const row = (id: string) => $(`.layers [data-layer="${id}"]`);
+const nameOf = (id: string) => row(id).querySelector<HTMLInputElement>('.row-name')!;
+const act = (id: string, action: string) => row(id).querySelector<HTMLElement>(`[data-action="${action}"]`)!.click();
+const field = <T extends HTMLElement = HTMLInputElement>(name: string) => $<T>(`.properties [data-field="${name}"]`);
+const errorOf = (name: string) => field(name).closest<HTMLElement>('label')!.dataset.error;
+function change(name: string, value: string | boolean): void {
+  const el = field(name);
+  if (typeof value === 'boolean') el.checked = value; else el.value = value;
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+}
+const layer = (id: string): Layer => store.state.creative.layers.find(l => l.id === id)!;
+const ids = () => store.state.creative.layers.map(l => l.id);
+
+test('panel lists top layer first and selects', () => {
+  mount();
+  expect(rows().map(r => r.dataset.layer)).toEqual(['image-3', 'box-2', 'text-1']);
+  expect(rows().map(r => r.querySelector<HTMLInputElement>('.row-name')!.value)).toEqual(['Image 3', 'Box 2', 'Text 1']);
+  row('box-2').click();
+  expect(ui.selection).toEqual(['box-2']);
+  expect(row('box-2').getAttribute('aria-selected')).toBe('true');
+  expect(row('text-1').getAttribute('aria-selected')).toBe('false');
+  row('text-1').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+  expect(ui.selection).toEqual(['box-2', 'text-1']);
+  row('box-2').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+  expect(ui.selection).toEqual(['text-1']);
+  row('image-3').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  expect(ui.selection).toEqual(['image-3']);
+  expect(store.version).toBe(0);
+});
+
+test('an empty project says so', () => {
+  mount(emptyProject());
+  expect(rows().length).toBe(0);
+  expect($('.layers').textContent).toMatch(/No layers/);
+  expect($('.properties').textContent).toMatch(/Select a layer/);
+});
+
+test('rename commits once on change, Escape cancels', () => {
+  mount();
+  const input = nameOf('box-2');
+  expect(input.readOnly).toBe(true);
+  row('box-2').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  expect(input.readOnly).toBe(false);
+  input.value = 'CT';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.value = 'CTA';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  expect(store.version).toBe(0); // typing is not a commit
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  expect(layer('box-2').name).toBe('CTA');
+  expect(store.version).toBe(1);
+  expect(nameOf('box-2').readOnly).toBe(true);
+  expect(nameOf('box-2').value).toBe('CTA');
+
+  row('box-2').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  nameOf('box-2').value = 'zzz';
+  nameOf('box-2').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  expect(nameOf('box-2').value).toBe('CTA');
+  expect(nameOf('box-2').readOnly).toBe(true);
+  expect(store.version).toBe(1);
+
+  row('box-2').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  nameOf('box-2').value = '   ';
+  nameOf('box-2').dispatchEvent(new Event('change', { bubbles: true }));
+  expect(layer('box-2').name).toBe('CTA'); // a layer keeps a name
+  expect(nameOf('box-2').value).toBe('CTA');
+  expect(store.version).toBe(1);
+});
+
+test('up/down/duplicate/delete', () => {
+  mount(three(), ['text-1']);
+  act('text-1', 'up');
+  expect(ids()).toEqual(['box-2', 'text-1', 'image-3']);
+  act('image-3', 'down');
+  expect(ids()).toEqual(['box-2', 'image-3', 'text-1']);
+  expect(ui.selection).toEqual(['text-1']); // a row's buttons do not select the row
+  act('box-2', 'duplicate');
+  expect(ids()).toEqual(['box-2', 'box-4', 'image-3', 'text-1']);
+  expect(ui.selection).toEqual(['box-4']);
+  act('box-4', 'delete');
+  expect(ids()).toEqual(['box-2', 'image-3', 'text-1']);
+  expect(store.version).toBe(4);
+  for (const b of row('text-1').querySelectorAll('button')) expect(b.getAttribute('aria-label') || b.textContent!.trim()).toBeTruthy();
+});
+
+test('several selected layers are counted, not edited', () => {
+  mount(three(), ['text-1', 'box-2']);
+  expect($('.properties').textContent).toMatch(/2 layers selected/);
+  expect(root.querySelector('.properties [data-field]')).toBeNull();
+});
+
+test('X change commits one step', () => {
+  mount(three(), ['box-2']);
+  expect([field('x').value, field('y').value, field('width').value, field('height').value]).toEqual(['220', '120', '200', '120']);
+  const x = field('x');
+  x.value = '33.6';
+  x.dispatchEvent(new Event('input', { bubbles: true }));
+  expect(store.version).toBe(0); // never on input
+  x.dispatchEvent(new Event('change', { bubbles: true }));
+  expect(layer('box-2').box.x).toBe(34);
+  expect(store.version).toBe(1);
+  expect(field('x').value).toBe('34');
+  store.undo();
+  expect(layer('box-2').box.x).toBe(220);
+  expect(field('x').value).toBe('220');
+
+  change('x', 'abc');
+  expect(store.canRedo).toBe(true); // nothing committed
+  expect(field('x').value).toBe('220');
+  expect(errorOf('x')).toMatch(/number/);
+  change('width', '3');
+  expect(layer('box-2').box.width).toBe(8);
+  change('y', '-15');
+  change('height', '50');
+  expect(layer('box-2').box).toMatchObject({ x: 220, y: -15, width: 8, height: 50 });
+  expect(errorOf('x')).toMatch(/number/); // each field keeps its own message until it is edited again
+  change('x', '1');
+  expect(errorOf('x')).toBeUndefined();
+});
+
+test('constraints and presets', () => {
+  mount(three(), ['box-2']);
+  expect([...field<HTMLSelectElement>('h').options].map(o => o.value)).toEqual(['start', 'end', 'both', 'center', 'scale']);
+  change('h', 'end');
+  change('v', 'scale');
+  change('enter', 'slide-up');
+  change('exit', 'none');
+  expect(layer('box-2')).toMatchObject({ box: { h: 'end', v: 'scale' }, enter: 'slide-up', exit: 'none' });
+  expect(field<HTMLSelectElement>('h').value).toBe('end');
+  expect(store.version).toBe(4);
+  store.undo(); store.undo(); store.undo();
+  expect(field<HTMLSelectElement>('h').value).toBe('end');
+  store.undo();
+  expect(field<HTMLSelectElement>('h').value).toBe('start'); // a select follows undo
+});
+
+test('in/out validation keeps the old value on in ≥ out', () => {
+  mount(three(), ['box-2']);
+  expect([field('in').value, field('out').value, field('in').step]).toEqual(['0', '30', '0.1']);
+  change('in', '30');
+  expect(layer('box-2').timing).toEqual({ in: 0, out: 30 });
+  expect(field('in').value).toBe('0');
+  expect(errorOf('in')).toMatch(/before/);
+  change('in', '40');
+  change('in', '-1');
+  change('out', '31'); // past the end of the video
+  expect(errorOf('out')).toMatch(/30/);
+  change('out', '0');
+  expect(layer('box-2').timing).toEqual({ in: 0, out: 30 });
+  expect(store.version).toBe(0);
+  change('in', '2.5');
+  change('out', '12');
+  expect(layer('box-2').timing).toEqual({ in: 2.5, out: 12 });
+  expect(errorOf('in')).toBeUndefined();
+  change('out', '2.5');
+  expect(layer('box-2').timing).toEqual({ in: 2.5, out: 12 });
+  expect(store.version).toBe(2);
+});
+
+test('a layer shown by a Player event has no in/out fields', () => {
+  const p = three();
+  const events = [{ id: 'p1', type: 'pause' as const, at: 5, duration: 2, fallback: 'skip' as const }];
+  mount(updateLayer({ ...p, creative: { ...p.creative, events } }, 'box-2', l => ({ ...l, timing: { event: 'p1' } })), ['box-2']);
+  expect(root.querySelector('.properties [data-field="in"]')).toBeNull();
+  expect($('.properties').textContent).toMatch(/p1/);
+});
+
+test('box style', () => {
+  mount(three(), ['box-2']);
+  expect(field('fill-on').checked).toBe(true);
+  expect(field('fill').value).toBe('#2563eb');
+  change('fill', '#ff0000');
+  change('radius', '12');
+  change('border-width', '2');
+  change('border-color', '#00ff00');
+  change('opacity', '50');
+  expect(layer('box-2').style).toEqual({ fill: '#ff0000', radius: 12, borderWidth: 2, borderColor: '#00ff00', opacity: 0.5 });
+  change('opacity', '150');
+  change('radius', '-1');
+  expect(layer('box-2').style).toMatchObject({ radius: 12, opacity: 0.5 });
+  change('fill-on', false);
+  expect(layer('box-2').style.fill).toBeUndefined();
+  expect('fill' in layer('box-2').style).toBe(false);
+  change('fill-on', true);
+  expect(layer('box-2').style.fill).toMatch(/^#[0-9a-f]{6}$/);
+});
+
+test('text', () => {
+  mount(three(), ['text-1']);
+  expect(field<HTMLTextAreaElement>('text').tagName).toBe('TEXTAREA');
+  expect([...field<HTMLSelectElement>('family').options].map(o => o.value)).toEqual(['system-ui, sans-serif', 'Georgia, serif', 'ui-monospace, monospace']);
+  change('text', 'Hello\nworld');
+  change('family', 'Georgia, serif');
+  change('size', '48');
+  change('weight', '400');
+  change('color', '#112233');
+  change('align', 'right');
+  change('line-height', '1.5');
+  expect(layer('text-1').content).toEqual({
+    kind: 'text', text: 'Hello\nworld',
+    style: { family: 'Georgia, serif', size: 48, weight: 400, color: '#112233', align: 'right', lineHeight: 1.5 },
+  });
+  change('size', '0');
+  expect(layer('text-1').content).toMatchObject({ style: { size: 48 } });
+  expect(root.querySelector('.properties [data-field="fit"]')).toBeNull();
+});
+
+test('a font the editor does not offer is kept, not replaced', () => {
+  const p = updateLayer(three(), 'text-1', l => (l.content.kind === 'text' ? { ...l, content: { ...l.content, style: { ...l.content.style, family: 'Brand Sans' } } } : l));
+  mount(p, ['text-1']);
+  // happy-dom 21 loses the selection of an option that was selected before it was appended, so the
+  // select's own value can't be asserted here; the option marked selected can. (Checked in Chrome: docs/editor-e2e.md.)
+  const marked = [...field<HTMLSelectElement>('family').options].filter(o => o.hasAttribute('selected')).map(o => o.value);
+  expect(marked).toEqual(['Brand Sans']);
+  expect(field<HTMLSelectElement>('family').options.length).toBe(4);
+  change('size', '20');
+  expect(layer('text-1').content).toMatchObject({ style: { family: 'Brand Sans', size: 20 } });
+});
+
+test('image: fit and replace', () => {
+  mount(three(), ['image-3']);
+  change('fit', 'cover');
+  expect(layer('image-3').content).toEqual({ kind: 'image', src: 'assets/aaaaaaaa.png', fit: 'cover' });
+  $('.properties [data-action="replace-image"]').click();
+  expect(replaced).toEqual(['image-3']);
+  expect(root.querySelector('.properties [data-field="text"]')).toBeNull();
+});
+
+test('click url must be http(s)', () => {
+  mount(three(), ['box-2']);
+  expect(field('click').checked).toBe(false);
+  expect(root.querySelector('.properties [data-field="click-url"]')).toBeNull();
+  change('click', true);
+  expect(layer('box-2').click).toEqual({});
+  expect(field('click-url').value).toBe('');
+  const v = store.version;
+  change('click-url', 'javascript:alert(1)');
+  expect(layer('box-2').click).toEqual({});
+  expect(store.version).toBe(v);
+  expect(errorOf('click-url')).toMatch(/http/);
+  change('click-url', 'brand.example');
+  expect(store.version).toBe(v);
+  change('click-url', ' https://brand.example/landing ');
+  expect(layer('box-2').click).toEqual({ url: 'https://brand.example/landing' });
+  expect(errorOf('click-url')).toBeUndefined();
+  change('click-url', '');
+  expect(layer('box-2').click).toEqual({}); // empty: the VAST click-through
+  change('click', false);
+  expect('click' in layer('box-2')).toBe(false);
+});
+
+test('markup stays text', () => {
+  let p = updateLayer(three(), 'text-1', l => ({ ...l, name: EVIL, content: { ...l.content, text: EVIL } as Layer['content'] }));
+  p = { ...p, name: EVIL };
+  mount(p, ['text-1']);
+  expect(root.querySelector('img')).toBeNull();
+  expect(root.querySelectorAll('[onerror]').length).toBe(0);
+  expect(nameOf('text-1').value).toBe(EVIL);
+  expect(field<HTMLTextAreaElement>('text').value).toBe(EVIL);
+  expect($('.properties').textContent).toContain(EVIL); // the heading names the layer, literally
+});
+
+describe('add image', () => {
+  let app: ReturnType<typeof mountApp>;
+  let file: File | null;
+  let size = { width: 1, height: 1 };
+  const start = () => {
+    root = document.body.appendChild(document.createElement('div'));
+    app = mountApp(root, { pickFile: async () => file, imageSize: async () => size });
+  };
+  afterEach(() => { app.destroy(); });
+  const png = (bytes = PNG) => new File([bytes as BlobPart], 'logo.png', { type: 'image/png' });
+  const layers = () => app.store.state.creative.layers;
+
+  test('add image stores the asset and sizes the layer', async () => {
+    file = png();
+    size = { width: 2000, height: 1000 };
+    start();
+    $('[data-action="add-image"]').click();
+    await vi.waitFor(() => expect(layers().length).toBe(1));
+    const keys = Object.keys(app.store.state.assets);
+    expect(keys.length).toBe(1);
+    expect(keys[0]).toMatch(/^assets\/[0-9a-f]{8}\.png$/);
+    expect(app.store.state.assets[keys[0]]).toEqual(PNG);
+    expect(layers()[0]).toMatchObject({ id: 'image-1', content: { kind: 'image', src: keys[0], fit: 'contain' } });
+    expect(layers()[0].box).toMatchObject({ x: 0, y: 20, width: 640, height: 320 }); // fitted inside 640×360, centred
+    expect(app.ui().selection).toEqual(['image-1']);
+    expect(row('image-1')).not.toBeNull();
+    expect($('.canvas img').getAttribute('src')).toMatch(/^blob:/);
+    app.store.undo(); // the asset and the layer are one step
+    expect(layers().length).toBe(0);
+    expect(app.store.state.assets).toEqual({});
+  });
+
+  test('a small image keeps its natural size; the same image twice is one asset', async () => {
+    file = png();
+    size = { width: 120, height: 40 };
+    start();
+    $('[data-action="add-image"]').click();
+    await vi.waitFor(() => expect(layers().length).toBe(1));
+    expect(layers()[0].box).toMatchObject({ x: 260, y: 160, width: 120, height: 40 });
+    $('[data-action="add-image"]').click();
+    await vi.waitFor(() => expect(layers().length).toBe(2));
+    expect(Object.keys(app.store.state.assets).length).toBe(1);
+  });
+
+  test('a file that is not an image is refused', async () => {
+    file = new File(['<html>'], 'page.html', { type: 'text/html' });
+    start();
+    $('[data-action="add-image"]').click();
+    await vi.waitFor(() => expect(app.ui().error).toMatch(/page\.html/));
+    expect(app.store.version).toBe(0);
+  });
+
+  test('replace swaps the image and keeps the box', async () => {
+    file = png();
+    size = { width: 120, height: 40 };
+    start();
+    $('[data-action="add-image"]').click();
+    await vi.waitFor(() => expect(layers().length).toBe(1));
+    const before = layers()[0];
+    file = new File([new Uint8Array([1, 2, 3])], 'other.webp', { type: 'image/webp' });
+    size = { width: 900, height: 900 };
+    $('.properties [data-action="replace-image"]').click();
+    await vi.waitFor(() => expect(layers()[0].content).not.toEqual(before.content));
+    expect(layers()[0].content).toMatchObject({ kind: 'image', src: expect.stringMatching(/^assets\/[0-9a-f]{8}\.webp$/), fit: 'contain' });
+    expect(layers()[0].box).toEqual(before.box);
+    expect(Object.keys(app.store.state.assets).length).toBe(2);
+    app.store.undo();
+    expect(layers()[0]).toBe(before);
+  });
+
+  test('the panels drive the app: select in the panel, edit in properties, undo', () => {
+    file = null;
+    start();
+    $('[data-action="add-box"]').click();
+    $('[data-action="add-text"]').click();
+    row('box-1').click();
+    expect(app.ui().selection).toEqual(['box-1']);
+    const x = $<HTMLInputElement>('.properties [data-field="x"]');
+    x.value = '5';
+    x.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(layers()[0].box.x).toBe(5);
+    expect($('.canvas [data-layer="box-1"]').style.left).toBe('5px');
+    app.store.undo();
+    expect(layers()[0].box.x).toBe(220);
+    // A key pressed in a row's read-only name is a shortcut, not typing.
+    nameOf('box-1').dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }));
+    expect(layers().map(l => l.id)).toEqual(['text-2']);
+  });
+});
