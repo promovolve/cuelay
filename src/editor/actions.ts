@@ -1,6 +1,6 @@
 // Every change the editor makes to a project: pure functions that return a new project and share
 // what did not change (undo keeps the old one).
-import type { Box, Content, Layer } from '../creative/creative';
+import type { Box, Content, Layer, PlayerEvent, TextStyle } from '../creative/creative';
 import type { Project, ReferenceVideo } from '../project/project';
 
 export const MIN_SIZE = 8;
@@ -8,36 +8,50 @@ const DUPLICATE_OFFSET = 16;
 
 const withLayers = (p: Project, layers: Layer[]): Project => ({ ...p, creative: { ...p.creative, layers } });
 
-/** One past the highest number any layer id ends with, so an id is never handed out twice. */
-const nextNumber = (layers: Layer[]): number =>
-  1 + Math.max(0, ...layers.map(l => Number(/-(\d+)$/.exec(l.id)?.[1] ?? 0)));
+/** One past the highest number any of these ids ends with, so an id is never handed out twice. */
+const nextNumber = (items: { id: string }[]): number =>
+  1 + Math.max(0, ...items.map(l => Number(/-(\d+)$/.exec(l.id)?.[1] ?? 0)));
+/** Timeline times are tenths of a second. */
+const tenth = (s: number): number => Math.round(s * 10) / 10;
 
 const DEFAULTS = {
   text: { name: 'Text', width: 240, height: 60 },
   box: { name: 'Box', width: 200, height: 120 },
   image: { name: 'Image', width: 200, height: 200 },
+  card: { name: 'Question', width: 280, height: 200 },
+  marquee: { name: 'Marquee', width: 0, height: 48 }, // as wide as the frame
 };
+const BODY: TextStyle = { family: 'system-ui, sans-serif', size: 18, weight: 600, color: '#111827', align: 'left', lineHeight: 1.3 };
 
-function newContent(kind: 'text' | 'box' | 'image', src: string): Content {
+function newContent(kind: Content['kind'], src: string): Content {
   switch (kind) {
     case 'box': return { kind };
     case 'text': return { kind, text: 'Text', style: { family: 'system-ui, sans-serif', size: 32, weight: 700, color: '#ffffff', align: 'center', lineHeight: 1.2 } };
     case 'image': return { kind, src, fit: 'contain' };
+    case 'card': return { kind, question: 'Have you heard of this brand?', choices: ['Yes', 'No'], skip: 'Skip', text: BODY, choice: { fill: '#2563eb', color: '#ffffff', radius: 6 } };
+    case 'marquee': return { kind, text: 'Your message here', style: { ...BODY, size: 24, color: '#ffffff', lineHeight: 1.2 } };
   }
 }
 
-/** A new layer on top, centred in the frame, shown for the whole video. */
-export function addLayer(p: Project, kind: 'text' | 'box' | 'image', o: { src?: string; width?: number; height?: number } = {}): { project: Project; id: string } {
+/**
+ * A new layer on top, centred in the frame, shown for the whole video. A marquee is a band along the
+ * bottom that crosses in the first 10 s.
+ */
+export function addLayer(p: Project, kind: Content['kind'], o: { src?: string; width?: number; height?: number } = {}): { project: Project; id: string } {
   const { frame, duration, layers } = p.creative;
   const n = nextNumber(layers);
   const d = DEFAULTS[kind];
-  const width = Math.max(MIN_SIZE, Math.round(o.width ?? d.width));
+  const marquee = kind === 'marquee';
+  const width = Math.max(MIN_SIZE, Math.round(o.width ?? (marquee ? frame.width : d.width)));
   const height = Math.max(MIN_SIZE, Math.round(o.height ?? d.height));
   const layer: Layer = {
     id: `${kind}-${n}`, name: `${d.name} ${n}`,
-    box: { x: Math.round((frame.width - width) / 2), y: Math.round((frame.height - height) / 2), width, height, h: 'start', v: 'start' },
-    timing: { in: 0, out: duration }, enter: 'fade', exit: 'fade',
-    style: kind === 'box' ? { fill: '#2563eb', radius: 8 } : {},
+    box: marquee
+      ? { x: 0, y: frame.height - height, width, height, h: 'both', v: 'end' }
+      : { x: Math.round((frame.width - width) / 2), y: Math.round((frame.height - height) / 2), width, height, h: 'start', v: 'start' },
+    timing: { in: 0, out: marquee ? Math.min(duration, 10) : duration },
+    enter: marquee ? 'none' : 'fade', exit: marquee ? 'none' : 'fade',
+    style: { box: { fill: '#2563eb', radius: 8 }, card: { fill: '#ffffff', radius: 12 }, marquee: { fill: '#111827' }, text: {}, image: {} }[kind],
     content: newContent(kind, o.src ?? ''),
   };
   return { project: withLayers(p, [...layers, layer]), id: layer.id };
@@ -101,4 +115,78 @@ export function setReference(p: Project, r: ReferenceVideo): Project {
 
 export function addAsset(p: Project, path: string, bytes: Uint8Array): Project {
   return { ...p, assets: { ...p.assets, [path]: bytes } };
+}
+
+// Player-track events. An action that can refuse returns `{ error }` (a message for the designer) instead
+// of a project, so no project that parseCreative would reject is ever committed.
+
+const withEvents = (p: Project, events: PlayerEvent[]): Project => ({ ...p, creative: { ...p.creative, events } });
+const EVENT_SECONDS = 3;
+
+/** When an event's layers show: its span, or for an extend the last `by` seconds. */
+export function eventWindow(p: Project, e: PlayerEvent): { in: number; out: number } {
+  const { duration } = p.creative;
+  return e.type === 'extend' ? { in: Math.max(0, tenth(duration - e.by)), out: duration } : { in: e.at, out: tenth(e.at + e.duration) };
+}
+
+/** Why `e` can't be in the project beside its other events (the one with its id is the one it replaces). */
+export function eventProblem(p: Project, e: PlayerEvent): string | undefined {
+  const others = p.creative.events.filter(o => o.id !== e.id);
+  if (e.type === 'extend') return others.some(o => o.type === 'extend') ? 'The ad already has an extend' : undefined;
+  const end = e.at + e.duration;
+  for (const o of others) {
+    if (o.type === e.type && e.at < o.at + o.duration && o.at < end) {
+      return `Overlaps the ${o.type} at ${o.at.toFixed(1)}–${(o.at + o.duration).toFixed(1)} s`;
+    }
+  }
+  return end > p.creative.duration + 1e-9 ? `Ends after the video (${p.creative.duration} s)` : undefined;
+}
+
+/** A 3 s event at `at` (moved back to fit before the end); an extend adds 5 s. */
+export function addEvent(p: Project, type: PlayerEvent['type'], at: number): { project: Project; id: string } | { error: string } {
+  const { events, duration: length } = p.creative;
+  const id = `${type}-${nextNumber(events)}`;
+  const fallback = 'showAnyway';
+  const duration = Math.min(EVENT_SECONDS, length);
+  // Floored, not rounded: a video's length is rarely a round number, and the event must end inside it.
+  const span = { at: Math.max(0, Math.min(tenth(at), Math.floor((length - duration) * 10) / 10)), duration };
+  const e: PlayerEvent = type === 'extend' ? { id, type, by: 5, fallback }
+    : type === 'shrink' ? { id, type, ...span, scale: 0.6, corner: 'top-left', fallback }
+    : { id, type, ...span, fallback };
+  const error = eventProblem(p, e);
+  return error ? { error } : { project: withEvents(p, [...events, e]), id };
+}
+
+export function updateEvent(p: Project, id: string, f: (e: PlayerEvent) => PlayerEvent): Project | { error: string } {
+  const old = p.creative.events.find(e => e.id === id);
+  if (!old) return p;
+  const e = f(old);
+  const error = eventProblem(p, e);
+  return error ? { error } : withEvents(p, p.creative.events.map(o => (o === old ? e : o)));
+}
+
+/** Layers bound to the event keep showing when it did: a layer never names a missing event. */
+export function deleteEvent(p: Project, id: string): Project {
+  const e = p.creative.events.find(x => x.id === id);
+  if (!e) return p;
+  const layers = p.creative.layers.map(l => ('event' in l.timing && l.timing.event === id ? { ...l, timing: eventWindow(p, e) } : l));
+  return { ...p, creative: { ...p.creative, layers, events: p.creative.events.filter(x => x !== e) } };
+}
+
+/** Tenths of a second, inside the video, at least 0.1 s long. */
+export function setTiming(p: Project, id: string, t: { in: number; out: number }): Project {
+  const { duration } = p.creative;
+  const start = Math.max(0, Math.min(tenth(t.in), tenth(duration - 0.1)));
+  const out = Math.max(tenth(start + 0.1), Math.min(tenth(t.out), duration));
+  return updateLayer(p, id, l => ({ ...l, timing: { in: start, out } }));
+}
+
+/** Binds a layer to an event, or (null) puts a bound layer back on the timeline where its event is. */
+export function bindLayer(p: Project, id: string, eventId: string | null): Project {
+  const event = (x: string) => p.creative.events.find(e => e.id === x);
+  return updateLayer(p, id, l => {
+    if (eventId !== null) return l.content.kind === 'marquee' || !event(eventId) ? l : { ...l, timing: { event: eventId } };
+    const e = 'event' in l.timing ? event(l.timing.event) : undefined;
+    return e ? { ...l, timing: eventWindow(p, e) } : l;
+  });
 }

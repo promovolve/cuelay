@@ -1,4 +1,8 @@
-import { addAsset, addLayer, deleteLayers, duplicateLayers, moveLayers, reorder, setBox, setReference, updateLayer } from './actions';
+import {
+  addAsset, addEvent, addLayer, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventProblem, eventWindow, moveLayers, reorder,
+  setBox, setReference, setTiming, updateEvent, updateLayer,
+} from './actions';
+import type { PlayerEvent } from '../creative/creative';
 import { emptyProject, type Project } from '../project/project';
 import { parseCreative } from '../creative/creative';
 
@@ -110,5 +114,143 @@ test('actions do not mutate their input', () => {
   reorder(p, 'box-2', 'top');
   setReference(p, { name: 'v', width: 100, height: 100, duration: 5 });
   addAsset(p, 'assets/a.png', new Uint8Array(1));
+  addLayer(p, 'card');
+  addLayer(p, 'marquee');
   expect(JSON.stringify(p)).toBe(snapshot);
+
+  const q = deepFreeze(bindLayer(ok(addEvent(ok(addEvent(p, 'pause', 4)), 'extend', 0)), 'box-2', 'pause-1'));
+  const snapshot2 = JSON.stringify(q);
+  addEvent(q, 'shrink', 4);
+  addEvent(q, 'pause', 5);
+  updateEvent(q, 'pause-1', e => ({ ...e, fallback: 'skip' }));
+  updateEvent(q, 'pause-1', e => ({ ...e, at: 40 } as PlayerEvent));
+  eventProblem(q, q.creative.events[0]);
+  eventWindow(q, q.creative.events[1]);
+  deleteEvent(q, 'pause-1');
+  setTiming(q, 'box-3', { in: 1, out: 2 });
+  bindLayer(q, 'box-3', 'pause-1');
+  bindLayer(q, 'box-2', null);
+  expect(JSON.stringify(q)).toBe(snapshot2);
+});
+
+/** The project of an action that was expected to be taken. */
+function ok(r: Project | { project: Project } | { error: string }): Project {
+  if ('error' in r) throw new Error(r.error);
+  return 'project' in r ? r.project : r;
+}
+const error = (r: object): string => ('error' in r ? String(r.error) : '');
+const layer = (p: Project, id: string) => p.creative.layers.find(l => l.id === id)!;
+const event = (p: Project, id: string) => p.creative.events.find(e => e.id === id)!;
+
+test('addLayer card and marquee defaults', () => {
+  const a = addLayer(emptyProject(), 'card');
+  const b = addLayer(a.project, 'marquee');
+  expect([a.id, b.id]).toEqual(['card-1', 'marquee-2']);
+  const text = { family: 'system-ui, sans-serif', weight: 600, align: 'left' };
+  expect(layer(b.project, 'card-1')).toEqual({
+    id: 'card-1', name: 'Question 1', box: { x: 180, y: 80, width: 280, height: 200, h: 'start', v: 'start' },
+    timing: { in: 0, out: 30 }, enter: 'fade', exit: 'fade', style: { fill: '#ffffff', radius: 12 },
+    content: {
+      kind: 'card', question: 'Have you heard of this brand?', choices: ['Yes', 'No'], skip: 'Skip',
+      text: { ...text, size: 18, color: '#111827', lineHeight: 1.3 }, choice: { fill: '#2563eb', color: '#ffffff', radius: 6 },
+    },
+  });
+  expect(layer(b.project, 'marquee-2')).toEqual({
+    id: 'marquee-2', name: 'Marquee 2', box: { x: 0, y: 312, width: 640, height: 48, h: 'both', v: 'end' },
+    timing: { in: 0, out: 10 }, enter: 'none', exit: 'none', style: { fill: '#111827' },
+    content: { kind: 'marquee', text: 'Your message here', style: { ...text, size: 24, color: '#ffffff', lineHeight: 1.2 } },
+  });
+  const short = setReference(emptyProject(), { name: 'v', width: 640, height: 360, duration: 6 });
+  expect(layer(addLayer(short, 'marquee').project, 'marquee-1').timing).toEqual({ in: 0, out: 6 });
+});
+
+test('every added kind survives parseCreative', () => {
+  let p = emptyProject();
+  for (const kind of ['text', 'box', 'image', 'card', 'marquee'] as const) p = addLayer(p, kind, { src: 'assets/a.png' }).project;
+  for (const type of ['shrink', 'pause', 'mute', 'fullscreen', 'extend'] as const) p = ok(addEvent(p, type, 2));
+  expect(p.creative.layers.map(l => l.content.kind)).toEqual(['text', 'box', 'image', 'card', 'marquee']);
+  expect(p.creative.events.map(e => e.id)).toEqual(['shrink-1', 'pause-2', 'mute-3', 'fullscreen-4', 'extend-5']);
+  expect(() => parseCreative(p.creative)).not.toThrow();
+});
+
+test('addEvent at the playhead', () => {
+  const r = addEvent(three(), 'shrink', 4.26);
+  if ('error' in r) throw new Error(r.error);
+  expect(r.id).toBe('shrink-1');
+  expect(r.project.creative.events).toEqual([{ id: 'shrink-1', type: 'shrink', at: 4.3, duration: 3, scale: 0.6, corner: 'top-left', fallback: 'showAnyway' }]);
+  expect(event(ok(addEvent(r.project, 'pause', 4.3)), 'pause-2')).toEqual({ id: 'pause-2', type: 'pause', at: 4.3, duration: 3, fallback: 'showAnyway' });
+  expect(event(ok(addEvent(r.project, 'extend', 4.3)), 'extend-2')).toEqual({ id: 'extend-2', type: 'extend', by: 5, fallback: 'showAnyway' });
+  const deleted = deleteEvent(ok(addEvent(r.project, 'pause', 10)), 'shrink-1');
+  expect(ok(addEvent(deleted, 'mute', 0)).creative.events.map(e => e.id)).toEqual(['pause-2', 'mute-3']);
+});
+
+test('addEvent near the end moves back to fit', () => {
+  expect(event(ok(addEvent(three(), 'pause', 29)), 'pause-1')).toMatchObject({ at: 27, duration: 3 });
+  const short = setReference(three(), { name: 'v', width: 640, height: 360, duration: 2 });
+  expect(event(ok(addEvent(short, 'pause', 1)), 'pause-1')).toMatchObject({ at: 0, duration: 2 });
+  const odd = setReference(three(), { name: 'v', width: 640, height: 360, duration: 29.97 });
+  expect(event(ok(addEvent(odd, 'pause', 29)), 'pause-1')).toMatchObject({ at: 26.9, duration: 3 });
+});
+
+test('addEvent refuses an overlap and a second extend', () => {
+  let p = ok(addEvent(three(), 'pause', 4));
+  expect(error(addEvent(p, 'pause', 6))).toMatch(/Overlaps the pause at 4\.0–7\.0 s/);
+  expect(ok(addEvent(p, 'pause', 7)).creative.events).toHaveLength(2); // touching is not overlapping
+  expect(ok(addEvent(p, 'mute', 6)).creative.events).toHaveLength(2); // another type may overlap
+  p = ok(addEvent(p, 'extend', 0));
+  expect(error(addEvent(p, 'extend', 0))).toMatch(/already has an extend/);
+});
+
+test('updateEvent refuses an overlap and an end past the video', () => {
+  const p = ok(addEvent(ok(addEvent(three(), 'pause', 4)), 'pause', 10));
+  const move = (at: number) => updateEvent(p, 'pause-2', e => ({ ...e, at } as PlayerEvent));
+  expect(error(move(6.5))).toMatch(/Overlaps the pause at 4\.0–7\.0 s/);
+  expect(error(move(27.5))).toBe('Ends after the video (30 s)');
+  expect(event(ok(move(27)), 'pause-2')).toMatchObject({ at: 27 });
+  expect(event(ok(updateEvent(p, 'pause-1', e => ({ ...e, fallback: 'skip' }))), 'pause-1').fallback).toBe('skip');
+  expect(() => parseCreative(ok(move(7)).creative)).not.toThrow();
+});
+
+test('eventProblem lets an event that is already past the end keep its other fields editable only when it fits', () => {
+  const p = setReference(ok(addEvent(three(), 'pause', 20)), { name: 'v', width: 640, height: 360, duration: 10 });
+  expect(eventProblem(p, event(p, 'pause-1'))).toBe('Ends after the video (10 s)');
+  expect(eventProblem(p, { ...event(p, 'pause-1'), at: 7 } as PlayerEvent)).toBeUndefined();
+});
+
+test('eventWindow', () => {
+  const p = ok(addEvent(ok(addEvent(three(), 'pause', 4)), 'extend', 0));
+  expect(eventWindow(p, event(p, 'pause-1'))).toEqual({ in: 4, out: 7 });
+  expect(eventWindow(p, event(p, 'extend-2'))).toEqual({ in: 25, out: 30 });
+  expect(eventWindow(p, { id: 'x', type: 'extend', by: 40, fallback: 'skip' })).toEqual({ in: 0, out: 30 });
+});
+
+test('deleteEvent rebinds its layers to its window', () => {
+  let p = ok(addEvent(three(), 'pause', 4));
+  p = bindLayer(bindLayer(p, 'box-2', 'pause-1'), 'box-3', 'pause-1');
+  p = deleteEvent(deepFreeze(p), 'pause-1');
+  expect(p.creative.events).toEqual([]);
+  expect(p.creative.layers.map(l => l.timing)).toEqual([{ in: 0, out: 30 }, { in: 4, out: 7 }, { in: 4, out: 7 }]);
+  expect(() => parseCreative(p.creative)).not.toThrow();
+});
+
+test('setTiming rounds and clamps', () => {
+  const t = (v: { in: number; out: number }) => layer(setTiming(three(), 'box-2', v), 'box-2').timing;
+  expect(t({ in: 1.26, out: 5.94 })).toEqual({ in: 1.3, out: 5.9 });
+  expect(t({ in: -2, out: 40 })).toEqual({ in: 0, out: 30 });
+  expect(t({ in: 5, out: 5 })).toEqual({ in: 5, out: 5.1 });
+  expect(t({ in: 8, out: 3 })).toEqual({ in: 8, out: 8.1 });
+  expect(t({ in: 35, out: 40 })).toEqual({ in: 29.9, out: 30 });
+  expect(t({ in: 0.1, out: 0.3 })).toEqual({ in: 0.1, out: 0.3 }); // no 0.30000000000000004
+});
+
+test('bindLayer to an event and back; a marquee stays on the timeline', () => {
+  let p = ok(addEvent(addLayer(three(), 'marquee').project, 'pause', 4));
+  p = bindLayer(p, 'box-2', 'pause-1');
+  expect(layer(p, 'box-2').timing).toEqual({ event: 'pause-1' });
+  expect(layer(bindLayer(p, 'marquee-4', 'pause-1'), 'marquee-4').timing).toEqual({ in: 0, out: 10 });
+  expect(layer(bindLayer(p, 'box-3', 'nope'), 'box-3').timing).toEqual({ in: 0, out: 30 });
+  expect(() => parseCreative(p.creative)).not.toThrow();
+  p = bindLayer(p, 'box-2', null);
+  expect(layer(p, 'box-2').timing).toEqual({ in: 4, out: 7 });
+  expect(bindLayer(p, 'box-3', null)).toEqual(p); // already on the timeline
 });
