@@ -1,0 +1,171 @@
+// The timeline (§6.1): a ruler, the Player track and one row per layer, on the video's clock. Everything is
+// stored in seconds; pixels exist only here. A drag is one undo step: the first move commits, the rest replace.
+import { html, nothing, render } from 'lit-html';
+import type { Layer, PlayerEvent } from '../creative/creative';
+import type { Project } from '../project/project';
+import { eventWindow, setTiming, tenth, updateEvent } from './actions';
+import type { Ui } from './app';
+import type { Store } from './store';
+
+export type TimelineOptions = { store: Store<Project>; ui: () => Ui; setUi: (u: Partial<Ui>) => void };
+
+const LABELS = 120; // px, the column of row names
+const DRAG = 3; // screen px before a press becomes a drag
+const SNAP = 6; // screen px within which an edge takes the playhead's time
+type Gesture = {
+  pointer: number; x: number;
+  /** The project when the gesture began: every move is computed from it, not from the last move. */
+  base: Project;
+  on: 'ruler' | 'bar' | 'event' | 'empty'; id?: string; edge?: 'in' | 'out'; shift: boolean;
+  dragged: boolean; committed: boolean;
+};
+
+export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update(): void; destroy(): void } {
+  const { store } = o;
+  const el = host.appendChild(document.createElement('div'));
+  el.className = 'timeline';
+  let gesture: Gesture | null = null;
+
+  /** Pixels per second. A host with no size yet (or in a test DOM) gets a 600 px track. */
+  const scale = (): number => {
+    const width = host.clientWidth - LABELS;
+    return (width > 0 ? width : 600) / store.state.creative.duration;
+  };
+
+  const selectLayer = (id: string, shift: boolean): void => {
+    const now = o.ui().selection;
+    o.setUi({ selection: !shift ? [id] : now.includes(id) ? now.filter(x => x !== id) : [...now, id], event: undefined });
+  };
+  const selectEvent = (id: string): void => o.setUi({ selection: [], event: id });
+
+  function update(): void {
+    const { layers, events, duration } = store.state.creative;
+    const ui = o.ui();
+    const k = scale();
+    const px = (s: number): string => `${Math.round(s * k * 100) / 100}px`;
+    const span = (w: { in: number; out: number }): string => `left:${px(w.in)};width:${px(w.out - w.in)}`;
+
+    const event = (e: PlayerEvent) => {
+      const beyond = e.type !== 'extend' && e.at + e.duration > duration + 1e-9;
+      return html`
+        <div class="tl-event ${e.type === 'extend' ? 'tl-extend' : ''} ${ui.event === e.id ? 'selected' : ''}" data-event=${e.id} ?data-beyond=${beyond}
+          role="button" tabindex="0" title=${beyond ? 'Past the end of the video' : e.type}
+          style=${e.type === 'extend' ? 'right:0px' : span(eventWindow(store.state, e))}
+          @keydown=${(key: KeyboardEvent) => { if (key.key === 'Enter') selectEvent(e.id); }}>${e.type === 'extend' ? `+${e.by} s` : e.type}</div>`;
+    };
+    const row = (l: Layer) => {
+      const t = l.timing;
+      const bound = 'event' in t ? events.find(e => e.id === t.event) : undefined;
+      const w = 'event' in t ? bound && eventWindow(store.state, bound) : t;
+      return html`
+        <div class="tl-row" data-row=${l.id}>
+          <span class="tl-label">${l.name}</span>
+          <div class="tl-track">${w ? html`
+            <div class="tl-bar ${ui.selection.includes(l.id) ? 'selected' : ''}" data-bar=${l.id} ?data-bound=${'event' in t} style=${span(w)}>
+              ${'event' in t ? nothing : html`<i data-edge="in"></i><i data-edge="out"></i>`}
+            </div>` : nothing}</div>
+        </div>`;
+    };
+
+    render(html`
+      <div class="tl-row">
+        <span class="tl-label"></span>
+        <div class="tl-track tl-ruler" data-ruler>${Array.from({ length: Math.floor(duration) + 1 }, (_, s) => html`<i style="left:${px(s)}">${s % 5 ? nothing : s}</i>`)}</div>
+      </div>
+      <div class="tl-row" data-row="player">
+        <span class="tl-label">Player</span>
+        <div class="tl-track">${events.map(event)}</div>
+      </div>
+      ${[...layers].reverse().map(row)}
+      <div class="tl-playhead" data-playhead style="left:${LABELS + Math.round(ui.time * k * 100) / 100}px"></div>
+    `, el);
+  }
+
+  function scrub(e: PointerEvent): void {
+    const x = e.clientX - el.querySelector('[data-ruler]')!.getBoundingClientRect().left;
+    o.setUi({ time: Math.max(0, Math.min(tenth(x / scale()), store.state.creative.duration)) });
+  }
+
+  function onDown(e: PointerEvent): void {
+    if (e.button !== 0 || gesture) return;
+    const target = e.target instanceof Element ? e.target : null;
+    const data = (name: string): string | undefined => target?.closest<HTMLElement>(`[data-${name}]`)?.dataset[name];
+    const bar = data('bar');
+    const event = data('event');
+    gesture = {
+      pointer: e.pointerId, x: e.clientX, base: store.state, shift: e.shiftKey, dragged: false, committed: false,
+      on: target?.closest('[data-ruler]') ? 'ruler' : bar ? 'bar' : event ? 'event' : 'empty',
+      id: bar ?? event, edge: data('edge') as Gesture['edge'],
+    };
+    // A captured pointer keeps reporting outside the timeline and the window. Synthetic pointers can't be captured.
+    try { el.setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
+    if (gesture.on === 'ruler') scrub(e);
+  }
+
+  function onMove(e: PointerEvent): void {
+    const g = gesture;
+    if (!g || e.pointerId !== g.pointer) return;
+    if (g.on === 'ruler') return scrub(e);
+    if (!g.dragged && Math.abs(e.clientX - g.x) < DRAG) return; // a click (with jitter) is not an edit
+    g.dragged = true;
+    const k = scale();
+    const dt = (e.clientX - g.x) / k;
+    const { time } = o.ui();
+    /** The playhead's time, when `s` is within reach of it. */
+    const snap = (s: number): number => (Math.abs(s - time) * k <= SNAP ? time : s);
+    const { layers, events, duration } = g.base.creative;
+
+    let next: Project | { error: string } | undefined;
+    if (g.on === 'bar') {
+      const t = layers.find(l => l.id === g.id)?.timing;
+      if (!t || 'event' in t) return; // bound: it moves with its event
+      if (g.edge === 'in') {
+        next = setTiming(g.base, g.id!, { in: Math.min(snap(tenth(t.in + dt)), t.out - 0.1), out: t.out });
+      } else if (g.edge === 'out') {
+        next = setTiming(g.base, g.id!, { in: t.in, out: Math.max(snap(tenth(t.out + dt)), t.in + 0.1) });
+      } else {
+        const length = t.out - t.in;
+        const v = tenth(t.in + dt);
+        const start = Math.max(0, Math.min(snap(v) !== v ? time : snap(v + length) - length, duration - length));
+        next = setTiming(g.base, g.id!, { in: start, out: start + length });
+      }
+    } else if (g.on === 'event') {
+      const old = events.find(x => x.id === g.id);
+      if (!old || old.type === 'extend') return; // an extend is edited in the properties
+      const at = tenth(snap(Math.max(0, tenth(old.at + dt))));
+      // A refused place (an overlap, past the end) is not applied: the event stays at the last valid one.
+      next = updateEvent(g.base, old.id, x => (x.type === 'extend' ? x : { ...x, at }));
+    }
+    if (!next || 'error' in next) return;
+    const project = next;
+    if (g.committed) store.replace(() => project); else store.commit(() => project);
+    g.committed = true;
+  }
+
+  /** pointerup, pointercancel and a lost capture all end the gesture. Only a release without a drag selects. */
+  function end(e: PointerEvent): void {
+    const g = gesture;
+    if (!g || e.pointerId !== g.pointer) return;
+    gesture = null;
+    try { el.releasePointerCapture(g.pointer); } catch { /* already released */ }
+    if (e.type !== 'pointerup' || g.dragged || g.on === 'ruler') return;
+    if (g.on === 'bar') selectLayer(g.id!, g.shift);
+    else if (g.on === 'event') selectEvent(g.id!);
+    else o.setUi({ selection: [], event: undefined });
+  }
+
+  el.addEventListener('pointerdown', onDown);
+  el.addEventListener('pointermove', onMove);
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(type, end);
+  const resize = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => update());
+  resize?.observe(host);
+  update();
+
+  return {
+    update,
+    destroy() {
+      resize?.disconnect();
+      el.remove();
+    },
+  };
+}

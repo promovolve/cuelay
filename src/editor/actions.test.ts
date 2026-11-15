@@ -241,6 +241,9 @@ test('setTiming rounds and clamps', () => {
   expect(t({ in: 8, out: 3 })).toEqual({ in: 8, out: 8.1 });
   expect(t({ in: 35, out: 40 })).toEqual({ in: 29.9, out: 30 });
   expect(t({ in: 0.1, out: 0.3 })).toEqual({ in: 0.1, out: 0.3 }); // no 0.30000000000000004
+  const odd = setReference(three(), { name: 'v', width: 640, height: 360, duration: 29.97 });
+  expect(layer(setTiming(odd, 'box-2', { in: 35, out: 40 }), 'box-2').timing).toEqual({ in: 29.8, out: 29.97 });
+  expect(() => parseCreative(setTiming(odd, 'box-2', { in: 35, out: 40 }).creative)).not.toThrow();
 });
 
 test('bindLayer to an event and back; a marquee stays on the timeline', () => {

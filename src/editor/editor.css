@@ -129,3 +129,27 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .field textarea { resize: vertical; }
 .field [aria-invalid=true] { border-color: var(--danger); }
 .field[data-error]::after { content: attr(data-error); grid-column: 1 / -1; color: var(--danger); font-size: 12px; }
+
+/* Timeline: a label column and a track per row. The track's width is the video's length. */
+.timeline-row { flex: none; max-height: 34vh; overflow-y: auto; background: var(--panel); border-top: 1px solid var(--line); }
+.timeline { position: relative; padding: 0 0 6px; user-select: none; touch-action: none; }
+.tl-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); height: 24px; align-items: stretch; }
+.tl-row + .tl-row { border-top: 1px solid #23262d; }
+.tl-label { padding: 0 8px; line-height: 24px; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tl-track { position: relative; }
+.tl-ruler { cursor: ew-resize; color: var(--muted); font-size: 10px; }
+.tl-ruler i { position: absolute; bottom: 0; height: 5px; border-left: 1px solid var(--line); font-style: normal; line-height: 1; }
+.tl-ruler i:not(:empty) { height: 100%; box-sizing: border-box; padding: 3px 0 0 3px; border-color: var(--muted); }
+.tl-bar, .tl-event {
+  position: absolute; top: 3px; bottom: 3px; box-sizing: border-box; border-radius: 4px; min-width: 2px; cursor: grab;
+  background: #2f4f80; border: 1px solid transparent; overflow: hidden; white-space: nowrap; font-size: 11px; line-height: 16px;
+}
+.tl-bar.selected, .tl-event.selected { border-color: #fff; }
+.tl-bar[data-bound] { cursor: default; background: repeating-linear-gradient(135deg, #2f4f80 0 6px, #27406a 6px 12px); }
+.tl-bar [data-edge] { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
+.tl-bar [data-edge=in] { left: 0; }
+.tl-bar [data-edge=out] { right: 0; }
+.tl-event { background: #6b4a1f; color: #ffe2b8; padding: 0 5px; }
+.tl-event.tl-extend { cursor: pointer; background: #3d5a2c; color: #d6f2c4; }
+.tl-event[data-beyond] { background: #5a2a31; color: var(--danger); }
+.tl-playhead { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--guide); pointer-events: none; }

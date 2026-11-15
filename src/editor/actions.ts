@@ -12,7 +12,7 @@ const withLayers = (p: Project, layers: Layer[]): Project => ({ ...p, creative: 
 const nextNumber = (items: { id: string }[]): number =>
   1 + Math.max(0, ...items.map(l => Number(/-(\d+)$/.exec(l.id)?.[1] ?? 0)));
 /** Timeline times are tenths of a second. */
-const tenth = (s: number): number => Math.round(s * 10) / 10;
+export const tenth = (s: number): number => Math.round(s * 10) / 10;
 
 const DEFAULTS = {
   text: { name: 'Text', width: 240, height: 60 },
@@ -176,7 +176,8 @@ export function deleteEvent(p: Project, id: string): Project {
 /** Tenths of a second, inside the video, at least 0.1 s long. */
 export function setTiming(p: Project, id: string, t: { in: number; out: number }): Project {
   const { duration } = p.creative;
-  const start = Math.max(0, Math.min(tenth(t.in), tenth(duration - 0.1)));
+  // Floored: in a 29.97 s video the last start is 29.8, so that out (29.9) is still inside it.
+  const start = Math.max(0, Math.min(tenth(t.in), Math.floor((duration - 0.1) * 10 + 1e-6) / 10));
   const out = Math.max(tenth(start + 0.1), Math.min(tenth(t.out), duration));
   return updateLayer(p, id, l => ({ ...l, timing: { in: start, out } }));
 }

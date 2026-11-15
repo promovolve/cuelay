@@ -300,3 +300,75 @@ test('destroy stops listening', () => {
   expect(e.defaultPrevented).toBe(false);
   expect(root.children.length).toBe(0);
 });
+
+const pointer = (type: string, target: Element, x = 0, o: PointerEventInit = {}) =>
+  target.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: 5, bubbles: true, cancelable: true, pointerId: 1, button: 0, ...o }));
+const press = (sel: string) => { pointer('pointerdown', $(sel)); pointer('pointerup', $('.timeline')); };
+const events = () => app.store.state.creative.events;
+
+test('the timeline is a full-width row under the columns', () => {
+  mount();
+  click('add-box');
+  expect($('.columns').nextElementSibling).toBe($('.timeline-row'));
+  expect($('.timeline-row [data-bar="box-1"]')).not.toBeNull();
+  app.destroy();
+  expect(root.childElementCount).toBe(0);
+  mount();
+});
+
+test('selecting an event clears the layer selection and back; Delete removes the event; undo restores it', () => {
+  mount();
+  click('add-box');
+  change('[data-field="add-event"]', 'pause');
+  expect(app.ui()).toMatchObject({ selection: [], event: 'pause-1' });
+  press('[data-bar="box-1"]');
+  expect(app.ui()).toMatchObject({ selection: ['box-1'], event: undefined });
+  press('[data-event="pause-1"]');
+  expect(app.ui()).toMatchObject({ selection: [], event: 'pause-1' });
+  $<HTMLElement>('.layers-list [data-layer="box-1"]').click();
+  expect(app.ui()).toMatchObject({ selection: ['box-1'], event: undefined });
+  press('[data-event="pause-1"]');
+
+  key('Delete');
+  expect(events()).toEqual([]);
+  expect(layers()).toHaveLength(1);
+  expect(app.ui().event).toBeUndefined();
+  expect($('[data-event]')).toBeNull();
+  click('undo');
+  expect(events().map(e => e.id)).toEqual(['pause-1']);
+  expect(layers()).toHaveLength(1);
+
+  press('[data-event="pause-1"]');
+  click('undo'); // the event was added in this step: it is gone, and so is its selection
+  expect(app.ui().event).toBeUndefined();
+});
+
+test('add card, add marquee, add event at the playhead; an overlapping event shows an error', () => {
+  mount();
+  click('add-card');
+  expect(app.ui().selection).toEqual(['card-1']);
+  click('add-marquee');
+  expect(app.ui().selection).toEqual(['marquee-2']);
+  expect(layers().map(l => l.content.kind)).toEqual(['card', 'marquee']);
+
+  const add = $<HTMLSelectElement>('[data-field="add-event"]');
+  expect([...add.options].map(o => o.value)).toEqual(['', 'shrink', 'pause', 'mute', 'fullscreen', 'extend']);
+  const playhead = $<HTMLInputElement>('[data-field="playhead"]');
+  playhead.value = '4';
+  playhead.dispatchEvent(new Event('input', { bubbles: true }));
+  change('[data-field="add-event"]', 'pause');
+  expect(events()).toEqual([{ id: 'pause-1', type: 'pause', at: 4, duration: 3, fallback: 'showAnyway' }]);
+  expect(add.value).toBe('');
+  expect(app.ui().event).toBe('pause-1');
+
+  playhead.value = '5';
+  playhead.dispatchEvent(new Event('input', { bubbles: true }));
+  const before = app.store.state;
+  change('[data-field="add-event"]', 'pause');
+  expect(app.store.state).toBe(before);
+  expect($('[role="alert"]').textContent).toMatch(/Overlaps the pause at 4\.0–7\.0 s/);
+  expect(add.value).toBe('');
+  change('[data-field="add-event"]', 'shrink');
+  expect(events().map(e => e.id)).toEqual(['pause-1', 'shrink-2']);
+  expect(app.ui().error).toBeUndefined();
+});

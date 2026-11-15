@@ -3,15 +3,18 @@
 import { html, nothing, render } from 'lit-html';
 import { isHttpUrl } from '../protocol/messages';
 import { emptyProject, parseProject, serializeProject, type Project, type ReferenceVideo } from '../project/project';
-import { addAsset, addLayer, deleteLayers, duplicateLayers, moveLayers, setReference, updateLayer } from './actions';
+import type { Content, PlayerEvent } from '../creative/creative';
+import { addAsset, addEvent, addLayer, deleteEvent, deleteLayers, duplicateLayers, moveLayers, setReference, updateLayer } from './actions';
 import { FRAME_SIZES, mountCanvas } from './canvas';
 import * as files from './files';
 import { layersPanel, type PanelEvents } from './layers-panel';
 import { properties } from './properties';
 import { Store } from './store';
+import { mountTimeline } from './timeline';
 
 export type FrameSize = 'design' | 'small' | 'large' | 'fullscreen' | 'vertical';
-export type Ui = { selection: string[]; time: number; frame: FrameSize; error?: string };
+/** `event` is the selected Player event: either layers are selected or an event is, never both. */
+export type Ui = { selection: string[]; time: number; frame: FrameSize; event?: string; error?: string };
 /** Stand-ins for the browser's dialogs and video element, for tests. */
 export type AppDeps = {
   download?: (name: string, text: string) => void;
@@ -39,7 +42,12 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   /** A local reference video lives only in this session: the project keeps its name, not the file. */
   let local: { name: string; url: string } | null = null;
 
-  const setUi = (u: Partial<Ui>): void => { ui = { ...ui, ...u }; draw(); };
+  const setUi = (u: Partial<Ui>): void => {
+    ui = { ...ui, ...u };
+    if (u.selection?.length) ui.event = undefined;
+    else if (u.event !== undefined) ui.selection = [];
+    draw();
+  };
   const report = (e: unknown): void => setUi({ error: e instanceof Error ? e.message : String(e) });
   /** Runs a toolbar action that waits on the user or the network; a failure is shown, never thrown away. */
   const run = (f: () => Promise<void>) => (): void => { f().catch(report); };
@@ -95,10 +103,19 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     draw();
   }
 
-  function add(kind: 'text' | 'box'): void {
+  function add(kind: Exclude<Content['kind'], 'image'>): void {
     const made = addLayer(store.state, kind);
     store.commit(() => made.project);
     setUi({ selection: [made.id] });
+  }
+  /** A Player event at the playhead, selected. One that can't be there is refused with the reason. */
+  function addPlayerEvent(e: Event): void {
+    const select = e.target as HTMLSelectElement;
+    const made = addEvent(store.state, select.value as PlayerEvent['type'], ui.time);
+    select.value = '';
+    if ('error' in made) return setUi({ error: made.error });
+    store.commit(() => made.project);
+    setUi({ event: made.id });
   }
 
   /** An image from the file dialog, as an asset named by its content: the same image twice is one asset. */
@@ -177,6 +194,12 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       if (e.shiftKey) store.redo(); else store.undo();
       return;
     }
+    const event = ui.event;
+    if (event !== undefined && !mod && (e.key === 'Delete' || e.key === 'Backspace')) {
+      e.preventDefault();
+      store.commit(p => deleteEvent(p, event));
+      return;
+    }
     const ids = ui.selection;
     if (!ids.length) return;
     if (mod && k === 'd') {
@@ -230,6 +253,16 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
           <button data-action="add-text" @click=${() => add('text')}>Add text</button>
           <button data-action="add-box" @click=${() => add('box')}>Add box</button>
           <button data-action="add-image" @click=${run(addImage)}>Add image</button>
+          <button data-action="add-card" @click=${() => add('card')}>Add question</button>
+          <button data-action="add-marquee" @click=${() => add('marquee')}>Add marquee</button>
+          <select data-field="add-event" aria-label="Add a Player event at the playhead" @change=${addPlayerEvent}>
+            <option value="">Add event…</option>
+            <option value="shrink">Shrink</option>
+            <option value="pause">Pause</option>
+            <option value="mute">Mute</option>
+            <option value="fullscreen">Fullscreen</option>
+            <option value="extend">Extend</option>
+          </select>
         </div>
         <div class="group">
           <button data-action="reference-file" @click=${run(referenceFile)}>Reference video</button>
@@ -258,19 +291,25 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
         <aside class="panel layers" aria-label="Layers">${layersPanel(p, ui, panel)}</aside>
         <section class="canvas" aria-label="Canvas"></section>
         <aside class="panel properties" aria-label="Properties">${properties(p, ui, panel)}</aside>
-      </main>`;
+      </main>
+      <footer class="timeline-row" aria-label="Timeline"></footer>`;
   }
   let canvas: ReturnType<typeof mountCanvas> | undefined;
+  let timeline: ReturnType<typeof mountTimeline> | undefined;
   function draw(): void {
     render(view(), root);
     canvas?.update();
+    timeline?.update();
   }
 
   const off = store.subscribe(() => {
-    // A selection never names a layer that is gone (undo, delete), the playhead never passes the end,
-    // and a message about something that failed does not outlive the next change.
-    const { layers, duration } = store.state.creative;
-    ui = { ...ui, selection: ui.selection.filter(id => layers.some(l => l.id === id)), time: Math.min(ui.time, duration), error: undefined };
+    // A selection never names a layer or an event that is gone (undo, delete), the playhead never passes
+    // the end, and a message about something that failed does not outlive the next change.
+    const { layers, events, duration } = store.state.creative;
+    ui = {
+      ...ui, selection: ui.selection.filter(id => layers.some(l => l.id === id)), event: events.some(e => e.id === ui.event) ? ui.event : undefined,
+      time: Math.min(ui.time, duration), error: undefined,
+    };
     draw();
   });
   document.addEventListener('keydown', onKey);
@@ -278,6 +317,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   root.classList.add('cuelay-editor');
   draw();
   canvas = mountCanvas(root.querySelector<HTMLElement>('.canvas')!, { store, ui: () => ui, setUi, assetUrl, videoUrl });
+  timeline = mountTimeline(root.querySelector<HTMLElement>('.timeline-row')!, { store, ui: () => ui, setUi });
 
   return {
     store,
@@ -287,6 +327,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('beforeunload', onLeave);
       canvas?.destroy();
+      timeline?.destroy();
       dropLocal();
       for (const a of shown.values()) URL.revokeObjectURL(a.url);
       shown.clear();
