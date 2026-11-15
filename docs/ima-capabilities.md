@@ -113,6 +113,26 @@ origin as the host page), timed against `AdEvent start`.
 | 7 | `skippableState` with `skipoffset="00:00:05"` | ⚠️ **`adHandles`**, and IMA draws **no skip button**. The creative must draw it and call `requestSkip`; the runtime does not yet, so a skippable ad becomes unskippable. Reported to the owner |
 | 7b | Skip button (plan 2 Task 7, owner's option A) | ✅ the runtime draws it for `adHandles`: "Skip in 3" countdown, "Skip ›" at 5 s (default offset; AdParameters had none), tap → `requestSkip` → AdEvent skip + allAdsCompleted, so the agency's skip tracking fires |
 
+## Export end-to-end (plan 3)
+
+Setup: Chrome 157 desktop, IMA HTML5 3.799, `HTTP=1 npx vite --host 127.0.0.1` (LNA flag off).
+The probe "agency" tag `probe/agency-wrapper.xml` → `probe/agency-inline.xml` was snapshotted and exported
+(`CUELAY_EXPORT=http://127.0.0.1:5173/export/ npx vitest run scripts/export-sample.test.ts`) to `dist/export/`,
+served raw at `/export/`. Host page `?tag=http://127.0.0.1:5173/export/vast/sample.xml`, so **IMA fetches the
+exported tag itself** (`adTagUrl`), as in production. Pixels log on the dev server as `px <name>`.
+Run 1 clicked the CTA and then Skip; run 2 watched to the end.
+
+| # | Check | Result |
+|---|---|---|
+| 1 | IMA fetches `vast/sample.xml` | ✅ with `Origin: http://imasdk.googleapis.com` (its own iframe; `https://` on https pages). Bundle hosts must allow that origin with credentials; the README says so |
+| 2 | Creative requests | ✅ `overlay.html` only (runtime + creative inlined), no other request to the bundle |
+| 3 | Skip offset from the agency's `skipoffset="00:00:07"` | ✅ "Skip in 3" about 4 s in, "Skip ›" at 7 s: AdParameters `{"skipOffset":7}` reached the runtime |
+| 4 | Impressions, both levels | ✅ `w-imp` and `i-imp` once per run, `[CACHEBUSTING]` filled by IMA (e.g. `cb=25434738`) |
+| 5 | Linear tracking | ✅ `w-start` + `i-start`, `i-progress3`, `i-firstQuartile`, `i-midpoint`, `i-thirdQuartile`, `i-complete` (run 2); `i-skip` on Skip (run 1) |
+| 6 | CTA click (`adHandles`) | ✅ one tab to the VAST ClickThrough; IMA fired `w-click` and `i-click` (AdEvent click) |
+| 7 | Verification / Viewable | ✅ IMA requested the copied OMID `JavaScriptResource` (`omid.js`). ⚠️ `Viewable` was never requested in either run (copied anyway) |
+| 8 | Overlay | ✅ as in plan 2: shrink 6.84–12.84 s, pause card 15.80–23.80 s (8 s cap), extend end card 5 s after `complete`, then allAdsCompleted |
+
 ## Local testing: Chrome Local Network Access
 
 Chrome blocks IMA's iframe (`imasdk.googleapis.com`, a public origin) from fetching
@@ -134,7 +154,7 @@ about 30 s for `allAdsCompleted`, then **Copy results**.
 ## Pending
 
 - Runtime end-to-end on iOS Safari (IMA defaults and `?iosplayback=own`): needs a public host.
-- Plan 3: the export must copy the agency VAST's `skipoffset` into AdParameters `{"skipOffset": N}` (else the 5 s default applies).
+- Export end-to-end on iOS Safari and from a real CDN (CORS rule above): needs a public host.
 
 - Chrome Android: **not run** (owner has no Android device). Open item before claiming mobile web
   support; run the built probe on any Android phone.

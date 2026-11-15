@@ -1,4 +1,6 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { defineConfig, type Plugin } from 'vitest/config';
@@ -28,20 +30,43 @@ const runtimeBundle = (): Plugin => ({
   },
 });
 
+const TYPES: Record<string, string> = { '.xml': 'application/xml', '.html': 'text/html', '.txt': 'text/plain', '.png': 'image/png', '.woff2': 'font/woff2' };
+
+// The credentialed CORS IMA's tag fetch needs (from imasdk.googleapis.com): echo the Origin.
+function cors(req: IncomingMessage, res: ServerResponse): void {
+  const origin = req.headers.origin;
+  if (!origin) return;
+  res.setHeader('Access-Control-Allow-Origin', origin);
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
+  res.setHeader('Access-Control-Allow-Private-Network', 'true');
+  res.setHeader('Vary', 'Origin');
+}
+
 // Dev: serves the VAST with {{BASE}}/{{QUERY}} filled in and the CORS headers IMA needs when it
 // fetches the tag itself (credentialed request from imasdk.googleapis.com).
 // Build: ships the VAST unfilled; probe/host.ts fills it and hands it to IMA as adsResponse.
 const probeVast = (): Plugin => ({
   name: 'probe-vast',
   configureServer(server) {
+    // Plan 3 e2e: the exported bundle (dist/export/), served raw like a CDN would, logging the Origin
+    // IMA sends; and the probe agency pixels, logged as "px <name> <query>".
+    server.middlewares.use('/export/', (req, res) => {
+      const path = new URL(req.url ?? '/', 'http://x').pathname;
+      console.log(`export ${path} origin=${req.headers.origin ?? '-'} ${req.method}`);
+      cors(req, res);
+      if (req.method === 'OPTIONS') return res.end();
+      const file = resolve(ROOT, 'dist/export', '.' + path);
+      if (!file.startsWith(ROOT + 'dist/export/') || !existsSync(file)) { res.statusCode = 404; return res.end(); }
+      res.setHeader('Content-Type', TYPES[extname(file)] ?? 'application/octet-stream');
+      res.end(readFileSync(file));
+    });
+    server.middlewares.use('/probe/px/', (req, res) => {
+      console.log(`px ${req.url} origin=${req.headers.origin ?? '-'}`);
+      res.statusCode = 204;
+      res.end();
+    });
     for (const VAST of VASTS) server.middlewares.use('/' + VAST, (req, res) => {
-      const origin = req.headers.origin;
-      if (origin) {
-        res.setHeader('Access-Control-Allow-Origin', origin);
-        res.setHeader('Access-Control-Allow-Credentials', 'true');
-        res.setHeader('Access-Control-Allow-Private-Network', 'true');
-        res.setHeader('Vary', 'Origin');
-      }
+      cors(req, res);
       if (req.method === 'OPTIONS') return res.end();
       const proto = process.env.HTTP ? 'http' : 'https'; // HTTP/2 (https) has :authority, not Host
       const host = req.headers.host ?? req.headers[':authority'];

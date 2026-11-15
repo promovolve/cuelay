@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Probe "agency" wrapper (plan 3, Task 7). Every pixel logs on the dev server as "px <name>". -->
+<VAST version="4.2">
+  <Ad id="probe-wrapper">
+    <Wrapper>
+      <AdSystem>Probe DSP</AdSystem>
+      <VASTAdTagURI><![CDATA[{{BASE}}agency-inline.xml]]></VASTAdTagURI>
+      <Impression><![CDATA[{{BASE}}px/w-imp?cb=[CACHEBUSTING]]]></Impression>
+      <Error><![CDATA[{{BASE}}px/w-error?code=[ERRORCODE]]]></Error>
+      <ViewableImpression><Viewable><![CDATA[{{BASE}}px/w-viewable]]></Viewable></ViewableImpression>
+      <AdVerifications>
+        <Verification vendor="cuelay-probe">
+          <JavaScriptResource apiFramework="omid" browserOptional="true"><![CDATA[{{BASE}}px/omid.js]]></JavaScriptResource>
+        </Verification>
+      </AdVerifications>
+      <Creatives>
+        <Creative>
+          <Linear>
+            <TrackingEvents>
+              <Tracking event="start"><![CDATA[{{BASE}}px/w-start]]></Tracking>
+            </TrackingEvents>
+            <VideoClicks><ClickTracking><![CDATA[{{BASE}}px/w-click]]></ClickTracking></VideoClicks>
+          </Linear>
+        </Creative>
+      </Creatives>
+    </Wrapper>
+  </Ad>
+</VAST>
