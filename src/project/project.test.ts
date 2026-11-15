@@ -14,6 +14,13 @@ const project = (): Project => ({
 /** The file as JSON, changed by `f`, back to text. */
 const file = (f: (o: any) => void): string => { const o = JSON.parse(serializeProject(project())); f(o); return JSON.stringify(o); };
 
+test("a tag's variables survive save and open", () => {
+  const p = { ...project(), tags: [{ ...tag(), variables: { price: '¥980', store_location: '<b>Shibuya</b>' } }] };
+  expect(parseProject(serializeProject(p))).toEqual(p);
+  const bad = JSON.stringify({ ...JSON.parse(serializeProject(p)), tags: [{ ...JSON.parse(JSON.stringify(tag())), variables: { 'a b': 'x' } }] });
+  expect(() => parseProject(bad)).toThrow('tags[0].variables: "a b" is not a variable name');
+});
+
 test('round trip', () => {
   const back = parseProject(serializeProject(project()));
   expect(back).toEqual(project());

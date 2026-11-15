@@ -1,5 +1,15 @@
 // @vitest-environment jsdom
-import { writeVast } from './write';
+import { tagAdParameters, writeVast } from './write';
+
+test("a tag's variables go into AdParameters with the skip offset", () => {
+  const xml = writeVast(tag({ variables: { price: '¥980 ]]> <x>' } }), { overlayUrl: OVERLAY, creative: fixture() });
+  const ad = new DOMParser().parseFromString(xml, 'text/xml').getElementsByTagName('AdParameters')[0];
+  expect(JSON.parse(ad.textContent!)).toEqual({ skipOffset: 5, vars: { price: '¥980 ]]> <x>' } });
+});
+test('no variables, no vars', () => {
+  expect(tagAdParameters(tag({ variables: {} }))).toEqual({ skipOffset: 5 });
+  expect(tagAdParameters(tag())).toEqual({ skipOffset: 5 });
+});
 import { snapshot, type Snapshot } from './snapshot';
 import { readVast } from './vast';
 import type { Tag } from './tag';

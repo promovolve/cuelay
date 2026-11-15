@@ -16,9 +16,17 @@ function hms(seconds: number): string {
   return `${pad(Math.floor(ms / 3_600_000))}:${pad(Math.floor(ms / 60_000) % 60)}:${((ms % 60_000) / 1000).toFixed(3).padStart(6, '0')}`;
 }
 
+/** The tag config the runtime reads from AdParameters (§6.4): the skip offset and the text variables. */
+export function tagAdParameters(tag: Tag): AdParameters {
+  const { skipOffset } = tag.snapshot.linear;
+  return {
+    ...(skipOffset === undefined ? {} : { skipOffset }),
+    ...(tag.variables && Object.keys(tag.variables).length ? { vars: tag.variables } : {}),
+  };
+}
+
 export function writeVast(tag: Tag, o: { overlayUrl: string; creative: Creative }): string {
   const { linear: l, m } = tag.snapshot;
-  const params: AdParameters = l.skipOffset === undefined ? {} : { skipOffset: l.skipOffset };
   const variable = o.creative.events.some(e => e.type === 'extend');
   const clickThrough = tag.clickThrough ?? l.clickThrough;
   const v = m.viewable;
@@ -42,7 +50,7 @@ export function writeVast(tag: Tag, o: { overlayUrl: string; creative: Creative 
     el('UniversalAdId', uid.value, ` idRegistry="${attr(uid.registry)}"`),
     `<Linear${l.skipOffset === undefined ? '' : ` skipoffset="${hms(l.skipOffset)}"`}>`,
     `<Duration>${hms(l.duration)}</Duration>`,
-    el('AdParameters', JSON.stringify(params), ' xmlEncoded="false"'),
+    el('AdParameters', JSON.stringify(tagAdParameters(tag)), ' xmlEncoded="false"'),
     `<MediaFiles>${media}`,
     el('InteractiveCreativeFile', o.overlayUrl, ` type="text/html" apiFramework="SIMID" variableDuration="${variable}"`),
     `</MediaFiles>`,

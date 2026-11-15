@@ -77,4 +77,23 @@ describe('parseTag', () => {
     expect(() => parseTag(v, 't')).toThrow(TagError);
     expect(() => parseTag(v, 't')).toThrow(pattern);
   });
+
+  test('parseTag: variables', () => {
+    const raw = changed(() => {}) as object;
+    expect(parseTag({ ...raw, variables: { price: 'x' } }, 'tags[0]').variables).toEqual({ price: 'x' });
+    expect(parseTag(raw, 'tags[0]').variables).toBeUndefined();
+    expect(() => parseTag({ ...raw, variables: { 'bad name': 'x' } }, 'tags[0]')).toThrow('tags[0].variables: "bad name" is not a variable name');
+    expect(() => parseTag({ ...raw, variables: { price: 3 } }, 'tags[0]')).toThrow('tags[0].variables.price: must be a string');
+    expect(() => parseTag({ ...raw, variables: [] }, 'tags[0]')).toThrow('tags[0].variables: must be an object');
+  });
+});
+
+test('checkTag warns for each variable the creative uses and the tag lacks', () => {
+  const c = fixture();
+  c.layers[0].content = { ...c.layers[0].content, text: 'Now {price} at {store}' } as typeof c.layers[0]['content'];
+  expect(checkTag(snapshotFixture(), c, { store: 'Shibuya' }).filter(x => x.code === 'variable'))
+    .toEqual([{ code: 'variable', message: 'the creative uses {price}; this tag has no value for it' }]);
+  expect(codes(snapshotFixture(), c)).toEqual(['variable', 'variable']);
+  c.layers[0].content = { ...c.layers[0].content, text: '{toString}' } as typeof c.layers[0]['content'];
+  expect(codes(snapshotFixture(), c)).toEqual(['variable']);
 });

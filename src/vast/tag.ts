@@ -1,6 +1,7 @@
 // A Tag is one place the creative runs (§5.2), and the snapshot checks against the reference video (§6.4).
 // Checks warn; they never block export.
 import type { Creative } from '../creative/creative';
+import { NAME, usedVariables } from '../creative/variables';
 import type { Snapshot } from './snapshot';
 import { clickUrlOk } from './vast';
 
@@ -13,14 +14,16 @@ export type Tag = {
   clickThrough?: string;
   /** The Tag's extra tracking URLs, written as extra <Impression>s. */
   extraImpressions: string[];
+  /** Text variables (§5.2): `{name}` in the creative's strings becomes the value in this tag's VAST. */
+  variables?: Record<string, string>;
 };
 
-export type Check = { code: 'duration' | 'aspect' | 'beyond-end' | 'note'; message: string };
+export type Check = { code: 'duration' | 'aspect' | 'beyond-end' | 'variable' | 'note'; message: string };
 
 const DURATION_TOLERANCE = 1; // s: VAST durations are often whole seconds
 const ASPECT_TOLERANCE = 0.02;
 
-export function checkTag(s: Snapshot, c: Creative): Check[] {
+export function checkTag(s: Snapshot, c: Creative, variables: Record<string, string> = {}): Check[] {
   const out: Check[] = [];
   const d = s.linear.duration;
   if (Math.abs(d - c.duration) > DURATION_TOLERANCE) {
@@ -39,6 +42,9 @@ export function checkTag(s: Snapshot, c: Creative): Check[] {
   }
   for (const e of c.events) {
     if (e.type !== 'extend' && e.at + e.duration > d) out.push({ code: 'beyond-end', message: `events.${e.id} ends at ${e.at + e.duration} s, after the video (${d} s)` });
+  }
+  for (const name of usedVariables(c)) {
+    if (!Object.hasOwn(variables, name)) out.push({ code: 'variable', message: `the creative uses {${name}}; this tag has no value for it` });
   }
   for (const n of s.notes) out.push({ code: 'note', message: n });
   return out;
@@ -82,6 +88,12 @@ export function parseTag(v: unknown, path: string): Tag {
   // Ours, typed by the designer (the agency's own ClickThrough is kept verbatim): a prefix test, so macros survive.
   optional(t, 'clickThrough', (x, p) => { if (!/^https?:\/\//i.test(str(x, p))) fail(p, 'must be an http(s) URL'); }, path);
   list(t.extraImpressions, `${path}.extraImpressions`, url);
+  optional(t, 'variables', (x, p) => {
+    for (const [k, val] of Object.entries(obj(x, p))) {
+      if (!NAME.test(k)) fail(p, `"${k}" is not a variable name`);
+      str(val, `${p}.${k}`);
+    }
+  }, path);
 
   const sp = `${path}.snapshot`;
   const s = obj(t.snapshot, sp);
