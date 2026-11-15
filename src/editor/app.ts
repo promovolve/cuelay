@@ -1,12 +1,15 @@
 // The editor shell (§6.1): toolbar, three columns, open/save, shortcuts. It owns the store (the project,
 // undoable) and the Ui (selection, playhead, frame size: not undoable), and redraws on a change of either.
 import { html, nothing, render } from 'lit-html';
+import { live } from 'lit-html/directives/live.js';
+import { exportBundle } from '../export/export';
+import { zip } from '../export/zip';
 import { isHttpUrl } from '../protocol/messages';
 import { emptyProject, parseProject, serializeProject, type Project, type ReferenceVideo } from '../project/project';
 import type { Content, PlayerEvent } from '../creative/creative';
 import { FetchError, snapshot as takeSnapshot, type Snapshot } from '../vast/snapshot';
 import { tagAdParameters } from '../vast/write';
-import { addAsset, addEvent, addLayer, addTag, deleteEvent, deleteLayers, duplicateLayers, moveLayers, setReference, updateLayer, updateTag } from './actions';
+import { addAsset, addEvent, addLayer, addTag, deleteEvent, deleteLayers, duplicateLayers, moveLayers, setBaseUrl, setReference, updateLayer, updateTag } from './actions';
 import { FRAME_SIZES, mountCanvas, shownCreative } from './canvas';
 import * as files from './files';
 import { layersPanel, type PanelEvents } from './layers-panel';
@@ -24,7 +27,7 @@ export type FrameSize = 'design' | 'small' | 'large' | 'fullscreen' | 'vertical'
 export type Ui = { selection: string[]; time: number; frame: FrameSize; event?: string; tag?: string; preview?: boolean; error?: string };
 /** Stand-ins for the browser's dialogs and video element, for tests. */
 export type AppDeps = {
-  download?: (name: string, text: string) => void;
+  download?: (name: string, data: string | Uint8Array, type?: string) => void;
   pickFile?: (accept: string) => Promise<File | null>;
   confirm?: (message: string) => boolean;
   probeVideo?: (src: string) => Promise<{ width: number; height: number; duration: number }>;
@@ -136,6 +139,23 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     download(`${store.state.name || 'Untitled'}.cuelay`, serializeProject(store.state));
     saved = store.version;
     draw();
+  }
+
+  /** The static bundle as one zip (§5.1). Not a save, and the tags' checks never stop it. */
+  function exportZip(): void {
+    const p = store.state;
+    let bytes: Uint8Array;
+    try {
+      bytes = zip(exportBundle({ baseUrl: p.baseUrl, creative: p.creative, tags: p.tags, assets: new Map(Object.entries(p.assets)) }));
+    } catch (e) {
+      return setUi({ error: `Export failed: ${e instanceof Error ? e.message : e}` });
+    }
+    download(`${p.name || 'Untitled'}.zip`, bytes, 'application/zip');
+  }
+  function changeBaseUrl(e: Event): void {
+    const r = setBaseUrl(store.state, value(e).trim());
+    if ('error' in r) return setUi({ error: `Base URL: ${r.error}` }); // the redraw puts the old value back
+    if (r.baseUrl === store.state.baseUrl) draw(); else store.commit(() => r);
   }
 
   function add(kind: Exclude<Content['kind'], 'image'>): void {
@@ -366,6 +386,12 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             title=${videoUrl() === null ? 'Set a reference video to preview' : ''} @click=${togglePreview}>${ui.preview ? 'Stop preview' : 'Preview'}</button>
           <label class="check"><input type="checkbox" data-field="refuse" .checked=${refusing}
             @change=${(e: Event) => { refusing = (e.target as HTMLInputElement).checked; preview?.refuse(refusing); }}>Refusing player</label>
+        </div>
+        <div class="group">
+          <input class="url" type="url" data-field="base-url" aria-label="Base URL" title="Base URL: where the exported files will be hosted"
+            placeholder="https://cdn.example/campaign/" .value=${live(p.baseUrl)} @change=${changeBaseUrl}>
+          <button data-action="export" ?disabled=${!p.tags.length || !p.baseUrl}
+            title=${!p.tags.length ? 'Add a tag to export' : !p.baseUrl ? 'Set the base URL to export' : ''} @click=${exportZip}>Export</button>
         </div>
         <div class="group grow">
           <input type="range" data-field="playhead" aria-label="Playhead" min="0" max=${p.creative.duration} step="0.1"

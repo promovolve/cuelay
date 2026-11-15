@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { mountApp, type AppDeps } from './app';
-import { addLayer } from './actions';
+import { addLayer, addTag } from './actions';
+import { readZip } from '../export/zip-fixture';
 import { emptyProject, parseProject, serializeProject, type Project } from '../project/project';
 import { plainSnapshot } from '../vast/fixtures';
 import { FetchError, type snapshot, type Snapshot } from '../vast/snapshot';
@@ -9,11 +10,11 @@ import { VastError } from '../vast/vast';
 type App = ReturnType<typeof mountApp>;
 let root: HTMLElement;
 let app: App;
-const downloads: [name: string, text: string][] = [];
+const downloads: [name: string, data: string | Uint8Array, type?: string][] = [];
 
 function mount(deps: AppDeps = {}): App {
   root = document.body.appendChild(document.createElement('div'));
-  app = mountApp(root, { download: (name, text) => { downloads.push([name, text]); }, ...deps });
+  app = mountApp(root, { download: (name, data, type) => { downloads.push([name, data, type]); }, ...deps });
   return app;
 }
 afterEach(() => { app.destroy(); root.remove(); downloads.length = 0; });
@@ -52,7 +53,8 @@ test('save downloads the project', () => {
   click('save');
   expect(downloads.length).toBe(1);
   expect(downloads[0][0]).toBe('Untitled.cuelay');
-  expect(parseProject(downloads[0][1])).toEqual(app.store.state);
+  expect(parseProject(downloads[0][1] as string)).toEqual(app.store.state);
+  expect(downloads[0][2]).toBeUndefined(); // the default type: JSON
 });
 
 test('open replaces the project and history', async () => {
@@ -223,7 +225,7 @@ describe('reference video', () => {
     await vi.waitFor(() => expect(app.store.state.reference).toEqual({ name: 'local.mp4', width: 1280, height: 720, duration: 20 }));
     expect(root.textContent).not.toMatch(/again/);
     click('save');
-    const saved = downloads[0][1];
+    const saved = downloads[0][1] as string;
     app.destroy(); root.remove();
 
     let next: File = fileOf(saved);
@@ -720,5 +722,89 @@ describe('tags', () => {
     await vi.waitFor(() => expect(shown()?.textContent).toBe('Now {price}'));
     click('preview');
     vi.restoreAllMocks();
+  });
+
+  describe('export', () => {
+    const exportButton = () => $<HTMLButtonElement>('[data-action="export"]');
+    const baseUrl = () => $<HTMLInputElement>('[data-field="base-url"]');
+
+    test('export downloads a zip of the bundle', async () => {
+      mount({ snapshot: answering(plainSnapshot()) });
+      change('[data-field="name"]', 'Spring');
+      await addFromUrl();
+      change('[data-field="tag-vars"]', 'price = ¥980');
+      change('[data-field="base-url"]', 'https://cdn.example/c/');
+      click('export');
+      expect(downloads).toHaveLength(1);
+      const [name, data, type] = downloads[0];
+      expect([name, type]).toEqual(['Spring.zip', 'application/zip']);
+      const files = readZip(data as Uint8Array);
+      expect([...files.keys()].sort()).toEqual(['README.txt', 'overlay.html', 'vast/tag-1.xml']);
+      const vast = new TextDecoder().decode(files.get('vast/tag-1.xml'));
+      expect(vast).toContain('https://cdn.example/c/overlay.html');
+      expect(vast).toContain('{"skipOffset":5,"vars":{"price":"¥980"}}');
+      expect(new TextDecoder().decode(files.get('README.txt'))).toContain('Tag 1: https://cdn.example/c/vast/tag-1.xml');
+      expect($('[role=alert]')).toBeNull();
+      expect($('[data-action="save"]').className).toBe('primary'); // exporting is not saving
+    });
+
+    test('export waits for a tag and a base URL', async () => {
+      mount({ snapshot: answering(plainSnapshot()) });
+      expect(baseUrl().getAttribute('placeholder')).toBe('https://cdn.example/campaign/');
+      expect(baseUrl().getAttribute('aria-label')).toBe('Base URL');
+      expect([exportButton().disabled, exportButton().title]).toEqual([true, 'Add a tag to export']);
+      change('[data-field="base-url"]', 'https://cdn.example/c/');
+      expect([exportButton().disabled, exportButton().title]).toEqual([true, 'Add a tag to export']);
+      change('[data-field="base-url"]', '');
+      await addFromUrl();
+      expect([exportButton().disabled, exportButton().title]).toEqual([true, 'Set the base URL to export']);
+      exportButton().click();
+      expect(downloads).toEqual([]);
+      change('[data-field="base-url"]', 'https://cdn.example/c/');
+      expect([exportButton().disabled, exportButton().title]).toEqual([false, '']);
+    });
+
+    test('a base URL is refused where it is typed', () => {
+      mount();
+      change('[data-field="base-url"]', 'http://cdn.example/');
+      expect(text('[role=alert]')).toContain('must be https (http only for localhost)');
+      expect(app.store.state.baseUrl).toBe('');
+      expect(baseUrl().value).toBe('');
+      expect(app.store.canUndo).toBe(false);
+      change('[data-field="base-url"]', ' https://cdn.example/c/ ');
+      expect(app.store.state.baseUrl).toBe('https://cdn.example/c/');
+      expect($('[role=alert]')).toBeNull();
+      change('[data-field="base-url"]', 'https://cdn.example/c');
+      expect(text('[role=alert]')).toContain('must end with "/" and have no query or hash');
+      expect(baseUrl().value).toBe('https://cdn.example/c/');
+      app.store.undo(); // one step
+      expect(app.store.state.baseUrl).toBe('');
+      expect(baseUrl().value).toBe('');
+    });
+
+    test('a failed export says why', async () => {
+      let p = addLayer(emptyProject(), 'image', { src: 'assets/missing.png' }).project;
+      p = { ...addTag(p, plainSnapshot()).project, baseUrl: 'https://cdn.example/c/' };
+      mount({ pickFile: async () => fileOf(serializeProject(p)) });
+      click('open');
+      await vi.waitFor(() => expect(tags()).toHaveLength(1));
+      click('export');
+      expect(text('[role=alert]').trim()).toMatch(/^Export failed: .*is not in the project's assets/);
+      expect(downloads).toEqual([]);
+    });
+
+    test('checks never stop an export', async () => {
+      const short = plainSnapshot();
+      short.linear.duration = 12;
+      mount({ snapshot: answering(short) });
+      click('add-text');
+      change('[data-field="text"]', '{price}');
+      await addFromUrl();
+      expect(Number($('[data-tag="tag-1"]').dataset.warnings)).toBeGreaterThan(1);
+      change('[data-field="base-url"]', 'http://127.0.0.1:5173/export/');
+      click('export');
+      expect(downloads).toHaveLength(1);
+      expect(downloads[0][0]).toBe('Untitled.zip');
+    });
   });
 });
