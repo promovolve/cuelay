@@ -34,7 +34,7 @@ export type PlayerEvent =
 /** `duration` is the reference video's length; layers are bottom-to-top. */
 export type Creative = {
   version: 1; frame: { width: number; height: number }; duration: Seconds;
-  fonts: { family: string; src: string }[]; layers: Layer[]; events: PlayerEvent[];
+  fonts: { family: string; src: string; weights?: [number, number] }[]; layers: Layer[]; events: PlayerEvent[];
 };
 
 export class CreativeError extends Error {}
@@ -172,6 +172,10 @@ export function parseCreative(v: unknown): Creative {
     const font = obj(x, `fonts[${i}]`);
     str(font.family, `fonts[${i}].family`);
     str(font.src, `fonts[${i}].src`);
+    const w = font.weights;
+    // Numbers only (they are written into CSS), and !(…) rather than its negation, so a NaN fails too.
+    if (w !== undefined && !(Array.isArray(w) && w.length === 2 && w.every(x => typeof x === 'number') && 1 <= w[0] && w[0] <= w[1] && w[1] <= 1000))
+      fail(`fonts[${i}].weights`, 'must be [min, max] with 1 ≤ min ≤ max ≤ 1000');
   });
 
   const eventIds = new Set<string>();

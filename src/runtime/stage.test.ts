@@ -118,6 +118,13 @@ test('fonts become @font-face', () => {
   expect(css).toContain('"assets/brand.woff2"');
 });
 
+test("a font's weight range reaches @font-face", () => {
+  new Stage(fixture({ fonts: [{ family: 'Inter', src: 'assets/font-inter-0a1b2c3d.ttf', weights: [100, 900] }, { family: 'Plain', src: 'p.woff2' }] }), root);
+  const css = [...document.head.querySelectorAll('style')].map(s => s.textContent).join('');
+  expect(css).toContain('@font-face{font-family:"Inter";src:url("assets/font-inter-0a1b2c3d.ttf");font-weight:100 900}');
+  expect(css).toContain('@font-face{font-family:"Plain";src:url("p.woff2")}');
+});
+
 test('images get alt text and object-fit', () => {
   const c = fixture();
   c.layers[0].content = { kind: 'image', src: 'assets/logo.png', fit: 'contain' };

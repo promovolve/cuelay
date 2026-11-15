@@ -58,7 +58,7 @@ export class Stage {
   constructor(private readonly creative: Creative, root: HTMLElement, private readonly handlers: StageHandlers = {}) {
     this.sheet = document.createElement('style');
     // JSON.stringify quotes and escapes, so a family or src can't break out of the CSS string.
-    const faces = creative.fonts.map(f => `@font-face{font-family:${JSON.stringify(f.family)};src:url(${JSON.stringify(f.src)})}`);
+    const faces = creative.fonts.map(f => `@font-face{font-family:${JSON.stringify(f.family)};src:url(${JSON.stringify(f.src)})${f.weights ? `;font-weight:${f.weights[0]} ${f.weights[1]}` : ''}}`);
     this.sheet.textContent = [STAGE_CSS, ...faces].join('\n');
     document.head.appendChild(this.sheet);
     this.container = document.createElement('div');

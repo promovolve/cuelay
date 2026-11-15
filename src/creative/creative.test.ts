@@ -40,7 +40,14 @@ const cases: [string, (c: Creative) => void, RegExp][] = [
   ['unknown preset', c => { (c.layers[0] as { enter: string }).enter = 'spin'; }, /enter/],
   ['NaN in box', c => { c.layers[0].box.x = NaN; }, /box/],
   ['Infinity in box', c => { c.layers[0].box.width = Infinity; }, /box/],
+  ...([[900, 100], [0, 400], [100], [100, NaN], ['100', '900']] as [number, number][]).map((weights): [string, (c: Creative) => void, RegExp] =>
+    [`font weights ${weights}`, c => { c.fonts = [{ family: 'F', src: 'f.ttf', weights }]; }, /^fonts\[0\]\.weights: must be \[min, max\] with 1 ≤ min ≤ max ≤ 1000$/]),
 ];
+
+test('a font may carry its weight range', () => {
+  const c = fixture({ fonts: [{ family: 'F', src: 'f.ttf', weights: [100, 900] }] });
+  expect(parseCreative(c)).toEqual(c);
+});
 
 test.each(cases)('rejects %s', (_name, mutate, path) => {
   const c = fixture();
