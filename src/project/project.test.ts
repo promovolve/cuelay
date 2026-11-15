@@ -1,0 +1,72 @@
+// @vitest-environment jsdom
+import { emptyProject, parseProject, ProjectError, serializeProject, type Project } from './project';
+import { fromBase64, toBase64 } from './base64';
+import { fixture } from '../creative/fixture';
+import { snapshotFixture } from '../vast/fixtures';
+import type { Tag } from '../vast/tag';
+
+const tag = (): Tag => ({ id: 'site-a', name: 'Site A', snapshot: snapshotFixture(), extraImpressions: ['https://extra.example/imp'] });
+const project = (): Project => ({
+  version: 1, name: 'Spring', baseUrl: 'https://cdn.example/spring/',
+  reference: { name: 'spring.mp4', width: 640, height: 360, duration: 30, url: 'https://cdn.example/spring.mp4' },
+  creative: fixture(), tags: [tag()], assets: { 'assets/a.png': new Uint8Array([0, 255, 7]) },
+});
+/** The file as JSON, changed by `f`, back to text. */
+const file = (f: (o: any) => void): string => { const o = JSON.parse(serializeProject(project())); f(o); return JSON.stringify(o); };
+
+test('round trip', () => {
+  const back = parseProject(serializeProject(project()));
+  expect(back).toEqual(project());
+  expect(back.assets['assets/a.png']).toBeInstanceOf(Uint8Array);
+});
+
+test('emptyProject parses', () => {
+  const p = emptyProject();
+  expect(p).toMatchObject({ name: 'Untitled', reference: null, tags: [], assets: {}, creative: { frame: { width: 640, height: 360 }, duration: 30, layers: [], events: [] } });
+  expect(parseProject(serializeProject(p))).toEqual(p);
+});
+
+test('base64 round trips every byte and rejects junk', () => {
+  const all = Uint8Array.from({ length: 70_000 }, (_, i) => i % 256);
+  expect(fromBase64(toBase64(all))).toEqual(all);
+  expect(toBase64(new Uint8Array([0, 255, 7]))).toBe('AP8H');
+  for (const bad of ['!!', 'AP8', 'A===', 'AP8H\n']) expect(() => fromBase64(bad), bad).toThrow();
+});
+
+describe('rejects', () => {
+  const two = '<Verification vendor="a"/><Verification vendor="b"/>';
+  const cases: [string, string, RegExp][] = [
+    ['not JSON', '{', /JSON/],
+    ['not an object', '[]', /^project: must be an object/],
+    ['version 2', file(o => { o.version = 2; }), /^version/],
+    ['an invalid creative', file(o => { o.creative.layers = [{}]; }), /^creative\.layers\[0\]/],
+    ['a creative that is not an object', file(o => { o.creative = 3; }), /^creative: /],
+    ['a verification that is not a Verification', file(o => { o.tags[0].snapshot.m.verifications = ['<script>x</script>']; }), /^tags\[0\]\.snapshot\.m\.verifications\[0\]/],
+    ['two root elements', file(o => { o.tags[0].snapshot.m.verifications = [two]; }), /^tags\[0\]\.snapshot\.m\.verifications\[0\]/],
+    ['a duplicate tag id', file(o => { o.tags.push(o.tags[0]); }), /^tags\[1\]\.id: duplicate/],
+    ['an asset key outside assets/', file(o => { o.assets = { 'x.png': 'AA==' }; }), /^assets\["x\.png"\]/],
+    ['an asset key that climbs out', file(o => { o.assets = { 'assets/../x.png': 'AA==' }; }), /^assets/],
+    ['an asset that is not base64', file(o => { o.assets['assets/a.png'] = '!!'; }), /^assets\["assets\/a\.png"\]/],
+    ['an asset that is not a string', file(o => { o.assets['assets/a.png'] = [1]; }), /^assets\["assets\/a\.png"\]/],
+    ['a javascript: reference url', file(o => { o.reference.url = 'javascript:x'; }), /^reference\.url/],
+    ['a reference without a size', file(o => { delete o.reference.width; }), /^reference\.width/],
+    ['a javascript: base url', file(o => { o.baseUrl = 'javascript:x'; }), /^baseUrl/],
+    ['a name that is not a string', file(o => { o.name = 1; }), /^name/],
+  ];
+  test.each(cases)('%s', (_, text, pattern) => {
+    let thrown: unknown;
+    try { parseProject(text); } catch (e) { thrown = e; }
+    expect(thrown).toBeInstanceOf(ProjectError);
+    expect((thrown as Error).message).toMatch(pattern);
+  });
+});
+
+test('an empty base url and no reference are allowed', () => {
+  const p = parseProject(file(o => { o.baseUrl = ''; o.reference = null; }));
+  expect(p.baseUrl).toBe('');
+  expect(p.reference).toBeNull();
+});
+
+test('a local reference has no url', () => {
+  expect(parseProject(file(o => { delete o.reference.url; })).reference).toEqual({ name: 'spring.mp4', width: 640, height: 360, duration: 30 });
+});

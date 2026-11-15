@@ -42,3 +42,84 @@ export function checkTag(s: Snapshot, c: Creative): Check[] {
   for (const n of s.notes) out.push({ code: 'note', message: n });
   return out;
 }
+
+export class TagError extends Error {}
+
+type Obj = Record<string, unknown>;
+const fail = (path: string, problem: string): never => { throw new TagError(`${path}: ${problem}`); };
+const obj = (v: unknown, p: string): Obj =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : fail(p, 'must be an object');
+const str = (v: unknown, p: string): string => (typeof v === 'string' ? v : fail(p, 'must be a string'));
+/** Agency URLs keep their macros (`[CACHEBUSTING]`), so they are not URL-parsed: writeVast puts them in CDATA. */
+const url = (v: unknown, p: string): string => str(v, p) || fail(p, 'must not be empty');
+const list = (v: unknown, p: string, each: (x: unknown, p: string) => unknown): void => {
+  if (!Array.isArray(v)) return fail(p, 'must be an array');
+  v.forEach((x, i) => each(x, `${p}[${i}]`));
+};
+const optional = (o: Obj, k: string, check: (v: unknown, p: string) => unknown, p: string): void => {
+  if (o[k] !== undefined) check(o[k], `${p}.${k}`);
+};
+const seconds = (v: unknown, p: string, min: number): void => {
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < min) fail(p, `must be a number >= ${min}`);
+};
+
+/** writeVast joins these into the exported VAST as they are, so each must be one <Verification> element and nothing else. */
+function verification(v: unknown, p: string): void {
+  const s = str(v, p);
+  let doc: Document | undefined;
+  try { doc = new DOMParser().parseFromString(s, 'text/xml'); } catch { /* some parsers throw instead of returning a parsererror */ }
+  const ok = doc && !doc.getElementsByTagName('parsererror').length && doc.childNodes.length === 1
+    && doc.documentElement.localName === 'Verification' && !s.trimStart().startsWith('<?');
+  if (!ok) fail(p, 'must be a single <Verification> element');
+}
+
+/** Validates a tag read from a project file (untrusted); throws TagError `<path>: <problem>`. */
+export function parseTag(v: unknown, path: string): Tag {
+  const t = obj(v, path);
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(str(t.id, `${path}.id`))) fail(`${path}.id`, 'must be lower-case letters, digits and dashes');
+  str(t.name, `${path}.name`);
+  // Ours, typed by the designer (the agency's own ClickThrough is kept verbatim): a prefix test, so macros survive.
+  optional(t, 'clickThrough', (x, p) => { if (!/^https?:\/\//i.test(str(x, p))) fail(p, 'must be an http(s) URL'); }, path);
+  list(t.extraImpressions, `${path}.extraImpressions`, url);
+
+  const sp = `${path}.snapshot`;
+  const s = obj(t.snapshot, sp);
+  const source = obj(s.source, `${sp}.source`);
+  if (source.pasted !== true) url(source.url, `${sp}.source.url`);
+  str(s.takenAt, `${sp}.takenAt`);
+  list(s.notes, `${sp}.notes`, str);
+
+  const lp = `${sp}.linear`;
+  const l = obj(s.linear, lp);
+  for (const k of ['adId', 'adServingId']) optional(l, k, str, lp);
+  str(l.adSystem, `${lp}.adSystem`);
+  str(l.adTitle, `${lp}.adTitle`);
+  optional(l, 'universalAdId', (x, p) => { const u = obj(x, p); str(u.registry, `${p}.registry`); str(u.value, `${p}.value`); }, lp);
+  seconds(l.duration, `${lp}.duration`, 0);
+  optional(l, 'skipOffset', (x, p) => seconds(x, p, 0), lp);
+  optional(l, 'clickThrough', url, lp);
+  list(l.mediaFiles, `${lp}.mediaFiles`, (x, p) => {
+    const f = obj(x, p);
+    url(f.url, `${p}.url`);
+    for (const [k, val] of Object.entries(obj(f.attrs, `${p}.attrs`))) {
+      // writeVast writes the name as it is.
+      if (!/^[A-Za-z_][\w.:-]*$/.test(k)) fail(`${p}.attrs`, `"${k}" is not an attribute name`);
+      str(val, `${p}.attrs.${k}`);
+    }
+  });
+  if (!(l.mediaFiles as unknown[]).length) fail(`${lp}.mediaFiles`, 'must have a video file');
+
+  const mp = `${sp}.m`;
+  const m = obj(s.m, mp);
+  for (const k of ['impressions', 'errors', 'clickTracking']) list(m[k], `${mp}.${k}`, url);
+  list(m.tracking, `${mp}.tracking`, (x, p) => {
+    const tr = obj(x, p);
+    str(tr.event, `${p}.event`);
+    optional(tr, 'offset', str, p);
+    url(tr.url, `${p}.url`);
+  });
+  const view = obj(m.viewable, `${mp}.viewable`);
+  for (const k of ['viewable', 'notViewable', 'undetermined']) list(view[k], `${mp}.viewable.${k}`, url);
+  list(m.verifications, `${mp}.verifications`, verification);
+  return v as Tag;
+}

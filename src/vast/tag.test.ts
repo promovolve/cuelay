@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { checkTag } from './tag';
+import { checkTag, parseTag, TagError, type Tag } from './tag';
 import { snapshotFixture } from './fixtures';
 import { fixture } from '../creative/fixture';
 import type { Snapshot } from './snapshot';
@@ -36,4 +36,38 @@ test('beyond-end', () => {
 test('notes pass through as note checks', () => {
   expect(checkTag(snapshotFixture({ notes: ['2 ads in the VAST; the first linear ad was used'] }), fixture()))
     .toEqual([{ code: 'note', message: '2 ads in the VAST; the first linear ad was used' }]);
+});
+
+describe('parseTag', () => {
+  const tag = (): Tag => ({ id: 'site-a', name: 'Site A', snapshot: snapshotFixture(), clickThrough: 'https://brand.example/a', extraImpressions: ['https://extra.example/imp?cb=[CACHEBUSTING]'] });
+  /** The tag as JSON (what a project file holds), changed by `f`. */
+  const changed = (f: (o: any) => void): unknown => { const o = JSON.parse(JSON.stringify(tag())); f(o); return o; };
+
+  test('parseTag accepts a snapshot fixture tag', () => {
+    expect(parseTag(changed(() => {}), 'tags[0]')).toEqual(tag());
+    expect(parseTag(changed(o => { o.snapshot.source = { pasted: true }; delete o.clickThrough; }), 'tags[0]').snapshot.source).toEqual({ pasted: true });
+  });
+
+  const bad: [string, (o: any) => void, RegExp][] = [
+    ['not an object', () => {}, /^t: must be an object/],
+    ['an id that is not a file name', o => { o.id = '../x'; }, /^t\.id/],
+    ['an empty impression url', o => { o.snapshot.m.impressions = ['']; }, /^t\.snapshot\.m\.impressions\[0\]/],
+    ['a tracking entry without an event', o => { delete o.snapshot.m.tracking[0].event; }, /^t\.snapshot\.m\.tracking\[0\]\.event/],
+    ['no media files', o => { o.snapshot.linear.mediaFiles = []; }, /^t\.snapshot\.linear\.mediaFiles/],
+    ['a media attribute name that is markup', o => { o.snapshot.linear.mediaFiles[0].attrs = { 'x="1"><Evil a': 'y' }; }, /^t\.snapshot\.linear\.mediaFiles\[0\]\.attrs/],
+    ['a media attribute value that is not a string', o => { o.snapshot.linear.mediaFiles[0].attrs.width = 640; }, /^t\.snapshot\.linear\.mediaFiles\[0\]\.attrs\.width/],
+    ['a duration that is not a number', o => { o.snapshot.linear.duration = '30'; }, /^t\.snapshot\.linear\.duration/],
+    ['a source that is neither a url nor pasted', o => { o.snapshot.source = {}; }, /^t\.snapshot\.source/],
+    ['a verification with a second root', o => { o.snapshot.m.verifications = ['<Verification/><Verification/>']; }, /^t\.snapshot\.m\.verifications\[0\]/],
+    ['a verification with a declaration in front', o => { o.snapshot.m.verifications = ['<?xml version="1.0"?><Verification/>']; }, /^t\.snapshot\.m\.verifications\[0\]/],
+    ['a verification that is another element', o => { o.snapshot.m.verifications = ['<script>x</script>']; }, /^t\.snapshot\.m\.verifications\[0\]/],
+    ['extraImpressions that is not an array', o => { o.extraImpressions = 'x'; }, /^t\.extraImpressions/],
+    ['an empty click-through', o => { o.clickThrough = ''; }, /^t\.clickThrough/],
+    ['a javascript: click-through override', o => { o.clickThrough = 'javascript:alert(1)'; }, /^t\.clickThrough/],
+  ];
+  test.each(bad)('rejects %s', (name, f, pattern) => {
+    const v = name === 'not an object' ? 3 : changed(f);
+    expect(() => parseTag(v, 't')).toThrow(TagError);
+    expect(() => parseTag(v, 't')).toThrow(pattern);
+  });
 });
