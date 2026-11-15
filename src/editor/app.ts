@@ -1,0 +1,231 @@
+// The editor shell (§6.1): toolbar, three columns, open/save, shortcuts. It owns the store (the project,
+// undoable) and the Ui (selection, playhead, frame size: not undoable), and redraws on a change of either.
+import { html, nothing, render } from 'lit-html';
+import { isHttpUrl } from '../protocol/messages';
+import { emptyProject, parseProject, serializeProject, type Project, type ReferenceVideo } from '../project/project';
+import { addLayer, deleteLayers, duplicateLayers, moveLayers, setReference } from './actions';
+import * as files from './files';
+import { Store } from './store';
+
+export type FrameSize = 'design' | 'small' | 'large' | 'fullscreen' | 'vertical';
+export type Ui = { selection: string[]; time: number; frame: FrameSize; error?: string };
+/** Stand-ins for the browser's dialogs and video element, for tests. */
+export type AppDeps = {
+  download?: (name: string, text: string) => void;
+  pickFile?: (accept: string) => Promise<File | null>;
+  confirm?: (message: string) => boolean;
+  probeVideo?: (src: string) => Promise<{ width: number; height: number; duration: number }>;
+};
+
+/** Preview sizes of the frame-size switcher (§6.1); `design` is the creative's own frame. */
+export const FRAME_SIZES: Record<Exclude<FrameSize, 'design'>, { width: number; height: number; label: string }> = {
+  small: { width: 320, height: 180, label: 'Small inline' },
+  large: { width: 1280, height: 720, label: 'Large inline' },
+  fullscreen: { width: 1920, height: 1080, label: 'Fullscreen' },
+  vertical: { width: 360, height: 640, label: 'Vertical' },
+};
+
+const ARROWS: Record<string, [dx: number, dy: number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<Project>; ui: () => Ui; destroy(): void } {
+  const download = deps.download ?? files.download;
+  const pickFile = deps.pickFile ?? files.pickFile;
+  const confirm = deps.confirm ?? ((m: string) => window.confirm(m));
+  const probeVideo = deps.probeVideo ?? files.probeVideo;
+
+  const store = new Store<Project>(emptyProject());
+  let ui: Ui = { selection: [], time: 0, frame: 'design' };
+  let saved = store.version;
+  /** A local reference video lives only in this session: the project keeps its name, not the file. */
+  let local: { name: string; url: string } | null = null;
+
+  const setUi = (u: Partial<Ui>): void => { ui = { ...ui, ...u }; draw(); };
+  const report = (e: unknown): void => setUi({ error: e instanceof Error ? e.message : String(e) });
+  /** Runs a toolbar action that waits on the user or the network; a failure is shown, never thrown away. */
+  const run = (f: () => Promise<void>) => (): void => { f().catch(report); };
+  const dirty = (): boolean => store.version !== saved;
+  const discardOk = (): boolean => !dirty() || confirm('Discard the unsaved changes to this project?');
+
+  function dropLocal(): void {
+    if (local) URL.revokeObjectURL(local.url);
+    local = null;
+  }
+  function videoUrl(): string | null {
+    const r = store.state.reference;
+    return r ? r.url ?? (local?.name === r.name ? local.url : null) : null;
+  }
+
+  function load(p: Project): void {
+    dropLocal();
+    ui = { selection: [], time: 0, frame: ui.frame };
+    store.reset(p);
+    saved = store.version;
+    draw();
+  }
+  function newProject(): void {
+    if (discardOk()) load(emptyProject());
+  }
+  async function open(): Promise<void> {
+    const file = await pickFile('.cuelay,application/json');
+    if (!file) return;
+    let project: Project;
+    try {
+      project = parseProject(await file.text());
+    } catch (e) {
+      throw new Error(`${file.name} could not be opened. ${e instanceof Error ? e.message : e}`);
+    }
+    if (discardOk()) load(project);
+  }
+  function save(): void {
+    download(`${store.state.name || 'Untitled'}.cuelay`, serializeProject(store.state));
+    saved = store.version;
+    draw();
+  }
+
+  function add(kind: 'text' | 'box'): void {
+    const made = addLayer(store.state, kind);
+    store.commit(() => made.project);
+    setUi({ selection: [made.id] });
+  }
+
+  /** Picking the same video again (a local one, after opening the project) is not a change. */
+  function refer(r: ReferenceVideo): void {
+    const now = store.state.reference;
+    const same = now && now.name === r.name && now.url === r.url && now.width === r.width && now.height === r.height && now.duration === r.duration;
+    if (!same) store.commit(p => setReference(p, r));
+  }
+  async function referenceFile(): Promise<void> {
+    const file = await pickFile('video/mp4,video/webm,video/*');
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    try {
+      refer({ name: file.name, ...(await probeVideo(url)) });
+    } catch (e) {
+      URL.revokeObjectURL(url);
+      throw new Error(`${file.name}: ${e instanceof Error ? e.message : e}`);
+    }
+    dropLocal();
+    local = { name: file.name, url };
+    draw();
+  }
+  async function referenceUrl(url: string): Promise<void> {
+    if (!url) return;
+    if (!isHttpUrl(url)) throw new Error('The reference video URL must be an http(s) URL.');
+    let size;
+    try {
+      size = await probeVideo(url);
+    } catch (e) {
+      throw new Error(`${url}: ${e instanceof Error ? e.message : e}`);
+    }
+    refer({ name: decodeURIComponent(new URL(url).pathname.split('/').pop() || url), ...size, url });
+  }
+
+  function onKey(e: KeyboardEvent): void {
+    if (e.target instanceof Element && e.target.closest('input, select, textarea')) return;
+    const mod = e.metaKey || e.ctrlKey;
+    const k = e.key.toLowerCase();
+    if (mod && k === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) store.redo(); else store.undo();
+      return;
+    }
+    const ids = ui.selection;
+    if (!ids.length) return;
+    if (mod && k === 'd') {
+      e.preventDefault(); // the browser's bookmark shortcut
+      const made = duplicateLayers(store.state, ids);
+      store.commit(() => made.project);
+      setUi({ selection: made.ids });
+    } else if (!mod && (e.key === 'Delete' || e.key === 'Backspace')) {
+      e.preventDefault();
+      store.commit(p => deleteLayers(p, ids));
+    } else if (!mod && e.key in ARROWS) {
+      e.preventDefault(); // or the page scrolls
+      const [dx, dy] = ARROWS[e.key].map(d => d * (e.shiftKey ? 10 : 1));
+      store.commit(p => moveLayers(p, ids, dx, dy));
+    }
+  }
+  function onLeave(e: Event): void {
+    if (dirty()) e.preventDefault(); // the browser asks before a reload or close
+  }
+
+  const value = (e: Event): string => (e.target as HTMLInputElement | HTMLSelectElement).value;
+
+  function view() {
+    const p = store.state;
+    const r = p.reference;
+    return html`
+      <header class="toolbar">
+        <input class="name" data-field="name" aria-label="Project name" .value=${p.name}
+          @change=${(e: Event) => store.commit(q => ({ ...q, name: value(e).trim() || 'Untitled' }))}>
+        <div class="group">
+          <button data-action="new" @click=${newProject}>New</button>
+          <button data-action="open" @click=${run(open)}>Open</button>
+          <button data-action="save" class=${dirty() ? 'primary' : ''} @click=${save}>Save</button>
+        </div>
+        <div class="group">
+          <button data-action="undo" ?disabled=${!store.canUndo} @click=${() => store.undo()}>Undo</button>
+          <button data-action="redo" ?disabled=${!store.canRedo} @click=${() => store.redo()}>Redo</button>
+        </div>
+        <div class="group">
+          <button data-action="add-text" @click=${() => add('text')}>Add text</button>
+          <button data-action="add-box" @click=${() => add('box')}>Add box</button>
+          <button data-action="add-image">Add image</button>
+        </div>
+        <div class="group">
+          <button data-action="reference-file" @click=${run(referenceFile)}>Reference video</button>
+          <input class="url" type="url" data-field="reference-url" aria-label="Reference video URL" placeholder="or an MP4 URL"
+            .value=${r?.url ?? ''} @change=${(e: Event) => run(() => referenceUrl(value(e).trim()))()}>
+          ${r && videoUrl() === null ? html`<span class="hint">Pick ${r.name} again to see it</span>` : nothing}
+        </div>
+        <div class="group">
+          <select data-field="frame" aria-label="Frame size" @change=${(e: Event) => setUi({ frame: value(e) as FrameSize })}>
+            <option value="design" ?selected=${ui.frame === 'design'}>Design ${p.creative.frame.width}×${p.creative.frame.height}</option>
+            ${Object.entries(FRAME_SIZES).map(([k, s]) => html`<option value=${k} ?selected=${ui.frame === k}>${s.label} ${s.width}×${s.height}</option>`)}
+          </select>
+        </div>
+        <div class="group grow">
+          <input type="range" data-field="playhead" aria-label="Playhead" min="0" max=${p.creative.duration} step="0.1"
+            .value=${String(ui.time)} @input=${(e: Event) => setUi({ time: Number(value(e)) })}>
+          <output class="time">${ui.time.toFixed(1)} / ${p.creative.duration.toFixed(1)} s</output>
+        </div>
+      </header>
+      ${ui.error === undefined ? nothing : html`
+        <div class="error" role="alert">
+          <span>${ui.error}</span>
+          <button data-action="dismiss-error" aria-label="Dismiss" @click=${() => setUi({ error: undefined })}>×</button>
+        </div>`}
+      <main class="columns">
+        <aside class="panel layers" aria-label="Layers"></aside>
+        <section class="canvas" aria-label="Canvas"></section>
+        <aside class="panel properties" aria-label="Properties"></aside>
+      </main>`;
+  }
+  function draw(): void {
+    render(view(), root);
+  }
+
+  const off = store.subscribe(() => {
+    // A selection never names a layer that is gone (undo, delete), the playhead never passes the end,
+    // and a message about something that failed does not outlive the next change.
+    const { layers, duration } = store.state.creative;
+    ui = { ...ui, selection: ui.selection.filter(id => layers.some(l => l.id === id)), time: Math.min(ui.time, duration), error: undefined };
+    draw();
+  });
+  document.addEventListener('keydown', onKey);
+  window.addEventListener('beforeunload', onLeave);
+  root.classList.add('cuelay-editor');
+  draw();
+
+  return {
+    store,
+    ui: () => ui,
+    destroy() {
+      off();
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('beforeunload', onLeave);
+      dropLocal();
+      render(nothing, root);
+    },
+  };
+}

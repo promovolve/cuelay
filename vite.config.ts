@@ -87,7 +87,7 @@ const probeVast = (): Plugin => ({
 export default defineConfig({
   plugins: process.env.HTTP ? [probeVast(), runtimeBundle()] : [basicSsl(), probeVast(), runtimeBundle()],
   base: './', // the built probe works under any bucket prefix
-  build: { rollupOptions: { input: { probe: 'probe/index.html', creative: 'probe/creative.html', overlay: 'probe/overlay.html' } } },
+  build: { rollupOptions: { input: { probe: 'probe/index.html', creative: 'probe/creative.html', overlay: 'probe/overlay.html', editor: 'editor/index.html' } } },
   // CORS for the VAST is set by probeVast; Vite's own `*` would break IMA's credentialed fetch.
   server: { cors: false },
   test: { environment: 'node', globals: true },

@@ -1,0 +1,260 @@
+// @vitest-environment happy-dom
+import { mountApp, type AppDeps } from './app';
+import { addLayer } from './actions';
+import { emptyProject, parseProject, serializeProject, type Project } from '../project/project';
+
+type App = ReturnType<typeof mountApp>;
+let root: HTMLElement;
+let app: App;
+const downloads: [name: string, text: string][] = [];
+
+function mount(deps: AppDeps = {}): App {
+  root = document.body.appendChild(document.createElement('div'));
+  app = mountApp(root, { download: (name, text) => { downloads.push([name, text]); }, ...deps });
+  return app;
+}
+afterEach(() => { app.destroy(); root.remove(); downloads.length = 0; });
+
+const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+const click = (action: string) => $(`[data-action="${action}"]`).click();
+const key = (key: string, o: KeyboardEventInit = {}, target: EventTarget = document.body) =>
+  target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...o }));
+const change = (sel: string, value: string) => { const i = $<HTMLInputElement>(sel); i.value = value; i.dispatchEvent(new Event('change', { bubbles: true })); };
+const fileOf = (text: string, name = 'p.cuelay') => new File([text], name);
+const layers = () => app.store.state.creative.layers;
+function twoLayers(): Project {
+  let p = { ...emptyProject(), name: 'Two' };
+  p = addLayer(p, 'text').project;
+  return addLayer(p, 'box').project;
+}
+
+test('renders the shell', () => {
+  mount();
+  for (const a of ['new', 'open', 'save', 'undo', 'redo', 'add-text', 'add-box', 'add-image', 'reference-file']) {
+    expect($(`button[data-action="${a}"]`), a).not.toBeNull();
+  }
+  expect($<HTMLInputElement>('[data-field="name"]').value).toBe('Untitled');
+  expect($('[data-field="reference-url"]')).not.toBeNull();
+  expect([...$<HTMLSelectElement>('[data-field="frame"]').options].map(o => o.value)).toEqual(['design', 'small', 'large', 'fullscreen', 'vertical']);
+  const playhead = $<HTMLInputElement>('[data-field="playhead"]');
+  expect([playhead.type, playhead.min, playhead.max, playhead.step]).toEqual(['range', '0', '30', '0.1']);
+  expect(root.querySelectorAll('.columns > *').length).toBe(3);
+  expect($<HTMLButtonElement>('[data-action="undo"]').disabled).toBe(true);
+  expect(app.ui()).toEqual({ selection: [], time: 0, frame: 'design' });
+});
+
+test('save downloads the project', () => {
+  mount();
+  click('add-text');
+  click('save');
+  expect(downloads.length).toBe(1);
+  expect(downloads[0][0]).toBe('Untitled.cuelay');
+  expect(parseProject(downloads[0][1])).toEqual(app.store.state);
+});
+
+test('open replaces the project and history', async () => {
+  mount({ pickFile: async () => fileOf(serializeProject(twoLayers())) });
+  click('open');
+  await vi.waitFor(() => expect(layers().length).toBe(2));
+  expect(app.store.state).toEqual(twoLayers());
+  expect(app.store.canUndo).toBe(false);
+  expect($<HTMLInputElement>('[data-field="name"]').value).toBe('Two');
+});
+
+test('a failed open keeps the project', async () => {
+  mount({ pickFile: async () => fileOf('{}') });
+  click('add-box');
+  const before = app.store.state;
+  click('open');
+  await vi.waitFor(() => expect(app.ui().error).toMatch(/version/));
+  expect(app.store.state).toBe(before);
+  expect(app.store.canUndo).toBe(true);
+  expect($('[role="alert"]').textContent).toMatch(/version/);
+});
+
+test('a cancelled open changes nothing', async () => {
+  const pickFile = vi.fn(async () => null);
+  mount({ pickFile });
+  click('add-box');
+  const before = app.store.state;
+  click('open');
+  await vi.waitFor(() => expect(pickFile).toHaveBeenCalledWith('.cuelay,application/json'));
+  expect(app.store.state).toBe(before);
+  expect(app.ui().error).toBeUndefined();
+});
+
+test('open and new ask before discarding unsaved changes', async () => {
+  const confirm = vi.fn(() => false);
+  mount({ pickFile: async () => fileOf(serializeProject(twoLayers())), confirm });
+  click('add-box');
+  click('open');
+  await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+  click('new');
+  expect(confirm).toHaveBeenCalledTimes(2);
+  expect(layers().length).toBe(1);
+  confirm.mockReturnValue(true);
+  click('new');
+  expect(app.store.state).toEqual(emptyProject());
+  expect(app.store.canUndo).toBe(false);
+  click('new'); // nothing unsaved: no question
+  expect(confirm).toHaveBeenCalledTimes(3);
+});
+
+test('adding a layer selects it; the name field renames the project', () => {
+  mount();
+  click('add-text');
+  click('add-box');
+  expect(layers().map(l => l.id)).toEqual(['text-1', 'box-2']);
+  expect(app.ui().selection).toEqual(['box-2']);
+  change('[data-field="name"]', 'Spring');
+  expect(app.store.state.name).toBe('Spring');
+  click('save');
+  expect(downloads[0][0]).toBe('Spring.cuelay');
+});
+
+test('shortcuts', () => {
+  mount();
+  click('add-box');
+  const x = layers()[0].box.x;
+  key('z', { metaKey: true });
+  expect(layers().length).toBe(0);
+  expect(app.ui().selection).toEqual([]); // a selection never names a layer that is gone
+  key('z', { metaKey: true, shiftKey: true });
+  expect(layers().length).toBe(1);
+  key('Z', { ctrlKey: true, shiftKey: true }); // nothing to redo
+  click('undo'); click('redo');
+  expect(layers().length).toBe(1);
+
+  click('add-box'); // box-2, selected
+  const steps = app.store.version;
+  key('ArrowRight');
+  key('ArrowDown', { shiftKey: true });
+  expect(layers()[1].box).toMatchObject({ x: x + 1, y: layers()[0].box.y + 10 });
+  expect(app.store.version).toBe(steps + 2);
+  key('z', { ctrlKey: true });
+  expect(layers()[1].box).toMatchObject({ x: x + 1, y: layers()[0].box.y }); // each press is its own step
+
+  key('d', { metaKey: true });
+  expect(layers().map(l => l.id)).toEqual(['box-1', 'box-2', 'box-3']);
+  expect(app.ui().selection).toEqual(['box-3']);
+
+  const before = app.store.state;
+  const input = $<HTMLInputElement>('[data-field="name"]');
+  for (const k of ['Delete', 'Backspace', 'ArrowLeft']) key(k, {}, input);
+  key('z', { metaKey: true }, input);
+  key('ArrowLeft', {}, $('[data-field="frame"]'));
+  expect(app.store.state).toBe(before); // ignored while a field has focus
+
+  key('Delete');
+  expect(layers().map(l => l.id)).toEqual(['box-1', 'box-2']);
+  click('add-box');
+  key('Backspace');
+  expect(layers().map(l => l.id)).toEqual(['box-1', 'box-2']);
+  expect(app.ui().selection).toEqual([]);
+  const v = app.store.version;
+  key('Delete'); key('ArrowLeft'); key('d', { metaKey: true }); // nothing selected: no empty undo steps
+  expect(app.store.version).toBe(v);
+});
+
+test('warns before leaving with unsaved changes', () => {
+  mount();
+  const leave = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; };
+  expect(leave()).toBe(false);
+  click('add-text');
+  expect(leave()).toBe(true);
+  click('save');
+  expect(leave()).toBe(false);
+  key('ArrowLeft');
+  expect(leave()).toBe(true);
+});
+
+test('playhead and frame size are ui state, not undo steps', () => {
+  mount();
+  const playhead = $<HTMLInputElement>('[data-field="playhead"]');
+  playhead.value = '12.5';
+  playhead.dispatchEvent(new Event('input', { bubbles: true }));
+  const frame = $<HTMLSelectElement>('[data-field="frame"]');
+  frame.value = 'vertical';
+  frame.dispatchEvent(new Event('change', { bubbles: true }));
+  expect(app.ui()).toMatchObject({ time: 12.5, frame: 'vertical' });
+  expect(app.store.canUndo).toBe(false);
+  expect(app.store.version).toBe(0);
+});
+
+describe('reference video', () => {
+  const probeVideo = vi.fn(async () => ({ width: 1280, height: 720, duration: 20 }));
+  beforeEach(() => { probeVideo.mockClear(); });
+
+  test('by url: sets the frame and duration in one undo step', async () => {
+    mount({ probeVideo });
+    click('add-text');
+    change('[data-field="reference-url"]', 'https://cdn.example/ads/spring.mp4?x=1');
+    await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
+    expect(probeVideo).toHaveBeenCalledWith('https://cdn.example/ads/spring.mp4?x=1');
+    expect(app.store.state.reference).toEqual({ name: 'spring.mp4', width: 1280, height: 720, duration: 20, url: 'https://cdn.example/ads/spring.mp4?x=1' });
+    expect(app.store.state.creative).toMatchObject({ frame: { width: 1280, height: 720 }, duration: 20 });
+    expect($<HTMLInputElement>('[data-field="playhead"]').max).toBe('20');
+    app.store.undo();
+    expect(app.store.state.reference).toBeNull();
+  });
+
+  test('a url that is not http(s) is refused', async () => {
+    mount({ probeVideo });
+    change('[data-field="reference-url"]', 'javascript:alert(1)');
+    await vi.waitFor(() => expect(app.ui().error).toMatch(/http/));
+    expect(probeVideo).not.toHaveBeenCalled();
+    expect(app.store.state.reference).toBeNull();
+  });
+
+  test('a video that does not load is reported and changes nothing', async () => {
+    mount({ probeVideo: async () => { throw new Error('the video could not be loaded'); } });
+    change('[data-field="reference-url"]', 'https://cdn.example/missing.mp4');
+    await vi.waitFor(() => expect(app.ui().error).toMatch(/could not be loaded/));
+    expect(app.store.version).toBe(0);
+  });
+
+  test('a local file is referenced by name, and picking it again after open is not a change', async () => {
+    const file = new File(['x'], 'local.mp4', { type: 'video/mp4' });
+    mount({ probeVideo, pickFile: async () => file });
+    click('reference-file');
+    await vi.waitFor(() => expect(app.store.state.reference).toEqual({ name: 'local.mp4', width: 1280, height: 720, duration: 20 }));
+    expect(root.textContent).not.toMatch(/again/);
+    click('save');
+    const saved = downloads[0][1];
+    app.destroy(); root.remove();
+
+    let next: File = fileOf(saved);
+    mount({ probeVideo, pickFile: async () => next });
+    click('open');
+    await vi.waitFor(() => expect(app.store.state.reference?.name).toBe('local.mp4'));
+    expect($('.toolbar').textContent).toMatch(/local\.mp4.*again/); // the file itself is not in the project
+    const v = app.store.version;
+    next = file;
+    click('reference-file');
+    await vi.waitFor(() => expect($('.toolbar').textContent).not.toMatch(/again/));
+    expect(app.store.version).toBe(v);
+  });
+
+  test('the playhead stays inside a shorter video', async () => {
+    mount({ probeVideo });
+    const playhead = $<HTMLInputElement>('[data-field="playhead"]');
+    playhead.value = '28';
+    playhead.dispatchEvent(new Event('input', { bubbles: true }));
+    change('[data-field="reference-url"]', 'https://cdn.example/a.mp4');
+    await vi.waitFor(() => expect(app.store.state.creative.duration).toBe(20));
+    expect(app.ui().time).toBe(20);
+  });
+});
+
+test('destroy stops listening', () => {
+  mount();
+  click('add-box');
+  const before = app.store.state;
+  app.destroy();
+  key('Delete');
+  const e = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(e);
+  expect(app.store.state).toBe(before);
+  expect(e.defaultPrevented).toBe(false);
+  expect(root.children.length).toBe(0);
+});

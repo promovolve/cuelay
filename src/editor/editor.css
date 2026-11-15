@@ -1,0 +1,61 @@
+/* The editor's one stylesheet (§6.5). Dark, quiet chrome: the video frame is the only bright thing. */
+:root {
+  --bg: #15161a;
+  --panel: #1d1f24;
+  --raised: #282b32;
+  --line: #33363f;
+  --text: #e7e8ec;
+  --muted: #9a9fab;
+  --accent: #5b9dff;
+  --guide: #ff4fa3;
+  --danger: #ff7a7a;
+  color-scheme: dark;
+}
+
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans-serif; }
+#app, .cuelay-editor { height: 100%; }
+.cuelay-editor { display: flex; flex-direction: column; min-width: 0; }
+
+.cuelay-editor button, .cuelay-editor input, .cuelay-editor select, .cuelay-editor textarea {
+  font: inherit; color: inherit; background: var(--raised); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px;
+  min-width: 0;
+}
+.cuelay-editor button { cursor: pointer; white-space: nowrap; }
+.cuelay-editor button:hover:not(:disabled) { border-color: var(--muted); }
+.cuelay-editor button:disabled { color: var(--muted); opacity: .55; cursor: default; }
+.cuelay-editor button.primary { background: var(--accent); border-color: var(--accent); color: #0b1220; font-weight: 600; }
+.cuelay-editor :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cuelay-editor input[type=range] { padding: 0; border: 0; background: none; accent-color: var(--accent); }
+.cuelay-editor input[type=checkbox] { accent-color: var(--accent); }
+.cuelay-editor input[type=color] { padding: 0; width: 28px; height: 26px; }
+
+.toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 12px;
+  background: var(--panel); border-bottom: 1px solid var(--line);
+}
+.toolbar .name { width: 150px; font-weight: 600; background: transparent; border-color: transparent; }
+.toolbar .name:hover, .toolbar .name:focus { border-color: var(--line); background: var(--raised); }
+.toolbar .group { display: flex; align-items: center; gap: 4px; }
+.toolbar .group.grow { flex: 1 1 220px; }
+.toolbar .group.grow input { flex: 1; }
+.toolbar .url { width: 170px; }
+.toolbar .hint { color: var(--guide); }
+.toolbar .time { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.error {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 12px;
+  background: #3a1d22; color: var(--danger); border-bottom: 1px solid #5a2a31; overflow-wrap: anywhere;
+}
+.error button { background: none; border: 0; color: inherit; font-size: 16px; line-height: 1; }
+
+.columns { flex: 1; display: grid; grid-template-columns: 220px minmax(0, 1fr) 264px; min-height: 0; }
+.panel { background: var(--panel); overflow: auto; min-height: 0; }
+.panel.layers { border-right: 1px solid var(--line); }
+.panel.properties { border-left: 1px solid var(--line); }
+.canvas { position: relative; overflow: hidden; min-height: 0; }
+
+@media (max-width: 760px) {
+  .columns { grid-template-columns: 1fr; grid-template-rows: auto minmax(240px, 1fr) auto; overflow: auto; }
+  .panel.layers, .panel.properties { border: 0; border-block: 1px solid var(--line); max-height: 40vh; }
+}
