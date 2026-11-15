@@ -1,8 +1,8 @@
 // The browser's side of open, save and the reference video. The app takes these as AppDeps so tests can stand in.
 
-/** Save = download (§5.2). */
-export function download(name: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+/** Save = download (§5.2); the export is a download too. */
+export function download(name: string, data: string | Uint8Array, type = 'application/json'): void {
+  const url = URL.createObjectURL(new Blob([data as BlobPart], { type }));
   Object.assign(document.createElement('a'), { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000); // after the browser has started reading it
 }
