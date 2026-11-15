@@ -1,4 +1,6 @@
 // Agency VAST samples for the vast/ tests. CDATA with surrounding whitespace, as ad servers write it.
+import type { Snapshot } from './snapshot';
+import { readVast } from './vast';
 
 export const INLINE_URL = 'https://agency.example/inline.xml';
 
@@ -82,3 +84,10 @@ export const WRAPPER = `<?xml version="1.0" encoding="UTF-8"?>
     </Wrapper>
   </Ad>
 </VAST>`;
+
+/** A snapshot of INLINE, built without fetching (jsdom tests only: it parses XML). */
+export function snapshotFixture(over: Partial<Snapshot> = {}): Snapshot {
+  const l = readVast(INLINE);
+  if (l.kind !== 'inline') throw new Error('INLINE must be inline');
+  return { source: { url: INLINE_URL }, takenAt: '2026-11-15T00:00:00.000Z', linear: l.linear, m: l.m, notes: [], ...over };
+}
