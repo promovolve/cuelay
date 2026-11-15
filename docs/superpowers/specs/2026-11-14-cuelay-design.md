@@ -119,7 +119,12 @@ PLAYBACK (every view)
 - **Tag**: one place the creative runs. Holds the agency VAST URL, the
   **snapshot** taken from it (video files, tracking URLs, duration, aspect,
   snapshot time), click-through URL, answer destination, extra tracking
-  URLs. One creative → many tags.
+  URLs, and **text variables** (owner, 2026-11-15). One creative → many tags.
+- **Text variables**: `name → value` pairs on a Tag, written into its VAST's
+  AdParameters. The runtime fills `{name}` in text, marquee and card strings,
+  always as text, never as markup. Plain names only. One creative can then
+  run with different copy per placement (store location, price). The editor
+  warns when a tag lacks a variable the creative uses.
 - **Project setting: base URL** where the exported bundle will be hosted.
   It is baked into every exported VAST, so it is chosen once; changing it
   means re-exporting and re-trafficking.
@@ -165,6 +170,15 @@ PLAYBACK (every view)
 - **Viewer interactions**: click-through (per-layer click param), and
   **question cards** for brand lift (question + choices + skip), styled
   freely. A question card can pair with a Player-track pause.
+- **Marquee** (owner, 2026-11-15, from `pj-simid-client`'s
+  `ui-ima-simid-marquee`): a layer kind whose box is a band with its text
+  clipped to it. The text crosses the band **once, right to left**, between
+  the layer's in and out: at `in` it enters at the band's right edge, at
+  `out` it has fully left. Its position is a function of the video's time,
+  so seek is exact and pausing the player freezes it (WCAG 2.2.2). No
+  looping (repeat = another layer), no pause on hover (no hover on mobile
+  or TV), no left-to-right direction until a right-to-left-language
+  campaign needs one.
 - **Preview** plays the reference video with the real overlay runtime
   through a **fake player**, with a switch to simulate a player that
   refuses requests.
@@ -212,7 +226,7 @@ Design:
 - Export writes a **static Inline VAST**: the agency's video file(s), all
   their tracking URLs (macros such as `[CACHEBUSTING]` left in place for the
   player to fill), plus our `InteractiveCreativeFile` with tag config in
-  AdParameters.
+  AdParameters (JSON: the skip offset and the tag's text variables).
 - The viewer's player fires the agency's pixels **directly**, so they see
   real viewer IP/UA. Cuelay runs no per-view server.
 - **Trade-offs accepted:** the agency's ad-server decisioning at view time
