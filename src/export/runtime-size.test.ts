@@ -1,0 +1,12 @@
+// Node environment: CompressionStream and Response are Node globals (no @types/node needed).
+import runtimeJs from 'virtual:cuelay-runtime';
+
+const gzipSize = async (s: string) =>
+  (await new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
+
+test('runtime is one small file', async () => {
+  expect(runtimeJs.length).toBeGreaterThan(1000);
+  expect(await gzipSize(runtimeJs)).toBeLessThanOrEqual(12 * 1024);
+  expect(runtimeJs).not.toMatch(/\bimport\s*\(/);
+  expect(runtimeJs).not.toMatch(/^\s*import\s/m);
+});

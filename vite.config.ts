@@ -1,9 +1,32 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { build } from 'vite';
 import { defineConfig, type Plugin } from 'vitest/config';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 
+const ROOT = fileURLToPath(new URL('./', import.meta.url));
+
 // Every probe/*.xml is a VAST: vast.xml (capability probe), sample.xml (runtime sample).
-const VASTS = readdirSync('probe').filter(f => f.endsWith('.xml')).map(f => `probe/${f}`);
+const VASTS = readdirSync(ROOT + 'probe').filter(f => f.endsWith('.xml')).map(f => `probe/${f}`);
+
+// `import runtimeJs from 'virtual:cuelay-runtime'`: src/runtime/main.ts as one minified IIFE (no chunks,
+// no imports), for the export to inline into overlay.html (§6.2: one small bundle).
+const RUNTIME_ID = '\0cuelay-runtime';
+const runtimeBundle = (): Plugin => ({
+  name: 'cuelay-runtime',
+  resolveId: id => (id === 'virtual:cuelay-runtime' ? RUNTIME_ID : undefined),
+  async load(id) {
+    if (id !== RUNTIME_ID) return;
+    const out = await build({
+      configFile: false,
+      logLevel: 'silent',
+      build: { write: false, minify: true, lib: { entry: ROOT + 'src/runtime/main.ts', formats: ['iife'], name: 'cuelay' } },
+    });
+    const chunks = (Array.isArray(out) ? out : [out]).flatMap(o => ('output' in o ? o.output : [])).filter(c => c.type === 'chunk');
+    if (chunks.length !== 1) throw new Error(`runtime build gave ${chunks.length} chunks, want 1`);
+    return `export default ${JSON.stringify(chunks[0].code)}`;
+  },
+});
 
 // Dev: serves the VAST with {{BASE}}/{{QUERY}} filled in and the CORS headers IMA needs when it
 // fetches the tag itself (credentialed request from imasdk.googleapis.com).
@@ -22,7 +45,7 @@ const probeVast = (): Plugin => ({
       if (req.method === 'OPTIONS') return res.end();
       const proto = process.env.HTTP ? 'http' : 'https'; // HTTP/2 (https) has :authority, not Host
       const host = req.headers.host ?? req.headers[':authority'];
-      const xml = readFileSync(VAST, 'utf8')
+      const xml = readFileSync(ROOT + VAST, 'utf8')
         .replaceAll('{{BASE}}', `${proto}://${host}/probe/`)
         .replaceAll('{{QUERY}}', new URL(req.url ?? '/', 'http://x').search);
       res.setHeader('Content-Type', 'application/xml');
@@ -30,14 +53,14 @@ const probeVast = (): Plugin => ({
     });
   },
   generateBundle() {
-    for (const VAST of VASTS) this.emitFile({ type: 'asset', fileName: VAST, source: readFileSync(VAST, 'utf8') });
+    for (const VAST of VASTS) this.emitFile({ type: 'asset', fileName: VAST, source: readFileSync(ROOT + VAST, 'utf8') });
   },
 });
 
 // HTTPS (self-signed) by default so phones on the LAN can load the probe;
 // HTTP=1 serves plain http, which is enough for desktop on localhost.
 export default defineConfig({
-  plugins: process.env.HTTP ? [probeVast()] : [basicSsl(), probeVast()],
+  plugins: process.env.HTTP ? [probeVast(), runtimeBundle()] : [basicSsl(), probeVast(), runtimeBundle()],
   base: './', // the built probe works under any bucket prefix
   build: { rollupOptions: { input: { probe: 'probe/index.html', creative: 'probe/creative.html', overlay: 'probe/overlay.html' } } },
   // CORS for the VAST is set by probeVast; Vite's own `*` would break IMA's credentialed fetch.
