@@ -130,6 +130,25 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .field [aria-invalid=true] { border-color: var(--danger); }
 .field[data-error]::after { content: attr(data-error); grid-column: 1 / -1; color: var(--danger); font-size: 12px; }
 
+/* Tags: the list under the layers, and the tag panel in the properties column. */
+.tags { border-top: 1px solid var(--line); }
+.tags header { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 2px 12px; }
+.tags h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.tags-list { list-style: none; margin: 0; padding: 6px; }
+.tags-list li { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 5px; border: 1px solid transparent; cursor: default; }
+.tags-list li:hover { background: var(--raised); }
+.tags-list li[aria-selected=true] { background: #223553; border-color: #2f4f80; }
+.tags-list .row-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tags-list .warn { flex: none; color: #ffcf66; font-variant-numeric: tabular-nums; }
+.tag-panel .note { overflow-wrap: anywhere; }
+.tag-panel .file-name { display: flex; align-items: center; gap: 2px; }
+.tag-panel .file-name input { flex: 1; }
+.tag-panel textarea { font: 12px/1.4 ui-monospace, monospace; white-space: pre; }
+.tag-panel .blocked > span { color: var(--danger); overflow-wrap: anywhere; }
+.tag-panel .checks, .tag-panel .scripts { margin: 0; padding-left: 18px; overflow-wrap: anywhere; }
+.tag-panel .checks { color: #ffcf66; }
+.tag-panel p.scripts { padding-left: 0; }
+
 /* Timeline: a label column and a track per row. The track's width is the video's length. */
 .timeline-row { flex: none; max-height: 34vh; overflow: hidden auto; background: var(--panel); border-top: 1px solid var(--line); }
 .timeline { position: relative; padding: 0 0 6px; user-select: none; touch-action: none; }

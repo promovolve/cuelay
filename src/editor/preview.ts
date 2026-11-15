@@ -14,6 +14,8 @@ export type PreviewOptions = {
   videoUrl: string;
   /** One line per thing the player granted and per Creative:log message. */
   log: (line: string) => void;
+  /** The tag config the VAST would carry (its skip offset and text variables). Default `'{}'`: no tag. */
+  adParameters?: string;
 };
 
 export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on: boolean): void; destroy(): void } {
@@ -74,7 +76,7 @@ export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on:
 
   void (async () => {
     await session.start();
-    if (!dead) await player.init('{}');
+    if (!dead) await player.init(o.adParameters ?? '{}');
     if (!dead) await player.startCreative();
     if (!dead) play();
   })();

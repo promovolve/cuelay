@@ -147,3 +147,10 @@ export function readVast(xml: string): Level {
   }
   throw first ?? new VastError('no InLine or Wrapper ad');
 }
+
+/** What one serialized <Verification> loads on the publisher's page, for the designer to see before exporting it. */
+export function verificationSummary(v: string): { vendor: string; scripts: string[] } {
+  let root: Element | undefined;
+  try { root = new DOMParser().parseFromString(v, 'text/xml').documentElement; } catch { /* some parsers throw instead of returning a parsererror */ }
+  return { vendor: root?.getAttribute('vendor') || 'unknown vendor', scripts: urls(root, 'JavaScriptResource') };
+}

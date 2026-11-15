@@ -2,6 +2,9 @@
 import { mountApp, type AppDeps } from './app';
 import { addLayer } from './actions';
 import { emptyProject, parseProject, serializeProject, type Project } from '../project/project';
+import { plainSnapshot } from '../vast/fixtures';
+import { FetchError, type snapshot, type Snapshot } from '../vast/snapshot';
+import { VastError } from '../vast/vast';
 
 type App = ReturnType<typeof mountApp>;
 let root: HTMLElement;
@@ -444,4 +447,278 @@ test('the refusing-player switch reaches the preview, and the log shows what the
   expect($('.preview-log').textContent).not.toMatch(/refused/); // a new preview, a new log
   click('preview');
   vi.restoreAllMocks();
+});
+
+describe('tags', () => {
+  const AGENCY = 'https://agency.example/vast.xml';
+  let calls: unknown[][];
+  /** A stand-in for snapshot(): each call takes the next answer, resolving with a Snapshot or rejecting with an Error. */
+  function answering(...answers: (Snapshot | Error | Promise<Snapshot>)[]): typeof snapshot {
+    calls = [];
+    return async (source, deps) => {
+      calls.push([source, deps]);
+      const a = answers[calls.length - 1];
+      if (a instanceof Error) throw a;
+      return a;
+    };
+  }
+  const text = (sel: string) => $(sel).textContent!.replace(/\s+/g, ' ');
+  const tags = () => app.store.state.tags;
+  async function addFromUrl(): Promise<void> {
+    click('add-tag');
+    change('[data-field="tag-url"]', AGENCY);
+    click('snapshot');
+    await vi.waitFor(() => expect(app.ui().tag).toMatch(/^tag-/));
+  }
+
+  test('add a tag from a URL', async () => {
+    mount({ snapshot: answering(plainSnapshot()) });
+    click('add-tag');
+    expect(app.ui().tag).toBe('');
+    change('[data-field="tag-url"]', AGENCY);
+    click('snapshot');
+    expect(text('.properties')).toContain('Taking the snapshot…');
+    await vi.waitFor(() => expect(tags()).toHaveLength(1));
+    expect(calls[0][0]).toEqual({ url: AGENCY });
+    expect(calls).toEqual([[{ url: AGENCY }, { pasted: {} }]]);
+    expect(tags().map(t => [t.id, t.name])).toEqual([['tag-1', 'Tag 1']]);
+    expect(app.ui().tag).toBe('tag-1');
+    expect($('[data-tag="tag-1"]').getAttribute('aria-selected')).toBe('true');
+    expect($<HTMLInputElement>('[data-field="tag-name"]').value).toBe('Tag 1');
+    app.store.undo();
+    expect(tags()).toEqual([]);
+    expect(app.ui().tag).toBeUndefined(); // the tag is gone, and so is its panel
+  });
+
+  test('add a tag from pasted XML', async () => {
+    mount({ snapshot: answering(plainSnapshot({ source: { pasted: true } })) });
+    click('add-tag');
+    change('[data-field="tag-xml"]', '<VAST version="4.2"/>');
+    click('snapshot-xml');
+    await vi.waitFor(() => expect(tags()).toHaveLength(1));
+    expect(calls).toEqual([[{ xml: '<VAST version="4.2"/>' }, { pasted: {} }]]);
+  });
+
+  test('a blocked fetch asks for the XML and resumes the chain', async () => {
+    const blocked = new FetchError('https://agency.example/inline.xml', 'fetch https://agency.example/inline.xml: Failed to fetch (paste its XML to continue)');
+    mount({ snapshot: answering(blocked, new VastError('https://agency.example/inline.xml: XML parse error'), plainSnapshot()) });
+    click('add-tag');
+    change('[data-field="tag-url"]', AGENCY);
+    click('snapshot');
+    await vi.waitFor(() => expect(text('.properties')).toContain('The browser could not fetch https://agency.example/inline.xml'));
+    expect(text('[role=alert]')).toContain('Failed to fetch'); // why, as the browser said it
+    expect(tags()).toEqual([]);
+
+    change('[data-field="paste-xml"]', 'not xml');
+    click('paste');
+    await vi.waitFor(() => expect(text('[role=alert]')).toContain('XML parse error'));
+    expect(text('.properties')).toContain('The browser could not fetch https://agency.example/inline.xml'); // still asking
+
+    change('[data-field="paste-xml"]', '<VAST …/>');
+    click('paste');
+    await vi.waitFor(() => expect(tags()).toHaveLength(1));
+    expect(calls[1]).toEqual([{ url: AGENCY }, { pasted: { 'https://agency.example/inline.xml': 'not xml' } }]);
+    expect(calls[2]).toEqual([{ url: AGENCY }, { pasted: { 'https://agency.example/inline.xml': '<VAST …/>' } }]);
+    expect(app.ui().tag).toBe('tag-1');
+    expect($('[role=alert]')).toBeNull();
+    app.store.undo(); // one step
+    expect(tags()).toEqual([]);
+    expect(app.store.canUndo).toBe(false);
+  });
+
+  test('a second blocked level keeps the first paste', async () => {
+    const blocked = (url: string) => new FetchError(url, `fetch ${url}: Failed to fetch`);
+    mount({ snapshot: answering(blocked('https://a.example/1'), blocked('https://a.example/2'), plainSnapshot()) });
+    click('add-tag');
+    change('[data-field="tag-url"]', AGENCY);
+    click('snapshot');
+    await vi.waitFor(() => expect(text('.properties')).toContain('could not fetch https://a.example/1'));
+    change('[data-field="paste-xml"]', '<one/>');
+    click('paste');
+    await vi.waitFor(() => expect(text('.properties')).toContain('could not fetch https://a.example/2'));
+    expect($<HTMLTextAreaElement>('[data-field="paste-xml"]').value).toBe(''); // a fresh field for the next level
+    change('[data-field="paste-xml"]', '<two/>');
+    click('paste');
+    await vi.waitFor(() => expect(tags()).toHaveLength(1));
+    expect(calls[2][1]).toEqual({ pasted: { 'https://a.example/1': '<one/>', 'https://a.example/2': '<two/>' } });
+  });
+
+  test('a VAST with no usable ad is refused with the reason', async () => {
+    mount({ snapshot: answering(new VastError('pasted XML: no ad in the VAST (no-fill)')) });
+    click('add-tag');
+    change('[data-field="tag-xml"]', '<VAST version="4.2"/>');
+    click('snapshot-xml');
+    await vi.waitFor(() => expect(text('[role=alert]')).toContain('no ad in the VAST (no-fill)'));
+    expect(tags()).toEqual([]);
+    expect(app.store.canUndo).toBe(false);
+    expect($<HTMLButtonElement>('[data-action="snapshot-xml"]').disabled).toBe(false);
+  });
+
+  test('a snapshot needs an http(s) URL or some XML', async () => {
+    mount({ snapshot: answering() });
+    click('add-tag');
+    change('[data-field="tag-url"]', 'javascript:alert(1)');
+    click('snapshot');
+    await vi.waitFor(() => expect(text('[role=alert]')).toContain('The VAST URL must be an http(s) URL.'));
+    click('snapshot-xml');
+    await vi.waitFor(() => expect(text('[role=alert]')).toContain('Paste the VAST XML first.'));
+    expect(calls).toEqual([]);
+  });
+
+  test('a failed re-sync keeps the old snapshot', async () => {
+    const gone = `fetch ${AGENCY}: HTTP 404 (paste its XML to continue)`;
+    mount({ snapshot: answering(plainSnapshot(), new VastError(gone), new FetchError(AGENCY, gone), new VastError(`${AGENCY}: no ad in the VAST (no-fill)`)) });
+    await addFromUrl();
+    change('[data-field="tag-vars"]', 'price = ¥980');
+    const before = tags()[0];
+    for (const reason of ['HTTP 404', 'HTTP 404', 'no ad in the VAST (no-fill)']) {
+      click('resync');
+      await vi.waitFor(() => expect(text('[role=alert]')).toContain(reason));
+      expect(tags()[0]).toBe(before);
+      expect(app.ui().tag).toBe('tag-1');
+      click('dismiss-error');
+    }
+    expect(calls).toHaveLength(4);
+  });
+
+  test('re-sync replaces only the snapshot', async () => {
+    const newer = plainSnapshot({ takenAt: '2026-12-01T00:00:00.000Z' });
+    newer.linear.duration = 15;
+    mount({ snapshot: answering(plainSnapshot(), newer) });
+    await addFromUrl();
+    change('[data-field="tag-name"]', 'News');
+    change('[data-field="tag-id"]', 'news');
+    change('[data-field="tag-click"]', 'https://brand.example/news');
+    change('[data-field="tag-impressions"]', 'https://extra.example/imp');
+    change('[data-field="tag-vars"]', 'price = ¥980');
+    const before = tags()[0];
+    click('resync');
+    await vi.waitFor(() => expect(tags()[0].snapshot).toBe(newer));
+    expect(calls[1]).toEqual([{ url: AGENCY }, { pasted: {} }]);
+    expect(tags()[0]).toEqual({ id: 'news', name: 'News', clickThrough: 'https://brand.example/news', extraImpressions: ['https://extra.example/imp'], variables: { price: '¥980' }, snapshot: newer });
+    expect(app.ui().tag).toBe('news');
+    expect(text('.properties')).toContain('15 s');
+    app.store.undo(); // one step
+    expect(tags()[0]).toBe(before);
+  });
+
+  test('a snapshot that comes back after its tag was left changes nothing', async () => {
+    let arrive!: (s: Snapshot) => void;
+    mount({ snapshot: answering(new Promise<Snapshot>(r => { arrive = r; })) });
+    click('add-box');
+    click('add-tag');
+    change('[data-field="tag-url"]', AGENCY);
+    click('snapshot');
+    $<HTMLElement>('.layers-list [data-layer="box-1"]').click();
+    arrive(plainSnapshot());
+    await new Promise(r => setTimeout(r, 0));
+    expect(tags()).toEqual([]);
+    expect(app.ui()).toMatchObject({ selection: ['box-1'], tag: undefined });
+  });
+
+  test('tag fields commit, and refuse with the reason', async () => {
+    mount({ snapshot: answering(plainSnapshot(), plainSnapshot()) });
+    await addFromUrl();
+    await addFromUrl();
+    expect(app.ui().tag).toBe('tag-2');
+    change('[data-field="tag-vars"]', 'price = ¥980 = cheap\n\nstore=Shibuya');
+    expect(tags()[1].variables).toEqual({ price: '¥980 = cheap', store: 'Shibuya' });
+    change('[data-field="tag-vars"]', 'oops');
+    expect(text('[role=alert]').trim()).toBe('Line 1: write name = value ×');
+    expect(tags()[1].variables).toEqual({ price: '¥980 = cheap', store: 'Shibuya' });
+    expect($<HTMLTextAreaElement>('[data-field="tag-vars"]').value).toBe('price = ¥980 = cheap\nstore = Shibuya');
+    change('[data-field="tag-id"]', 'tag-1');
+    expect(text('[role=alert]')).toContain('Another tag already uses the file name vast/tag-1.xml');
+    expect($<HTMLInputElement>('[data-field="tag-id"]').value).toBe('tag-2');
+    const steps = app.store.version;
+    change('[data-field="tag-id"]', 'news');
+    expect(app.store.version).toBe(steps + 1); // one undo step
+    expect(app.ui().tag).toBe('news');
+    expect($('[role=alert]')).toBeNull();
+    expect(parseProject(serializeProject(app.store.state))).toEqual(app.store.state);
+    click('delete-tag');
+    expect(tags().map(t => t.id)).toEqual(['tag-1']);
+    expect(app.ui().tag).toBeUndefined();
+  });
+
+  test('checks show on the tag and as a count in the list', async () => {
+    const short = plainSnapshot();
+    short.linear.duration = 20;
+    mount({ snapshot: answering(short) });
+    click('add-text');
+    change('[data-field="text"]', 'Now {price}');
+    change('[data-field="out"]', '10');
+    await addFromUrl();
+    expect([...root.querySelectorAll('.properties .checks li')].map(li => li.textContent)).toEqual([
+      "the tag's video is 20 s; the creative was designed on 30 s", 'the creative uses {price}; this tag has no value for it',
+    ]);
+    expect($('[data-tag="tag-1"]').dataset.warnings).toBe('2');
+    change('[data-field="tag-vars"]', 'price = ¥980');
+    expect($('[data-tag="tag-1"]').dataset.warnings).toBe('1');
+  });
+
+  test('selecting a tag clears the layer and event selection, and the other way round', async () => {
+    mount({ snapshot: answering(plainSnapshot()) });
+    click('add-box');
+    change('[data-field="add-event"]', 'pause');
+    await addFromUrl();
+    expect(app.ui()).toMatchObject({ selection: [], event: undefined, tag: 'tag-1' });
+    expect($('.properties [data-field="tag-name"]')).not.toBeNull();
+    $<HTMLElement>('.layers-list [data-layer="box-1"]').click();
+    expect(app.ui()).toMatchObject({ selection: ['box-1'], event: undefined, tag: undefined });
+    expect($('.properties [data-field="tag-name"]')).toBeNull();
+    expect($('.properties [data-field="x"]')).not.toBeNull();
+    $('[data-tag="tag-1"]').click();
+    expect(app.ui()).toMatchObject({ selection: [], event: undefined, tag: 'tag-1' });
+    press('[data-event="pause-1"]');
+    expect(app.ui()).toMatchObject({ selection: [], event: 'pause-1', tag: undefined });
+    $('[data-tag="tag-1"]').click();
+    expect(app.ui()).toMatchObject({ selection: [], event: undefined, tag: 'tag-1' });
+    key('Delete'); // a selected tag is not deleted by a key
+    expect(tags()).toHaveLength(1);
+    expect(app.store.state.creative.layers).toHaveLength(1);
+    $('[data-tag="tag-1"]').click(); // the selected tag again: closed
+    expect(app.ui().tag).toBeUndefined();
+  });
+
+  test('tags survive save and open, and open closes the tag panel', async () => {
+    mount({ snapshot: answering(plainSnapshot()), pickFile: async () => fileOf(downloads[0][1] as string) });
+    await addFromUrl();
+    change('[data-field="tag-vars"]', 'price = <b>¥980</b>');
+    click('save');
+    const saved = app.store.state;
+    click('new');
+    click('open');
+    await vi.waitFor(() => expect(tags()).toHaveLength(1));
+    expect(app.store.state).toEqual(saved);
+    expect(app.ui().tag).toBeUndefined();
+    expect($('[data-tag="tag-1"]')).not.toBeNull();
+  });
+
+  test("use this video as the reference; the preview fills the selected tag's variables", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    const probeVideo = vi.fn(async () => ({ width: 640, height: 360, duration: 30 }));
+    mount({ snapshot: answering(plainSnapshot()), probeVideo });
+    click('add-text');
+    change('[data-field="text"]', 'Now {price}');
+    await addFromUrl();
+    change('[data-field="tag-vars"]', 'price = <i>¥980</i>');
+    click('use-reference');
+    await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
+    expect(probeVideo).toHaveBeenCalledWith('https://cdn.agency.example/spring.mp4');
+    expect(app.store.state.reference).toMatchObject({ url: 'https://cdn.agency.example/spring.mp4', name: 'spring.mp4' });
+    expect(app.ui().tag).toBe('tag-1'); // still on the tag
+
+    const shown = () => $('.canvas .cuelay-preview [data-layer="text-1"]');
+    click('preview');
+    await vi.waitFor(() => expect(shown()?.textContent).toBe('Now <i>¥980</i>'));
+    expect($('.canvas .cuelay-preview i')).toBeNull();
+    click('preview');
+    $<HTMLElement>('.layers-list [data-layer="text-1"]').click(); // no tag selected: as written
+    click('preview');
+    await vi.waitFor(() => expect(shown()?.textContent).toBe('Now {price}'));
+    click('preview');
+    vi.restoreAllMocks();
+  });
 });

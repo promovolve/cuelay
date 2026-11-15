@@ -74,7 +74,7 @@ function color(name: string, label: string, value: string, apply: (v: string) =>
     <input type="color" data-field=${name} .value=${live(hex(value))} @change=${(e: Event) => apply(control(e).value)}></label>`;
 }
 
-const section = (title: string, body: unknown): TemplateResult => html`<section class="props"><h3>${title}</h3>${body}</section>`;
+export const section = (title: string, body: unknown): TemplateResult => html`<section class="props"><h3>${title}</h3>${body}</section>`;
 
 /** A text field that must not be left empty. */
 function label(name: string, title: string, value: string, empty: string, apply: (v: string) => void): TemplateResult {

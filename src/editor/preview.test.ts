@@ -161,6 +161,18 @@ test('destroy leaves nothing behind', async () => {
   expect(host.querySelectorAll('.cuelay-preview')).toHaveLength(1);
 });
 
+test("the preview fills the selected tag's variables", async () => {
+  const creative = fixture();
+  creative.layers[0].timing = { in: 0, out: 5 };
+  creative.layers[0].content = { ...creative.layers[0].content, text: 'Now {price}' } as Layer['content'];
+  preview = mountPreview(host, { creative, videoUrl: 'https://cdn.example/v.mp4', log: line => { log.push(line); }, adParameters: '{"vars":{"price":"¥980"}}' });
+  await flush();
+  expect(layer('t1').textContent).toBe('Now ¥980');
+  preview.destroy();
+  await start(creative); // no tag: the text shows as written
+  expect(layer('t1').textContent).toBe('Now {price}');
+});
+
 test('destroy before the session is up sends nothing more', async () => {
   preview = mountPreview(host, { creative: fixture(), videoUrl: 'https://cdn.example/v.mp4', log: line => { log.push(line); } });
   preview.destroy();

@@ -1,5 +1,14 @@
 // @vitest-environment jsdom
-import { parseTime, readVast, VastError } from './vast';
+import { parseTime, readVast, VastError, verificationSummary } from './vast';
+
+test('verificationSummary', () => {
+  const l = readVast(INLINE);
+  expect(verificationSummary(l.m.verifications[0])).toEqual({ vendor: 'inline-vendor', scripts: ['https://verify.example/inline.js'] });
+  expect(verificationSummary('<Verification><JavaScriptResource> https://a.example/a.js </JavaScriptResource><JavaScriptResource/><ExecutableResource>x</ExecutableResource></Verification>'))
+    .toEqual({ vendor: 'unknown vendor', scripts: ['https://a.example/a.js'] });
+  expect(verificationSummary('<Verification vendor="v"/>')).toEqual({ vendor: 'v', scripts: [] });
+  expect(verificationSummary('not xml <')).toEqual({ vendor: 'unknown vendor', scripts: [] });
+});
 import { INLINE, INLINE_URL, WRAPPER } from './fixtures';
 
 test('reads an inline linear', () => {

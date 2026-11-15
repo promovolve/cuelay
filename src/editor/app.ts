@@ -4,18 +4,24 @@ import { html, nothing, render } from 'lit-html';
 import { isHttpUrl } from '../protocol/messages';
 import { emptyProject, parseProject, serializeProject, type Project, type ReferenceVideo } from '../project/project';
 import type { Content, PlayerEvent } from '../creative/creative';
-import { addAsset, addEvent, addLayer, deleteEvent, deleteLayers, duplicateLayers, moveLayers, setReference, updateLayer } from './actions';
+import { FetchError, snapshot as takeSnapshot, type Snapshot } from '../vast/snapshot';
+import { tagAdParameters } from '../vast/write';
+import { addAsset, addEvent, addLayer, addTag, deleteEvent, deleteLayers, duplicateLayers, moveLayers, setReference, updateLayer, updateTag } from './actions';
 import { FRAME_SIZES, mountCanvas, shownCreative } from './canvas';
 import * as files from './files';
 import { layersPanel, type PanelEvents } from './layers-panel';
 import { mountPreview } from './preview';
 import { properties } from './properties';
 import { Store } from './store';
+import { tagPanel, tagsList, type Source, type TagEvents } from './tags';
 import { mountTimeline } from './timeline';
 
 export type FrameSize = 'design' | 'small' | 'large' | 'fullscreen' | 'vertical';
-/** `event` is the selected Player event: either layers are selected or an event is, never both. */
-export type Ui = { selection: string[]; time: number; frame: FrameSize; event?: string; preview?: boolean; error?: string };
+/**
+ * `event` is the selected Player event and `tag` the selected tag ('' is the new-tag form): layers are
+ * selected, or an event is, or a tag is, never two of them.
+ */
+export type Ui = { selection: string[]; time: number; frame: FrameSize; event?: string; tag?: string; preview?: boolean; error?: string };
 /** Stand-ins for the browser's dialogs and video element, for tests. */
 export type AppDeps = {
   download?: (name: string, text: string) => void;
@@ -23,6 +29,7 @@ export type AppDeps = {
   confirm?: (message: string) => boolean;
   probeVideo?: (src: string) => Promise<{ width: number; height: number; duration: number }>;
   imageSize?: (file: File) => Promise<{ width: number; height: number }>;
+  snapshot?: typeof takeSnapshot;
 };
 
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', woff2: 'font/woff2' };
@@ -36,6 +43,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   const confirm = deps.confirm ?? ((m: string) => window.confirm(m));
   const probeVideo = deps.probeVideo ?? files.probeVideo;
   const imageSize = deps.imageSize ?? files.imageSize;
+  const snapshot = deps.snapshot ?? takeSnapshot;
 
   const store = new Store<Project>(emptyProject());
   let ui: Ui = { selection: [], time: 0, frame: 'design' };
@@ -45,8 +53,9 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
 
   const setUi = (u: Partial<Ui>): void => {
     ui = { ...ui, ...u };
-    if (u.selection?.length) ui.event = undefined;
-    else if (u.event !== undefined) ui.selection = [];
+    if (u.selection?.length) ui.event = ui.tag = undefined;
+    else if (u.event !== undefined) { ui.selection = []; ui.tag = undefined; }
+    else if (u.tag !== undefined) { ui.selection = []; ui.event = undefined; }
     draw();
   };
   const report = (e: unknown): void => setUi({ error: e instanceof Error ? e.message : String(e) });
@@ -93,8 +102,10 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     if (url === null) return;
     previewLog = [];
     setUi({ preview: true }); // drawn first: the canvas column is the preview's now
+    // With a tag selected, the preview runs as that tag's VAST would: its text variables and skip offset.
+    const tag = store.state.tags.find(t => t.id === ui.tag);
     preview = mountPreview(root.querySelector<HTMLElement>('.canvas')!, {
-      creative: shownCreative(store.state.creative, assetUrl), videoUrl: url,
+      creative: shownCreative(store.state.creative, assetUrl), videoUrl: url, adParameters: tag && JSON.stringify(tagAdParameters(tag)),
       log: line => { previewLog = [...previewLog.slice(-199), line]; draw(); },
     });
     preview.refuse(refusing);
@@ -208,6 +219,47 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     refer({ name: decodeURIComponent(new URL(url).pathname.split('/').pop() || url), ...size, url });
   }
 
+  /**
+   * The snapshot being taken for the tag in the panel (`tag` is ui.tag). Not undoable, and dropped when the
+   * panel shows another tag. `pasted` gains a URL each time the browser could not fetch a level of the
+   * wrapper chain and the user pasted that level's XML.
+   */
+  type Setup = { tag: string | undefined; busy: boolean; source?: Source; blocked?: string; pasted: Record<string, string> };
+  let setup: Setup = { tag: undefined, busy: false, pasted: {} };
+  /** A new tag from its first snapshot (ui.tag is ''), or a re-sync that replaces only the tag's snapshot. One undo step. */
+  async function snap(source: Source, pasted: Record<string, string> = {}): Promise<void> {
+    const id = ui.tag;
+    if (id === undefined || setup.busy) return;
+    if ('url' in source && !isHttpUrl(source.url)) throw new Error('The VAST URL must be an http(s) URL.');
+    if ('xml' in source && !source.xml.trim()) throw new Error('Paste the VAST XML first.');
+    const before = setup;
+    const mine: Setup = (setup = { tag: id, busy: true, source, pasted });
+    draw();
+    let s: Snapshot;
+    try {
+      s = await snapshot(source, { pasted });
+    } catch (e) {
+      if (setup !== mine) return; // the panel shows another tag by now
+      // A level the browser can't fetch: ask for its XML. Anything else: back to where it was.
+      setup = e instanceof FetchError ? { ...mine, busy: false, blocked: e.url } : { ...before, busy: false };
+      throw e; // to the banner, with the reason
+    }
+    if (setup !== mine) return;
+    setup = { tag: id, busy: false, pasted: {} };
+    const made = id === '' ? addTag(store.state, s) : { project: store.state, id };
+    // parseTag checks the agency's snapshot too, so a tag the saved file could not hold is never committed.
+    const next = updateTag(made.project, made.id, t => ({ ...t, snapshot: s }));
+    if ('error' in next) { draw(); throw new Error(`The snapshot can't be used: ${next.error}`); }
+    store.commit(() => next);
+    setUi({ tag: made.id });
+  }
+  function paste(xml: string): Promise<void> {
+    const { source, blocked } = setup;
+    if (!source || blocked === undefined) return Promise.resolve();
+    if (!xml.trim()) throw new Error('Paste the VAST XML first.');
+    return snap(source, { ...setup.pasted, [blocked]: xml });
+  }
+
   function onKey(e: KeyboardEvent): void {
     if (ui.preview) return; // nothing is edited while previewing
     // A field keeps its keys. A layer row's name is read-only until it is being renamed.
@@ -256,6 +308,14 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     select: ids => setUi({ selection: ids }),
     commit: f => store.commit(f),
     replaceImage: id => run(() => replaceImage(id))(),
+  };
+  const tagEvents: TagEvents = {
+    select: tag => setUi({ tag }),
+    commit: f => store.commit(f),
+    refuse: message => setUi({ error: message }),
+    snapshot: source => run(() => snap(source))(),
+    paste: xml => run(async () => paste(xml))(),
+    useReference: url => run(() => referenceUrl(url))(),
   };
 
   function view() {
@@ -320,15 +380,16 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
         </div>`}
       ${ui.preview ? html`<ol class="preview-log" aria-label="What the player did">${previewLog.map(line => html`<li>${line}</li>`)}</ol>` : nothing}
       <main class="columns">
-        <aside class="panel layers" aria-label="Layers" ?inert=${!!ui.preview}>${layersPanel(p, ui, panel)}</aside>
+        <aside class="panel layers" aria-label="Layers" ?inert=${!!ui.preview}>${layersPanel(p, ui, panel)}${tagsList(p, ui, tagEvents)}</aside>
         <section class="canvas" aria-label="Canvas" ?data-previewing=${!!ui.preview}></section>
-        <aside class="panel properties" aria-label="Properties" ?inert=${!!ui.preview}>${properties(p, ui, panel)}</aside>
+        <aside class="panel properties" aria-label="Properties" ?inert=${!!ui.preview}>${ui.tag === undefined ? properties(p, ui, panel) : tagPanel(p, ui, setup, tagEvents)}</aside>
       </main>
       <footer class="timeline-row" aria-label="Timeline" ?inert=${!!ui.preview}></footer>`;
   }
   let canvas: ReturnType<typeof mountCanvas> | undefined;
   let timeline: ReturnType<typeof mountTimeline> | undefined;
   function draw(): void {
+    if (setup.tag !== ui.tag) setup = { tag: ui.tag, busy: false, pasted: {} }; // another tag: a snapshot still running is dropped
     render(view(), root);
     canvas?.update();
     timeline?.update();
@@ -337,12 +398,13 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   }
 
   const off = store.subscribe(() => {
-    // A selection never names a layer or an event that is gone (undo, delete), the playhead never passes
-    // the end, and a message about something that failed does not outlive the next change.
+    // A selection never names a layer, an event or a tag that is gone (undo, delete), the playhead never
+    // passes the end, and a message about something that failed does not outlive the next change.
     const { layers, events, duration } = store.state.creative;
     stopPreview();
     ui = {
       ...ui, selection: ui.selection.filter(id => layers.some(l => l.id === id)), event: events.some(e => e.id === ui.event) ? ui.event : undefined,
+      tag: ui.tag === '' || store.state.tags.some(t => t.id === ui.tag) ? ui.tag : undefined,
       time: Math.min(ui.time, duration), error: undefined,
     };
     draw();
