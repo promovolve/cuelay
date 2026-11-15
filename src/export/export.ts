@@ -19,12 +19,19 @@ const ASSET = /^assets\/[\w.-]+$/;
 // Exact origins with credentials work whether or not IMA sends cookies; "*" fails a credentialed fetch.
 const ORIGIN_RULE = 'both https://imasdk.googleapis.com and http://imasdk.googleapis.com with credentials (Access-Control-Allow-Origin set to the request Origin when it is one of these, and Access-Control-Allow-Credentials: true)';
 
-function checkBase(s: string): void {
+/** Why `s` can't be the base URL the bundle is hosted at; undefined when it can. */
+export function baseUrlProblem(s: string): string | undefined {
   let u: URL;
-  try { u = new URL(s); } catch { throw new ExportError('baseUrl: not a URL'); }
+  try { u = new URL(s); } catch { return 'not a URL'; }
   const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
-  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) throw new ExportError('baseUrl: must be https (http only for localhost)');
-  if (u.search || u.hash || !s.endsWith('/')) throw new ExportError('baseUrl: must end with "/" and have no query or hash');
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) return 'must be https (http only for localhost)';
+  if (u.search || u.hash || !s.endsWith('/')) return 'must end with "/" and have no query or hash';
+  return undefined;
+}
+
+function checkBase(s: string): void {
+  const problem = baseUrlProblem(s);
+  if (problem) throw new ExportError(`baseUrl: ${problem}`);
 }
 
 export function exportBundle(i: ExportInput, runtimeJs: string = runtime): Map<string, string | Uint8Array> {

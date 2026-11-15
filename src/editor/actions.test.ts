@@ -1,9 +1,11 @@
 import {
   addAsset, addEvent, addLayer, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventProblem, eventWindow, moveLayers, reorder,
   setBox, setReference, setTiming, updateEvent, updateLayer,
+  addTag, deleteTag, setBaseUrl, updateTag,
 } from './actions';
 import type { PlayerEvent } from '../creative/creative';
-import { emptyProject, type Project } from '../project/project';
+import { emptyProject, parseProject, serializeProject, type Project } from '../project/project';
+import { plainSnapshot } from '../vast/fixtures';
 import { parseCreative } from '../creative/creative';
 
 function deepFreeze<T>(v: T): T {
@@ -256,4 +258,63 @@ test('bindLayer to an event and back; a marquee stays on the timeline', () => {
   p = bindLayer(p, 'box-2', null);
   expect(layer(p, 'box-2').timing).toEqual({ in: 4, out: 7 });
   expect(bindLayer(p, 'box-3', null)).toEqual(p); // already on the timeline
+});
+
+describe('tags', () => {
+  /** A frozen project with tag-1 and tag-2. */
+  const two = (): Project => deepFreeze(addTag(addTag(emptyProject(), plainSnapshot()).project, plainSnapshot()).project);
+  const reopens = (p: Project) => expect(parseProject(serializeProject(p))).toEqual(p);
+  const tagOk = (r: Project | { error: string }): Project => { if ('error' in r) throw new Error(r.error); return r; };
+
+  test('addTag numbers tags; ids are never reused', () => {
+    const a = addTag(emptyProject(), plainSnapshot());
+    expect(a.project.tags).toEqual([{ id: 'tag-1', name: 'Tag 1', snapshot: plainSnapshot(), extraImpressions: [] }]);
+    const b = addTag(a.project, plainSnapshot());
+    expect([a.id, b.id]).toEqual(['tag-1', 'tag-2']);
+    const c = addTag(deleteTag(b.project, 'tag-1'), plainSnapshot());
+    expect(c.project.tags.map(t => [t.id, t.name])).toEqual([['tag-2', 'Tag 2'], ['tag-3', 'Tag 3']]);
+  });
+
+  test('updateTag refuses what the file could not hold', () => {
+    const p = two();
+    expect(updateTag(p, 'tag-1', t => ({ ...t, id: 'Bad Id' }))).toEqual({ error: 'must be lower-case letters, digits and dashes' });
+    expect(updateTag(p, 'tag-1', t => ({ ...t, id: 'tag-2' }))).toEqual({ error: 'Another tag already uses the file name vast/tag-2.xml' });
+    expect(updateTag(p, 'tag-1', t => ({ ...t, clickThrough: 'javascript:alert(1)' }))).toEqual({ error: 'must be an http(s) URL' });
+    expect(updateTag(p, 'tag-1', t => ({ ...t, variables: { 'a b': 'x' } }))).toEqual({ error: '"a b" is not a variable name' });
+    expect(updateTag(p, 'tag-1', t => ({ ...t, extraImpressions: [''] }))).toEqual({ error: 'must not be empty' });
+    expect(updateTag(p, 'nope', t => ({ ...t, name: 'x' }))).toBe(p);
+  });
+
+  test('every tag action leaves a project that reopens', () => {
+    let p = two();
+    const other = p.tags[1];
+    reopens(p);
+    const edits: ((t: Project['tags'][0]) => Project['tags'][0])[] = [
+      t => ({ ...t, name: 'News <site>' }),
+      t => ({ ...t, id: 'news-site' }),
+      t => ({ ...t, clickThrough: 'https://brand.example/a?cb=[CACHEBUSTING]' }),
+      t => ({ ...t, extraImpressions: ['https://extra.example/imp?cb=[CACHEBUSTING]'] }),
+      t => ({ ...t, variables: Object.fromEntries([['price', '<b>¥980</b> ]]>'], ['__proto__', 'x'], ['toString', 'y']]) }),
+    ];
+    for (const f of edits) {
+      p = deepFreeze(tagOk(updateTag(p, p.tags[0].id, f)));
+      reopens(p);
+    }
+    expect(p.tags[0]).toMatchObject({ id: 'news-site', name: 'News <site>', extraImpressions: ['https://extra.example/imp?cb=[CACHEBUSTING]'] });
+    expect(Object.keys(p.tags[0].variables!)).toEqual(['price', '__proto__', 'toString']);
+    expect(p.tags[1]).toBe(other); // the other tag is shared, not copied
+    p = tagOk(setBaseUrl(p, 'https://cdn.example/c/'));
+    reopens(p);
+    p = deleteTag(deepFreeze(p), 'news-site');
+    expect(p.tags.map(t => t.id)).toEqual(['tag-2']);
+    reopens(p);
+  });
+
+  test('setBaseUrl', () => {
+    const p = two();
+    expect(setBaseUrl(p, 'http://cdn.example/c/')).toEqual({ error: 'must be https (http only for localhost)' });
+    expect(setBaseUrl(p, 'https://cdn.example/c')).toEqual({ error: 'must end with "/" and have no query or hash' });
+    expect((setBaseUrl(p, 'https://cdn.example/c/') as Project).baseUrl).toBe('https://cdn.example/c/');
+    expect((setBaseUrl(p, '') as Project).baseUrl).toBe('');
+  });
 });

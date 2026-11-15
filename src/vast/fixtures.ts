@@ -85,6 +85,24 @@ export const WRAPPER = `<?xml version="1.0" encoding="UTF-8"?>
   </Ad>
 </VAST>`;
 
+/** A hand-built snapshot for tests without an XML parser: a 30 s, 640×360 MP4, skippable at 5 s, one impression. */
+export function plainSnapshot(over: Partial<Snapshot> = {}): Snapshot {
+  return {
+    source: { url: 'https://agency.example/vast.xml' }, takenAt: '2026-11-15T00:00:00.000Z',
+    linear: {
+      adSystem: 'Agency AS', adTitle: 'Spring campaign', duration: 30, skipOffset: 5, clickThrough: 'https://brand.example/landing',
+      mediaFiles: [{ url: 'https://cdn.agency.example/spring.mp4', attrs: { type: 'video/mp4', width: '640', height: '360' } }],
+    },
+    m: {
+      impressions: ['https://track.agency.example/imp?cb=[CACHEBUSTING]'], errors: [], clickTracking: [],
+      tracking: [{ event: 'start', url: 'https://track.agency.example/start' }],
+      viewable: { viewable: [], notViewable: [], undetermined: [] }, verifications: [],
+    },
+    notes: [],
+    ...over,
+  };
+}
+
 /** A snapshot of INLINE, built without fetching (jsdom tests only: it parses XML). */
 export function snapshotFixture(over: Partial<Snapshot> = {}): Snapshot {
   const l = readVast(INLINE);

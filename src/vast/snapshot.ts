@@ -16,6 +16,12 @@ export type SnapshotDeps = {
   pasted?: Record<string, string>;
 };
 
+/** The browser could not fetch `url` (CORS, offline, an HTTP error): the one failure pasting that URL's XML gets past. */
+export class FetchError extends VastError {
+  override name = 'FetchError';
+  constructor(readonly url: string, message: string) { super(message); }
+}
+
 export const MAX_WRAPPERS = 5;
 
 async function defaultFetch(url: string): Promise<string> {
@@ -58,7 +64,7 @@ export async function snapshot(source: { url: string } | { xml: string }, deps: 
     try {
       return await fetchText(target);
     } catch (e) {
-      throw new VastError(`fetch ${url}: ${e instanceof Error ? e.message : String(e)} (paste its XML to continue)`);
+      throw new FetchError(url, `fetch ${url}: ${e instanceof Error ? e.message : String(e)} (paste its XML to continue)`);
     }
   }
 

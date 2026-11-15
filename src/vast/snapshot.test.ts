@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { MAX_WRAPPERS, snapshot } from './snapshot';
+import { FetchError, MAX_WRAPPERS, snapshot } from './snapshot';
 import { VastError } from './vast';
 import { INLINE, INLINE_URL, WRAPPER } from './fixtures';
 
@@ -87,4 +87,29 @@ test('notes from every level are kept', async () => {
   const pod = WRAPPER.replace('</Ad>', `</Ad>${ad}`);
   const s = await snapshot({ url: TAG }, { fetchText: fetcher({ [TAG]: pod, [INLINE_URL]: INLINE }).fetchText, now });
   expect(s.notes).toEqual([expect.stringMatching(/2 ads/)]);
+});
+
+test('a blocked fetch names its URL, and pasting it resumes the chain', async () => {
+  const fetchText = (url: string) => (url === TAG ? Promise.resolve(WRAPPER) : Promise.reject(new Error('Failed to fetch')));
+  const e = await snapshot({ url: TAG }, { fetchText }).catch(x => x);
+  expect(e).toBeInstanceOf(FetchError);
+  expect(e).toBeInstanceOf(VastError);
+  expect(e.url).toBe(INLINE_URL);
+  expect(e.message).toBe(`fetch ${INLINE_URL}: Failed to fetch (paste its XML to continue)`);
+  const s = await snapshot({ url: TAG }, { fetchText, pasted: { [INLINE_URL]: INLINE } });
+  expect(s.m.impressions).toContain('https://dsp.example/imp'); // the wrapper's, kept
+});
+
+test('a blocked fetch names the URL as the VAST wrote it, macros unfilled', async () => {
+  const next = 'https://agency.example/inline.xml?cb=[CACHEBUSTING]';
+  const fetchText = (url: string) => (url === TAG ? Promise.resolve(wrapperTo(next)) : Promise.reject(new Error('Failed to fetch')));
+  const e = await snapshot({ url: TAG }, { fetchText }).catch(x => x);
+  expect(e.url).toBe(next);
+  expect((await snapshot({ url: TAG }, { fetchText, pasted: { [e.url]: INLINE } })).m.impressions).toHaveLength(3);
+});
+
+test('an XML problem is not a FetchError', async () => {
+  const e = await snapshot({ xml: '<VAST version="4.2"/>' }).catch(x => x);
+  expect(e).toBeInstanceOf(VastError);
+  expect(e).not.toBeInstanceOf(FetchError);
 });

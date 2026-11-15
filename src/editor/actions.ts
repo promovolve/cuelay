@@ -1,7 +1,10 @@
 // Every change the editor makes to a project: pure functions that return a new project and share
 // what did not change (undo keeps the old one).
 import type { Box, Content, Layer, PlayerEvent, TextStyle } from '../creative/creative';
+import { baseUrlProblem } from '../export/export';
 import type { Project, ReferenceVideo } from '../project/project';
+import type { Snapshot } from '../vast/snapshot';
+import { parseTag, TagError, type Tag } from '../vast/tag';
 
 export const MIN_SIZE = 8;
 const DUPLICATE_OFFSET = 16;
@@ -190,4 +193,38 @@ export function bindLayer(p: Project, id: string, eventId: string | null): Proje
     const e = 'event' in l.timing ? event(l.timing.event) : undefined;
     return e ? { ...l, timing: eventWindow(p, e) } : l;
   });
+}
+
+// Tags. A tag exists only once its first snapshot worked, and every edit is checked with parseTag, so the
+// saved file always reopens.
+
+export function addTag(p: Project, s: Snapshot): { project: Project; id: string } {
+  const n = nextNumber(p.tags);
+  const tag: Tag = { id: `tag-${n}`, name: `Tag ${n}`, snapshot: s, extraImpressions: [] };
+  return { project: { ...p, tags: [...p.tags, tag] }, id: tag.id };
+}
+
+export function updateTag(p: Project, id: string, f: (t: Tag) => Tag): Project | { error: string } {
+  const old = p.tags.find(t => t.id === id);
+  if (!old) return p;
+  const tag = f(old);
+  try {
+    parseTag(tag, 'tag');
+  } catch (e) {
+    if (!(e instanceof TagError)) throw e;
+    return { error: e.message.slice(e.message.indexOf(': ') + 2) };
+  }
+  // The id is the exported file name.
+  if (p.tags.some(t => t !== old && t.id === tag.id)) return { error: `Another tag already uses the file name vast/${tag.id}.xml` };
+  return { ...p, tags: p.tags.map(t => (t === old ? tag : t)) };
+}
+
+export function deleteTag(p: Project, id: string): Project {
+  return { ...p, tags: p.tags.filter(t => t.id !== id) };
+}
+
+/** '' (not chosen yet) or a URL the export accepts. */
+export function setBaseUrl(p: Project, url: string): Project | { error: string } {
+  const error = url ? baseUrlProblem(url) : undefined;
+  return error ? { error } : { ...p, baseUrl: url };
 }

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { exportBundle, ExportError, type ExportInput } from './export';
+import { baseUrlProblem, exportBundle, ExportError, type ExportInput } from './export';
 import { snapshotFixture } from '../vast/fixtures';
 import { fixture } from '../creative/fixture';
 import type { Tag } from '../vast/tag';
@@ -47,6 +47,15 @@ describe('rejects', () => {
     i.creative.fonts = [{ family: 'X', src: '../x.woff2' }];
     expect(() => exportBundle(i, 'js')).toThrow(/fonts\[0\]\.src/);
   });
+});
+
+test('baseUrlProblem says why, without the field name', () => {
+  expect(baseUrlProblem('https://cdn.example/c/')).toBeUndefined();
+  expect(baseUrlProblem('http://127.0.0.1:5173/export/')).toBeUndefined();
+  expect(baseUrlProblem('nope')).toBe('not a URL');
+  expect(baseUrlProblem('http://cdn.example/c/')).toBe('must be https (http only for localhost)');
+  expect(baseUrlProblem('https://cdn.example/c')).toBe('must end with "/" and have no query or hash');
+  expect(() => exportBundle(input({ baseUrl: 'nope' }), 'js')).toThrow('baseUrl: not a URL');
 });
 
 test('http localhost is allowed', () => {
