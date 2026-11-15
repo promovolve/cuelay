@@ -126,9 +126,9 @@ function one(p: Project, l: Layer, on: PanelEvents): TemplateResult {
           else set(x => { const { fill: _, ...rest } = x.style; return { ...x, style: rest }; });
         }}><span>Fill</span></label>
       ${s.fill === undefined ? nothing : color('fill', 'Fill colour', s.fill, v => style({ fill: v }))}
+      ${number('radius', 'Radius', s.radius ?? 0, { min: 0 }, n => style({ radius: n }))}
+      ${number('opacity', 'Opacity %', Math.round((s.opacity ?? 1) * 100), { min: 0, max: 100 }, n => style({ opacity: n / 100 }))}
       <div class="pair">
-        ${number('radius', 'Radius', s.radius ?? 0, { min: 0 }, n => style({ radius: n }))}
-        ${number('opacity', 'Opacity %', Math.round((s.opacity ?? 1) * 100), { min: 0, max: 100 }, n => style({ opacity: n / 100 }))}
         ${number('border-width', 'Border', s.borderWidth ?? 0, { min: 0 }, n => style({ borderWidth: n }))}
         ${color('border-color', 'Colour', s.borderColor ?? '#ffffff', v => style({ borderColor: v }))}
       </div>`)}
