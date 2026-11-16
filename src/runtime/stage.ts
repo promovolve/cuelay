@@ -95,7 +95,17 @@ export class Stage {
       const b = this.bands.get(l.id);
       if (b?.shrink.id !== shrinkId) continue;
       const r = bandRect(b.piece, b.layout, b.shrink.corner, scale);
-      Object.assign(this.els.get(l.id)!.style, { left: `${pct(r.x)}%`, top: `${pct(r.y)}%`, width: `${pct(r.w)}%`, height: `${pct(r.h)}%` });
+      // Percent edges fall between pixels, so two bands that meet each half-paint the edge pixel and the
+      // background shows as a hairline. The side band (unless full height) reaches 1px further from the video
+      // vertically, the bottom band (unless full width) horizontally: under its neighbour, never over the video.
+      const c = b.shrink.corner;
+      const grow = (b.piece === 'vertical' && r.h < 1) ? 'y' : (b.piece === 'horizontal' && r.w < 1) ? 'x' : '';
+      const edge = (at: number, size: number, far: boolean): [string, string] => grow && scale < 1
+        ? [far ? `${pct(at)}%` : `calc(${pct(at)}% - 1px)`, `calc(${pct(size)}% + 1px)`]
+        : [`${pct(at)}%`, `${pct(size)}%`];
+      const [left, width] = grow === 'x' ? edge(r.x, r.w, c.endsWith('left')) : [`${pct(r.x)}%`, `${pct(r.w)}%`];
+      const [top, height] = grow === 'y' ? edge(r.y, r.h, c.startsWith('top')) : [`${pct(r.y)}%`, `${pct(r.h)}%`];
+      Object.assign(this.els.get(l.id)!.style, { left, top, width, height });
     }
   }
 

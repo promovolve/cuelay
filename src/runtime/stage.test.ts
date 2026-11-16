@@ -265,6 +265,28 @@ describe('bands', () => {
     expect(root.querySelector('[data-layer=k]')).toBeNull();
   });
 
+  test('where two bands meet, one reaches 1px under the other (no hairline seam), never over the video', () => {
+    const s = make(); // top-left video, layout corner
+    s.video('shrink-1', 0.8);
+    expect(box('v')).toEqual({ left: '80%', top: '0%', width: '20%', height: 'calc(80% + 1px)' });
+    expect(box('h')).toEqual({ left: '0%', top: '80%', width: 'calc(80% + 1px)', height: '20%' });
+    expect(box('c')).toEqual({ left: '80%', top: '80%', width: '20%', height: '20%' });
+  });
+  test('mirrored for a bottom-right video', () => {
+    const c = fixture({ events: [{ id: 'shrink-1', type: 'shrink', at: 1, duration: 4, scale: 0.6, corner: 'bottom-right', layout: 'corner', fallback: 'skip' }] });
+    c.layers = [band('v', 'vertical'), band('h', 'horizontal')];
+    new Stage(c, root).video('shrink-1', 0.8);
+    expect(box('v')).toEqual({ left: '0%', top: 'calc(20% - 1px)', width: '20%', height: 'calc(80% + 1px)' });
+    expect(box('h')).toEqual({ left: 'calc(20% - 1px)', top: '0%', width: 'calc(80% + 1px)', height: '20%' });
+  });
+  test('a band that spans the frame has no neighbour to reach under', () => {
+    const c = fixture({ events: [{ id: 'shrink-1', type: 'shrink', at: 1, duration: 4, scale: 0.6, corner: 'top-left', fallback: 'skip' }] }); // vertical layout
+    c.layers = [band('v', 'vertical'), band('h', 'horizontal')];
+    new Stage(c, root).video('shrink-1', 0.8);
+    expect(box('v')).toEqual({ left: '80%', top: '0%', width: '20%', height: '100%' });
+    expect(box('h')).toEqual({ left: '0%', top: '80%', width: 'calc(80% + 1px)', height: '20%' });
+  });
+
   test('a band is empty and before until its shrink is granted', () => {
     const s = make();
     s.update(5, () => 'before');
@@ -274,7 +296,7 @@ describe('bands', () => {
   test('video() places the bands at the granted scale, in percentages', () => {
     const s = make();
     s.video('shrink-1', 0.8);
-    expect(box('v')).toEqual({ left: '80%', top: '0%', width: '20%', height: '80%' });
+    expect(box('v')).toEqual({ left: '80%', top: '0%', width: '20%', height: 'calc(80% + 1px)' }); // +1px: see the seam test
     s.update(2, () => 'on');
     expect(el('v').dataset.phase).toBe('on');
   });
