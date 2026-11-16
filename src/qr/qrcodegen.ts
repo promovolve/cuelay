@@ -20,8 +20,8 @@
  *   out of or in connection with the Software or the use or other dealings in the
  *   Software.
  *
- * Trimmed to byte mode at error correction level M, from tag v1.8.0 of
- * typescript-javascript/qrcodegen.ts (same algorithm, rewritten as one function).
+ * Rewritten after Nayuki's v1.8.0 algorithm (typescript-javascript/qrcodegen.ts), as one
+ * function, for byte mode at error correction level M only. Not a copy of the upstream file.
  */
 
 // Index = version (1..40), level M.

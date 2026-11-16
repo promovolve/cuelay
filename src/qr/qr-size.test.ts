@@ -1,6 +1,5 @@
 // Node environment: CompressionStream and Response are Node globals (no @types/node needed).
 import qrJs from 'virtual:cuelay-qr';
-import { QR_GLOBAL } from './main';
 
 const gzipSize = async (s: string) =>
   (await new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
@@ -16,12 +15,14 @@ test('the QR script is one small file with its licence', async () => {
 });
 
 test('evaluating it sets the global encoder', () => {
+  // Only the built script runs here (nothing imports src/qr/main.ts), so the global can only come from it.
   const g = globalThis as unknown as Record<string, unknown>;
+  delete g.cuelayQr;
   try {
     new Function(qrJs)();
-    expect(typeof g[QR_GLOBAL]).toBe('function');
-    expect((g[QR_GLOBAL] as (t: string) => boolean[][])('https://example.com/')).toHaveLength(25);
+    expect(typeof g.cuelayQr).toBe('function');
+    expect((g.cuelayQr as (t: string) => boolean[][])('https://example.com/')).toHaveLength(25);
   } finally {
-    delete g[QR_GLOBAL];
+    delete g.cuelayQr;
   }
 });

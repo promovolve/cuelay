@@ -14,7 +14,7 @@ const VASTS = readdirSync(ROOT + 'probe').filter(f => f.endsWith('.xml')).map(f 
 // `import js from 'virtual:<id>'`: `entry` as one minified IIFE (no chunks, no imports), for the export to
 // inline into overlay.html (§6.2: one small bundle). Two of them: the runtime, and the QR encoder (a
 // separate script so ads without a QR code do not carry it).
-const bundle = (id: string, entry: string, name: string): Plugin => ({
+const bundle = (id: string, entry: string, name: string, keepLegal = false): Plugin => ({
   name: id,
   resolveId: source => (source === `virtual:${id}` ? `\0${id}` : undefined),
   async load(loaded) {
@@ -22,8 +22,15 @@ const bundle = (id: string, entry: string, name: string): Plugin => ({
     const out = await build({
       configFile: false,
       logLevel: 'silent',
-      // Rolldown's own minifier, told to keep the /*! ... */ licence notices (it drops them otherwise).
-      build: { write: false, minify: false, rolldownOptions: { output: { minify: { codegen: { legalComments: 'inline' } } } }, lib: { entry: ROOT + entry, formats: ['iife'], name } },
+      // keepLegal (the QR bundle only): Rolldown's own minifier, told to keep the /*! ... */ licence notice
+      // (Vite's minify: true drops it). The runtime keeps minify: true so its output is unchanged.
+      build: {
+        write: false,
+        ...(keepLegal
+          ? { minify: false, rolldownOptions: { output: { minify: { codegen: { legalComments: 'inline' as const } } } } }
+          : { minify: true }),
+        lib: { entry: ROOT + entry, formats: ['iife'], name },
+      },
     });
     const chunks = (Array.isArray(out) ? out : [out]).flatMap(o => ('output' in o ? o.output : [])).filter(c => c.type === 'chunk');
     if (chunks.length !== 1) throw new Error(`${id} build gave ${chunks.length} chunks, want 1`);
@@ -32,7 +39,7 @@ const bundle = (id: string, entry: string, name: string): Plugin => ({
 });
 const bundles = (): Plugin[] => [
   bundle('cuelay-runtime', 'src/runtime/main.ts', 'cuelay'),
-  bundle('cuelay-qr', 'src/qr/main.ts', 'cuelayQrBundle'),
+  bundle('cuelay-qr', 'src/qr/main.ts', 'cuelayQrBundle', true),
 ];
 
 const TYPES: Record<string, string> = { '.xml': 'application/xml', '.html': 'text/html', '.txt': 'text/plain', '.png': 'image/png', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
