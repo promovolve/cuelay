@@ -31,13 +31,24 @@ export const bandsOf = (c: Creative, shrinkId: string): Layer[] =>
  */
 export function syncBands(c: Creative): Creative {
   const { width, height } = c.frame;
-  return {
+  const moved: Creative = {
     ...c,
     layers: c.layers.map(l => {
       const e = l.band && 'event' in l.timing ? c.events.find(x => x.id === (l.timing as { event: string }).event) : undefined;
       if (!l.band || e?.type !== 'shrink') return l;
       const r = bandRect(l.band, e.layout ?? 'vertical', e.corner, e.scale);
       return { ...l, box: { x: Math.round(r.x * width), y: Math.round(r.y * height), width: Math.max(1, Math.round(r.w * width)), height: Math.max(1, Math.round(r.h * height)), h: 'scale', v: 'scale' } };
+    }),
+  };
+  // What is in a band rides its box change (size kept); in a band that is gone or not its shrink's, it is just a layer.
+  return {
+    ...moved,
+    layers: moved.layers.map(l => {
+      if (l.inBand === undefined) return l;
+      const i = c.layers.findIndex(o => o.id === l.inBand), b = moved.layers[i];
+      const ev = (t: Layer['timing']) => ('event' in t ? t.event : undefined);
+      if (!b?.band || ev(b.timing) === undefined || ev(b.timing) !== ev(l.timing)) { const { inBand: _, ...rest } = l; return rest; }
+      return { ...l, box: { ...l.box, x: l.box.x + b.box.x - c.layers[i].box.x, y: l.box.y + b.box.y - c.layers[i].box.y } };
     }),
   };
 }

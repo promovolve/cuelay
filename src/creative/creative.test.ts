@@ -89,6 +89,27 @@ describe('parseCreative bands', () => {
     const c = withBand({ event: 's' }, 'corner', [{ ...shrink('s', 5, 6), layout: 'corner' }]);
     expect(parseCreative(c)).toEqual(c);
   });
+  test('accepts a layer in a band of its shrink', () => {
+    const c = fixture({ events: [{ ...shrink('s', 5, 6), layout: 'corner' }] });
+    c.layers = [{ ...c.layers[0], id: 'b', band: 'vertical', timing: { event: 's' } }, { ...c.layers[0], id: 'k', inBand: 'b', timing: { event: 's' } }];
+    expect(() => parseCreative(c)).not.toThrow();
+  });
+  test.each([
+    ['no such layer', (c: Creative) => { c.layers[1].inBand = 'zz'; }],
+    ['not a band', (c: Creative) => { delete c.layers[0].band; }],
+    ['another shrink', (c: Creative) => { c.layers[1].timing = { event: 't' }; }],
+    ['on the timeline', (c: Creative) => { c.layers[1].timing = { in: 0, out: 1 }; }],
+  ])('refuses inBand: %s', (_, f) => {
+    const c = fixture({ events: [shrink('s', 5, 1), shrink('t', 8, 1)] });
+    c.layers = [{ ...c.layers[0], id: 'b', band: 'vertical', timing: { event: 's' } }, { ...c.layers[0], id: 'k', inBand: 'b', timing: { event: 's' } }];
+    f(c);
+    expect(() => parseCreative(c)).toThrow('layers[1].inBand: must name a band bound to the same shrink');
+  });
+  test('refuses a band in a band', () => {
+    const c = fixture({ events: [shrink('s', 5, 6)] });
+    c.layers = [{ ...c.layers[0], id: 'b', band: 'vertical', timing: { event: 's' } }, { ...c.layers[0], id: 'k', band: 'horizontal', inBand: 'b', timing: { event: 's' } }];
+    expect(() => parseCreative(c)).toThrow('layers[1].inBand: a band cannot be in a band');
+  });
 });
 
 test('a font may carry its weight range', () => {

@@ -55,3 +55,26 @@ test('syncBands sets boxes in frame px', () => {
   expect(out.layers[2].box).toEqual({ x: 600, y: 300, width: 400, height: 200, ...pin });
   expect(out.layers[3]).toBe(base);
 });
+
+test('syncBands moves what is in a band with it, size kept', () => {
+  const base = fixture().layers[0];
+  const ev = (scale: number): PlayerEvent => ({ id: 's', type: 'shrink', at: 1, duration: 5, scale, corner: 'top-left', layout: 'corner', fallback: 'skip' });
+  const band: Layer = { ...base, id: 'b', timing: { event: 's' }, band: 'vertical' };
+  const kid: Layer = { ...base, id: 'k', timing: { event: 's' }, inBand: 'b', box: { x: 700, y: 50, width: 100, height: 40, h: 'scale', v: 'scale' } };
+  const at6 = syncBands(fixture({ frame: { width: 1000, height: 500 }, events: [ev(0.6)], layers: [band, kid] }));
+  // the first sync moved kid from the fixture's band box; put it back so only the 0.6 -> 0.8 change is measured
+  const at8 = syncBands({ ...at6, events: [ev(0.8)], layers: [at6.layers[0], kid] });
+  expect(at8.layers[0].box.x).toBe(800);
+  expect(at8.layers[1].box).toEqual({ ...kid.box, x: 900 });
+});
+
+test('syncBands takes a layer out of a band that is gone or no longer a band', () => {
+  const base = fixture().layers[0];
+  const ev: PlayerEvent = { id: 's', type: 'shrink', at: 1, duration: 5, scale: 0.6, corner: 'top-left', layout: 'corner', fallback: 'skip' };
+  const kid: Layer = { ...base, id: 'k', timing: { event: 's' }, inBand: 'b' };
+  const gone = syncBands(fixture({ events: [ev], layers: [kid] }));
+  expect('inBand' in gone.layers[0]).toBe(false);
+  expect(gone.layers[0].box).toEqual(kid.box);
+  const plain = syncBands(fixture({ events: [ev], layers: [{ ...base, id: 'b', timing: { event: 's' } }, kid] }));
+  expect('inBand' in plain.layers[1]).toBe(false);
+});

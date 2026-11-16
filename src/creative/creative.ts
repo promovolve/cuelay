@@ -27,6 +27,8 @@ export type Layer = {
   style: BoxStyle; content: Content; click?: { url?: string };
   /** One piece of the L the shrunk video leaves; only on a layer bound to a shrink. Absent = a free layer. */
   band?: BandPiece;
+  /** Shown in this band: revealed and clipped with it. The box is in the frame, where it shows once the video has shrunk. */
+  inBand?: string;
 };
 export type BandPiece = 'vertical' | 'horizontal' | 'corner';
 /** Which piece owns the corner square: `vertical` (full height), `horizontal` (full width), `corner` (its own piece). */
@@ -220,10 +222,19 @@ export function parseCreative(v: unknown): Creative {
   });
 
   const layerIds = new Set<string>();
-  arr(c.layers, 'layers').forEach((x, i) => {
+  const parsed = arr(c.layers, 'layers').map((x, i) => {
     const l = layer(x, `layers[${i}]`, shrinks);
     if (layerIds.has(l.id as string)) fail(`layers[${i}].id`, `duplicate id "${l.id}"`);
     layerIds.add(l.id as string);
+    return l;
+  });
+  // Needs every layer, so after the loop.
+  parsed.forEach((l, i) => {
+    if (l.inBand === undefined) return;
+    const p = `layers[${i}].inBand`, id = str(l.inBand, p);
+    if (l.band !== undefined) fail(p, 'a band cannot be in a band');
+    const t = l.timing as Record<string, unknown>, b = parsed.find(o => o.id === id);
+    if (!('event' in t) || !b?.band || (b.timing as Record<string, unknown>).event !== t.event) fail(p, 'must name a band bound to the same shrink');
   });
   return v as Creative;
 }
