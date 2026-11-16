@@ -89,13 +89,13 @@ function newTag(setup: TagSetup, on: TagEvents): TemplateResult {
     <div class="tag-panel">
       <h2 class="props-title"><span>New tag</span></h2>
       ${section('Agency VAST', html`
+        <p class="note">The VAST is fetched once, now. Its video files and tracking URLs are copied into the export.</p>
         <label class="field stack"><span>VAST URL</span>
           <input type="url" data-field="tag-url" placeholder="https://…" spellcheck="false" @input=${typed} @change=${typed}></label>
         <button data-action="snapshot" ?disabled=${setup.busy || !ready} title=${ready ? '' : 'Enter the agency’s VAST URL (http or https)'}
           @click=${(e: Event) => on.snapshot({ url: fieldValue(e, 'tag-url').trim() })}>Take snapshot</button>
         ${pasteXml('or paste the VAST XML', setup, on)}
-        ${progress(setup, on)}
-        <p class="note">The VAST is fetched once, now. Its video files and tracking URLs are copied into the export.</p>`)}
+        ${progress(setup, on)}`)}
     </div>`;
 }
 
