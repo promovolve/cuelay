@@ -165,13 +165,20 @@ test('rename commits once on change, Escape cancels', () => {
   expect(store.version).toBe(1);
 });
 
-test('up/down/duplicate/delete', () => {
+test('Alt+Up/Down move a row, and it keeps the focus; duplicate; delete', () => {
   mount(three(), ['text-1']);
-  act('text-1', 'up');
+  expect(row('text-1').querySelector('[data-action="up"], [data-action="down"]')).toBeNull(); // dragged, or by keys: room for the name
+  expect(row('text-1').getAttribute('aria-keyshortcuts')).toBe('Alt+ArrowUp Alt+ArrowDown');
+  const alt = (id: string, key: string) => row(id).dispatchEvent(new KeyboardEvent('keydown', { key, altKey: true, bubbles: true, cancelable: true }));
+  row('text-1').focus();
+  expect(alt('text-1', 'ArrowUp')).toBe(false);
   expect(ids()).toEqual(['box-2', 'text-1', 'image-3']);
-  act('image-3', 'down');
+  expect(document.activeElement).toBe(row('text-1'));
+  alt('image-3', 'ArrowDown');
   expect(ids()).toEqual(['box-2', 'image-3', 'text-1']);
-  expect(ui.selection).toEqual(['text-1']); // a row's buttons do not select the row
+  alt('box-2', 'ArrowDown'); // already at the bottom
+  expect(store.version).toBe(2);
+  expect(ui.selection).toEqual(['text-1']); // moving a row does not select it
   act('box-2', 'duplicate');
   expect(ids()).toEqual(['box-2', 'box-4', 'image-3', 'text-1']);
   expect(ui.selection).toEqual(['box-4']);
@@ -691,7 +698,6 @@ describe('groups', () => {
   const groupAct = (action: string) => groupRow().querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!;
   const group = () => $<HTMLButtonElement>('.layers [data-action="group"]');
   const shiftClick = (el: HTMLElement) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
-  const disabled = (id: string, action: string) => row(id).querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!.disabled;
 
   test('a group shows as a row with its layers under it', () => {
     mount(lockup());
@@ -779,16 +785,19 @@ describe('groups', () => {
     expect(root.querySelector('.layers .in-group')).toBeNull();
   });
 
-  test("a member's up and down stop at the block's edges", () => {
+  test("a member's Alt+Up and Alt+Down stop at the block's edges; a group row moves its block", () => {
     mount(lockup());
-    expect([disabled('c', 'up'), disabled('c', 'down')]).toEqual([true, false]);
-    expect([disabled('b', 'up'), disabled('b', 'down')]).toEqual([false, true]);
-    expect([disabled('d', 'up'), disabled('d', 'down')]).toEqual([true, false]);
-    expect([disabled('a', 'up'), disabled('a', 'down')]).toEqual([false, true]);
-    act('b', 'up');
+    const alt = (li: HTMLElement, key: string) => li.dispatchEvent(new KeyboardEvent('keydown', { key, altKey: true, bubbles: true, cancelable: true }));
+    alt(row('c'), 'ArrowUp'); // top of its block
+    alt(row('b'), 'ArrowDown'); // bottom of its block
+    expect([ids(), store.version]).toEqual([['a', 'b', 'c', 'd'], 0]);
+    alt(row('b'), 'ArrowUp');
     expect(ids()).toEqual(['a', 'c', 'b', 'd']);
-    act('a', 'up');
+    alt(row('a'), 'ArrowUp');
     expect(ids()).toEqual(['c', 'b', 'a', 'd']);
+    alt(groupRow(), 'ArrowDown'); // the block is at the bottom
+    alt(groupRow(), 'ArrowUp');
+    expect(ids()).toEqual(['a', 'c', 'b', 'd']);
   });
 
   test('a selected group is named in the properties', () => {
@@ -895,7 +904,7 @@ describe('row drag', () => {
   test("a drag that starts on a row's button, or on a name being edited, does not start", () => {
     mount(lettered());
     stubRects();
-    row('d').querySelector('[data-action="up"]')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    row('d').querySelector('[data-action="duplicate"]')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     expect(drag('dragstart', row('d')).defaultPrevented).toBe(true);
     expect(drag('dragover', row('a'), 15).defaultPrevented).toBe(false);
     drag('drop', row('a'), 15);

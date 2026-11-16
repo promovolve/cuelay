@@ -79,14 +79,25 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
     if (e.key === 'Enter') input.blur(); // a blur with a changed value fires change
   };
   /** The parts every row has. `ids` is what a click on the row selects. */
-  const row = (ids: string[], name: string, label: string, kind: TemplateResult, apply: (name: string) => void, actions: TemplateResult) => ({
+  const row = (ids: string[], name: string, label: string, kind: TemplateResult, apply: (name: string) => void, actions: TemplateResult,
+    move: (q: Project, dir: 'up' | 'down') => Project) => ({
     click: (e: MouseEvent) => select(e, ids),
-    // On the row itself (not its name being typed): Up/Down go to the next row and select it; Enter
-    // selects, and on the row already selected, renames it.
+    // On the row itself (not its name being typed): Up/Down go to the next row and select it; Alt+Up/Down
+    // move the row (the keys' way of dragging it), keeping the focus; Enter selects, and on the row
+    // already selected, renames it.
     key: (e: KeyboardEvent) => {
       if (e.target !== e.currentTarget) return;
       const li = e.currentTarget as HTMLElement;
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+        e.preventDefault();
+        e.stopPropagation();
+        const dir = e.key === 'ArrowUp' ? 'up' : 'down';
+        if (move(p, dir) === p) return;
+        const list = li.parentElement!;
+        const at = li.dataset.layer ? `[data-layer="${li.dataset.layer}"]` : `[data-group="${li.dataset.group}"]`;
+        on.commit(q => move(q, dir));
+        list.querySelector<HTMLElement>(at)?.focus(); // the rows are redrawn in their new order
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         e.stopPropagation(); // not a nudge of the selection
         const all = [...li.parentElement!.querySelectorAll<HTMLElement>('li[role="option"]')];
@@ -111,23 +122,24 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
       name => on.commit(q => renameGroup(q, g.id, name)), html`
         ${button(g.name, 'up', 'Bring forward', '↑', reorderGroup(p, g.id, 'up') === p, () => on.commit(q => reorderGroup(q, g.id, 'up')))}
         ${button(g.name, 'down', 'Send backward', '↓', reorderGroup(p, g.id, 'down') === p, () => on.commit(q => reorderGroup(q, g.id, 'down')))}
-        ${button(g.name, 'ungroup', 'Ungroup', '⇲', false, () => on.commit(q => ungroup(q, g.id)))}`);
+        ${button(g.name, 'ungroup', 'Ungroup', '⇲', false, () => on.commit(q => ungroup(q, g.id)))}`,
+      (q, dir) => reorderGroup(q, g.id, dir));
     return html`
-      <li data-group=${g.id} role="option" tabindex="0" draggable="true" aria-selected=${String(wholeGroup(p, ui.selection) === g)}
+      <li data-group=${g.id} role="option" tabindex="0" draggable="true" aria-selected=${String(wholeGroup(p, ui.selection) === g)} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
         @click=${r.click} @dblclick=${rename} @keydown=${r.key}>${r.body}</li>`;
   };
-  // Disabled where the action would change nothing: a grouped layer stops at its group's edges.
+  // No up/down buttons, so the narrow panel has room for the name: a row is dragged, or moved with Alt+Up/Down
+  // (a grouped layer stopping at its group's edges).
   const layerRow = (l: Layer, grouped: boolean): TemplateResult => {
     const r = row([l.id], l.name, 'Layer name', html`<span class="row-kind" title=${l.content.kind}>${KIND[l.content.kind]}</span>`,
       name => on.commit(q => updateLayer(q, l.id, x => ({ ...x, name }))), html`
-        ${button(l.name, 'up', 'Bring forward', '↑', reorder(p, l.id, 'up') === p, () => on.commit(q => reorder(q, l.id, 'up')))}
-        ${button(l.name, 'down', 'Send backward', '↓', reorder(p, l.id, 'down') === p, () => on.commit(q => reorder(q, l.id, 'down')))}
         ${button(l.name, 'duplicate', 'Duplicate', '⊕', false, () => {
           let made: string[] = [];
           on.commit(q => { const d = duplicateLayers(q, [l.id]); made = d.ids; return d.project; });
           on.select(made);
         })}
-        ${button(l.name, 'delete', 'Delete', '×', false, () => on.commit(q => deleteLayers(q, [l.id])))}`);
+        ${button(l.name, 'delete', 'Delete', '×', false, () => on.commit(q => deleteLayers(q, [l.id])))}`,
+      (q, dir) => reorder(q, l.id, dir));
     const hidden = !!p.hidden?.includes(l.id);
     const locked = !!p.locked?.includes(l.id);
     // Always there when on, so a hidden or locked layer can be told at a glance; on hover otherwise.
@@ -136,7 +148,7 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
         @click=${(e: Event) => { e.stopPropagation(); on.commit(f); }}>${icon}</button>`;
     return html`
       <li data-layer=${l.id} class=${grouped ? 'in-group' : ''} role="option" tabindex="0" draggable="true" aria-selected=${String(ui.selection.includes(l.id))}
-        ?data-hidden=${hidden} ?data-locked=${locked}
+        ?data-hidden=${hidden} ?data-locked=${locked} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
         @click=${r.click} @dblclick=${rename} @keydown=${r.key}>${r.body}
         <span class="row-toggles">
           ${toggle('hide', hidden, hidden ? 'Show' : 'Hide', hidden ? 'Hidden: not in the ad. Show' : 'Hide: leave it out of the ad', hidden ? EYE_OFF : EYE, q => toggleHidden(q, l.id))}
