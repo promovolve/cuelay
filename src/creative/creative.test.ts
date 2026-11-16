@@ -53,6 +53,7 @@ const cases: [string, (c: Creative) => void, RegExp][] = [
   ['card with one choice', c => {
     const l = card(); if (l.content.kind === 'card') l.content.choices = ['A']; c.layers = [l];
   }, /choices/],
+  ['card with an empty thank-you', c => { const l = card(); if (l.content.kind === 'card') l.content.thanks = ''; c.layers = [l]; }, /content\.thanks/],
   ['clickable card', c => { c.layers = [card({ click: {} })]; }, /click/],
   ['unknown content kind', c => { (c.layers[0].content as { kind: string }).kind = 'video'; }, /content/],
   ['unknown preset', c => { (c.layers[0] as { enter: string }).enter = 'spin'; }, /enter/],
@@ -94,7 +95,7 @@ test('events of different types may overlap', () => {
 test('a card with a skip label and a bound layer parse', () => {
   const c = fixture({ events: [{ id: 'p', type: 'pause', at: 6, duration: 3, fallback: 'skip' }] });
   const l = card({ timing: { event: 'p' } });
-  if (l.content.kind === 'card') l.content.skip = 'Skip';
+  if (l.content.kind === 'card') Object.assign(l.content, { skip: 'Skip', thanks: 'Thank you!' });
   c.layers.push(l);
   expect(parseCreative(c)).toEqual(c);
 });

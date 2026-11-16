@@ -24,6 +24,8 @@ export type OverlayOptions = {
 
 const FRAME_MS = 50;
 const DEFAULT_SKIP_OFFSET = 5;
+/** How long a card's thank-you shows before the card goes (and its pause ends). */
+const THANKS_MS = 2000;
 
 /** The skip control the player hands to the creative (`skippableState: 'adHandles'`; IMA draws none). */
 function skipButton(root: HTMLElement, onSkip: () => void): HTMLButtonElement {
@@ -51,6 +53,7 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void } {
   let interval: ReturnType<typeof setInterval> | undefined;
   let videoDuration: number | undefined;
   let skip: { button: HTMLButtonElement; offset: number; label: string } | undefined;
+  const thanks = new Set<ReturnType<typeof setTimeout>>();
 
   const updateSkip = (t: number) => {
     if (!skip) return;
@@ -84,13 +87,19 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void } {
   };
 
   const answer = (layer: Layer, choice: number | 'skip') => {
-    stage?.dismiss(layer.id);
     onAnswer({ card: layer.id, choice }, session);
-    if ('event' in layer.timing) track?.resume(layer.timing.event);
+    const done = () => {
+      stage?.dismiss(layer.id);
+      if ('event' in layer.timing) track?.resume(layer.timing.event);
+    };
+    if (choice === 'skip' || layer.content.kind !== 'card' || layer.content.thanks === undefined) return done();
+    stage?.thank(layer.id); // the video stays paused under the thank-you
+    thanks.add(setTimeout(done, THANKS_MS));
   };
 
   const destroy = () => {
     clearInterval(interval);
+    for (const t of thanks) clearTimeout(t);
     track?.destroy();
     stage?.destroy();
     skip?.button.remove();

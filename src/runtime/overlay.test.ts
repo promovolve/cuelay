@@ -146,6 +146,56 @@ test('answering a pause-bound card resumes and logs only ids', async () => {
   expect(sent('Creative:requestPlay')).toHaveLength(1);
 });
 
+describe('a card with a thank-you', () => {
+  const thanked = () => {
+    const c = withPause();
+    Object.assign(c.layers[0].content, { thanks: 'Thank you!', skip: 'Skip' });
+    return c;
+  };
+
+  test('an answer shows it for 2 s, the video still paused; then the card goes and the video plays', async () => {
+    const { player, layer, sent } = await started(thanked());
+    player.notify('Media:timeupdate', { currentTime: 1 });
+    await vi.advanceTimersByTimeAsync(100);
+    layer('c1').querySelector('button')!.click();
+    await flush();
+    expect(sent('Creative:log').map(m => m.args.message)).toEqual(['answer c1 0']); // recorded at once
+    expect(layer('c1').dataset.phase).toBe('on');
+    expect(layer('c1').querySelector('[data-thanks]')).not.toBeNull();
+    expect(sent('Creative:requestPlay')).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1900);
+    expect(sent('Creative:requestPlay')).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(layer('c1').dataset.phase).toBe('after');
+    expect(sent('Creative:requestPlay')).toHaveLength(1);
+    expect(sent('Creative:log')).toHaveLength(1);
+  });
+
+  test('skip goes at once, without the thank-you', async () => {
+    const { player, layer, sent } = await started(thanked());
+    player.notify('Media:timeupdate', { currentTime: 1 });
+    await vi.advanceTimersByTimeAsync(100);
+    [...layer('c1').querySelectorAll('button')].at(-1)!.click();
+    await flush();
+    expect(layer('c1').dataset.phase).toBe('after');
+    expect(layer('c1').querySelector('[data-thanks]')).toBeNull();
+    expect(sent('Creative:requestPlay')).toHaveLength(1);
+  });
+
+  test('the ad ending during the thank-you sends nothing after', async () => {
+    const { player, sent } = await started(thanked());
+    player.notify('Media:timeupdate', { currentTime: 1 });
+    await vi.advanceTimersByTimeAsync(100);
+    document.querySelector<HTMLElement>('[data-layer="c1"] button')!.click();
+    await flush();
+    await player.stop();
+    const n = player.received.length;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(player.received.slice(n).filter(m => m.type === 'SIMID:Creative:requestPlay')).toHaveLength(0);
+    expect(sent('Creative:requestPlay')).toHaveLength(0);
+  });
+});
+
 test('durationchange feeds extend', async () => {
   const c = fixture({ events: [{ id: 'x', type: 'extend', by: 5, fallback: 'skip' }] });
   const { player, sent } = await started(c);

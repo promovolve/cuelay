@@ -30,6 +30,12 @@ export const STAGE_CSS = [
   '.cuelay-card{display:flex;flex-direction:column;gap:8px;padding:12px}',
   '.cuelay-card p{margin:0}',
   '.cuelay-card button{font:inherit;border:0;padding:8px 12px;cursor:pointer}',
+  // A thanked card shows only its thank-you, faded in where the question was.
+  '.cuelay-thanks{display:none}',
+  '.cuelay-card[data-thanks]{justify-content:center}',
+  '.cuelay-card[data-thanks]>:not(.cuelay-thanks){display:none}',
+  '.cuelay-card[data-thanks]>.cuelay-thanks{display:block;animation:cuelay-thanks .3s ease-out}',
+  '@keyframes cuelay-thanks{from{opacity:0;transform:scale(.96)}}',
   '.cuelay-marquee{position:relative}',
   '.cuelay-marquee>span{position:absolute;top:0;height:100%;display:flex;align-items:center;white-space:nowrap}',
 ].join('\n');
@@ -82,6 +88,11 @@ export class Stage {
       this.phases.set(layer.id, phase);
       this.els.get(layer.id)!.dataset.phase = phase;
     }
+  }
+
+  /** Turns a card to its thank-you (`on` false turns it back, for the editor); a thanked card answers nothing more. */
+  thank(layerId: string, on = true): void {
+    this.els.get(layerId)?.querySelector('.cuelay-card')?.toggleAttribute('data-thanks', on);
   }
 
   dismiss(layerId: string): void {
@@ -152,10 +163,15 @@ export class Stage {
           b.type = 'button';
           b.textContent = label;
           Object.assign(b.style, { background: c.choice.fill, color: c.choice.color, borderRadius: `${c.choice.radius}px` });
-          b.addEventListener('click', () => { if (this.on(layer)) this.handlers.answer?.(layer, choice); });
+          b.addEventListener('click', () => { if (this.on(layer) && !inner.hasAttribute('data-thanks')) this.handlers.answer?.(layer, choice); });
         };
         c.choices.forEach((label, i) => button(label, i));
         if (c.skip !== undefined) button(c.skip, 'skip');
+        if (c.thanks !== undefined) {
+          const p = inner.appendChild(document.createElement('p'));
+          p.className = 'cuelay-thanks';
+          p.textContent = c.thanks;
+        }
         break;
       }
     }

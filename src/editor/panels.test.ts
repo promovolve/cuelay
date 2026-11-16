@@ -38,6 +38,7 @@ function mount(p = three(), selection: string[] = [], event?: string): void {
     commit: f => store.commit(f),
     replaceImage: id => { replaced.push(id); },
     refuse: message => { refused.push(message); },
+    showThanks: on => show({ thanks: on }),
   };
   refused = [];
   const draw = () => render(html`
@@ -562,6 +563,26 @@ test('card: question, choices 2–6, empty choice refused, skip on/off, empty sk
   change('choice-radius', '0');
   expect(card().choice).toEqual({ fill: '#00ff00', color: '#000000', radius: 0 });
   expect(has('click')).toBe(false); // a card is never a link
+  expect(() => parseCreative(store.state.creative)).not.toThrow();
+});
+
+test('card thank-you: on/off, its text, an empty one refused, shown on the canvas on request', () => {
+  mount(addLayer(three(), 'card').project, ['card-4']);
+  const card = () => layer('card-4').content as Extract<Layer['content'], { kind: 'card' }>;
+  expect([field('thanks-on').checked, has('thanks'), has('thanks-show')]).toEqual([false, false, false]);
+  change('thanks-on', true);
+  expect(card().thanks).toBe('Thank you!');
+  change('thanks', '');
+  expect(errorOf('thanks')).toMatch(/needs a message/);
+  expect(card().thanks).toBe('Thank you!');
+  change('thanks', 'Thanks for telling us');
+  expect(card().thanks).toBe('Thanks for telling us');
+  expect(ui.thanks).toBeFalsy();
+  change('thanks-show', true);
+  expect(ui.thanks).toBe(true);
+  change('thanks-on', false);
+  expect('thanks' in card()).toBe(false);
+  expect(has('thanks')).toBe(false);
   expect(() => parseCreative(store.state.creative)).not.toThrow();
 });
 

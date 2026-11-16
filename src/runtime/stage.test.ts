@@ -105,6 +105,23 @@ test('card answers', () => {
   expect(el('c2').querySelectorAll('button')).toHaveLength(2);
 });
 
+test('a card with a thank-you swaps to it; once thanked, its buttons answer nothing', () => {
+  const c = fixture();
+  c.layers = [cardLayer({ thanks: 'Thank you!' }), { ...cardLayer(), id: 'c2' }];
+  const answers: string[] = [];
+  const s = new Stage(c, root, { answer: l => answers.push(l.id) });
+  s.update(1, never);
+  const card = el('c1').querySelector<HTMLElement>('.cuelay-card')!;
+  expect(card.querySelector('.cuelay-thanks')!.textContent).toBe('Thank you!');
+  expect(card.hasAttribute('data-thanks')).toBe(false);
+  expect(el('c2').querySelector('.cuelay-thanks')).toBeNull();
+  s.thank('c1');
+  expect(card.hasAttribute('data-thanks')).toBe(true);
+  card.querySelector('button')!.click();
+  expect(answers).toEqual([]);
+  expect(STAGE_CSS).toMatch(/\[data-thanks\]/);
+});
+
 test('stylesheet covers every preset', () => {
   for (const p of PRESETS) expect(STAGE_CSS).toContain(p);
 });

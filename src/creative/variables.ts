@@ -12,7 +12,10 @@ function mapStrings(k: Content, f: (s: string) => string): Content {
     case 'marquee':
       return { ...k, text: f(k.text) };
     case 'card':
-      return { ...k, question: f(k.question), choices: k.choices.map(f), ...(k.skip === undefined ? {} : { skip: f(k.skip) }) };
+      return {
+        ...k, question: f(k.question), choices: k.choices.map(f),
+        ...(k.skip === undefined ? {} : { skip: f(k.skip) }), ...(k.thanks === undefined ? {} : { thanks: f(k.thanks) }),
+      };
     default:
       return k;
   }

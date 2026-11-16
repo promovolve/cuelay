@@ -158,6 +158,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     const selected = editing() ? p.creative.layers.filter(l => ui.selection.includes(l.id)) : [];
     const ghosts = new Set(selected.filter(l => !visible(l)).map(l => l.id));
     for (const el of stageRoot.querySelectorAll<HTMLElement>('.cuelay-layer[data-layer]')) el.toggleAttribute('data-ghost', ghosts.has(el.dataset.layer!));
+    for (const l of p.creative.layers) if (l.content.kind === 'card') stage!.thank(l.id, !!ui.thanks && selected.includes(l));
     render(html`
       ${selected.map(l => html`
         <div class="cuelay-outline" data-selected=${l.id} ?data-ghost=${ghosts.has(l.id)}

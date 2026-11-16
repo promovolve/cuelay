@@ -135,7 +135,7 @@ function eventPanel(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResult
     <section class="props"><button data-action="delete-event" @click=${() => on.commit(q => deleteEvent(q, e.id))}>Delete event</button></section>`;
 }
 
-function one(p: Project, l: Layer, on: PanelEvents): TemplateResult {
+function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
   const set = (f: (l: Layer) => Layer): void => on.commit(q => updateLayer(q, l.id, f));
   const box = (b: Partial<Box>): void => on.commit(q => setBox(q, l.id, b));
   const style = (s: Partial<BoxStyle>): void => set(x => ({ ...x, style: { ...x.style, ...s } }));
@@ -211,7 +211,17 @@ function one(p: Project, l: Layer, on: PanelEvents): TemplateResult {
           ${color('choice-fill', 'Fill', c.choice.fill, v => card(k => ({ ...k, choice: { ...k.choice, fill: v } })))}
           ${color('choice-color', 'Text', c.choice.color, v => card(k => ({ ...k, choice: { ...k.choice, color: v } })))}
         </div>
-        ${number('choice-radius', 'Radius', c.choice.radius, { min: 0 }, n => card(k => ({ ...k, choice: { ...k.choice, radius: n } })))}`)}` : nothing}
+        ${number('choice-radius', 'Radius', c.choice.radius, { min: 0 }, n => card(k => ({ ...k, choice: { ...k.choice, radius: n } })))}`)}
+      ${section('After an answer', html`
+        <label class="field check"><input type="checkbox" data-field="thanks-on" .checked=${live(c.thanks !== undefined)}
+          @change=${(e: Event) => {
+            const thanks = (control(e) as HTMLInputElement).checked;
+            card(k => { const { thanks: _, ...rest } = k; return thanks ? { ...rest, thanks: 'Thank you!' } : rest; });
+          }}><span>Thank-you, for 2 s</span></label>
+        ${c.thanks === undefined ? nothing : html`
+          ${label('thanks', 'Message', c.thanks, 'The thank-you needs a message', v => card(k => ({ ...k, thanks: v })))}
+          <label class="field check"><input type="checkbox" data-field="thanks-show" .checked=${live(!!ui.thanks)}
+            @change=${(e: Event) => on.showThanks?.((control(e) as HTMLInputElement).checked)}><span>Show it on the canvas</span></label>`}`)}` : nothing}
     ${section('Box', html`
       <label class="field check"><input type="checkbox" data-field="fill-on" .checked=${live(s.fill !== undefined)}
         @change=${(e: Event) => {
@@ -246,5 +256,5 @@ export function properties(p: Project, ui: Ui, on: PanelEvents): TemplateResult 
     return html`<p class="empty">${group ? `${group.name} · ${count}` : selected.length ? `${count} selected` : 'Select a layer to edit it.'}</p>`;
   }
   // Keyed by layer: another layer gets fresh fields, so a refused value's message never follows the selection.
-  return html`${keyed(selected[0].id, one(p, selected[0], on))}`;
+  return html`${keyed(selected[0].id, one(p, selected[0], ui, on))}`;
 }

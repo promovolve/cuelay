@@ -18,7 +18,7 @@ function styled(c: Creative): [family: string, strings: string[]][] {
       case 'marquee':
         return [[k.style.family, [k.text]]];
       case 'card':
-        return [[k.text.family, [k.question, ...k.choices, k.skip ?? '']]];
+        return [[k.text.family, [k.question, ...k.choices, k.skip ?? '', k.thanks ?? '']]];
       default:
         return [];
     }

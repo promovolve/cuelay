@@ -33,7 +33,8 @@ export type FrameSize = 'design' | 'small' | 'large' | 'fullscreen' | 'vertical'
  * `event` is the selected Player event and `tag` the selected tag ('' is the new-tag form): layers are
  * selected, or an event is, or a tag is, never two of them.
  */
-export type Ui = { selection: string[]; time: number; frame: FrameSize; event?: string; tag?: string; preview?: boolean; error?: string };
+/** `thanks`: the selected card shows its thank-you on the canvas (until the selection changes). */
+export type Ui = { selection: string[]; time: number; frame: FrameSize; event?: string; tag?: string; preview?: boolean; error?: string; thanks?: boolean };
 /** Stand-ins for the browser's dialogs and video element, for tests. */
 export type AppDeps = {
   download?: (name: string, data: string | Uint8Array, type?: string) => void;
@@ -88,6 +89,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
 
   const setUi = (u: Partial<Ui>): void => {
     ui = { ...ui, ...u };
+    if (u.selection && u.thanks === undefined) ui.thanks = undefined;
     if (u.selection?.length) ui.event = ui.tag = undefined;
     else if (u.event !== undefined) { ui.selection = []; ui.tag = undefined; }
     else if (u.tag !== undefined) { ui.selection = []; ui.event = undefined; }
@@ -471,6 +473,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     commit: f => store.commit(f),
     replaceImage: id => run(() => replaceImage(id))(),
     refuse: message => setUi({ error: message }),
+    showThanks: thanks => setUi({ thanks }),
   };
   const tagEvents: TagEvents = {
     select: tag => setUi({ tag }),

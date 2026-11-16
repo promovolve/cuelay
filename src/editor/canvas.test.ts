@@ -379,6 +379,20 @@ test('a layer bound to a Player event shows, and can be pressed, only during the
   expect(phase()).toBe('after');
 });
 
+test('a selected card shows its thank-you while ui.thanks is on', () => {
+  let p = addLayer(project(), 'card').project;
+  p = updateLayer(p, 'card-3', l => ({ ...l, content: { ...l.content, thanks: 'Thank you!' } as typeof l.content }));
+  mount(p, { selection: ['card-3'] });
+  const thanking = () => host.querySelector('.cuelay-stage [data-layer="card-3"] .cuelay-card')!.hasAttribute('data-thanks');
+  expect(thanking()).toBe(false);
+  ui = { ...ui, thanks: true };
+  canvas.update();
+  expect(thanking()).toBe(true);
+  ui = { ...ui, selection: [] };
+  canvas.update();
+  expect(thanking()).toBe(false);
+});
+
 describe('a selected layer outside its time', () => {
   /** text-2 (at 300,200 100×40) shows from 5 s to 10 s; the playhead is at 0. */
   const later = () => updateLayer(project(), 'text-2', l => ({ ...l, timing: { in: 5, out: 10 } }));

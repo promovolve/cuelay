@@ -16,6 +16,8 @@ export type PanelEvents = {
   replaceImage?(id: string): void;
   /** Why a change was not made, for the banner. */
   refuse?(message: string): void;
+  /** Show the selected card's thank-you on the canvas, or its question again. */
+  showThanks?(on: boolean): void;
 };
 
 const KIND: Record<Layer['content']['kind'], string> = { text: 'T', box: 'B', image: 'I', card: 'Q', marquee: 'M' };

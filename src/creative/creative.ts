@@ -17,7 +17,8 @@ export type Content =
   /** A band: the text crosses it once, right to left, from the layer's in to its out. */
   | { kind: 'marquee'; text: string; style: TextStyle }
   /** `skip` is the skip button's label; absent means the card has no skip. */
-  | { kind: 'card'; question: string; choices: string[]; skip?: string; text: TextStyle; choice: { fill: string; color: string; radius: number } };
+  /** `thanks`: what the card turns to after a choice (not a skip), for a moment, before it goes. */
+  | { kind: 'card'; question: string; choices: string[]; skip?: string; thanks?: string; text: TextStyle; choice: { fill: string; color: string; radius: number } };
 /** On the timeline, or bound to a Player-track event. */
 export type Timing = { in: Seconds; out: Seconds } | { event: string };
 /** `click` present = clickable; no `url` = the VAST click-through. */
@@ -98,6 +99,7 @@ function content(v: unknown, p: string): Obj {
       if (choices.length < 2 || choices.length > 6) fail(`${p}.choices`, 'must have 2-6 choices');
       choices.forEach((x, i) => { if (!str(x, `${p}.choices[${i}]`)) fail(`${p}.choices[${i}]`, 'must not be empty'); });
       optional(c, 'skip', str, p);
+      optional(c, 'thanks', (v, q) => { if (!str(v, q)) fail(q, 'must not be empty'); }, p);
       textStyle(c.text, `${p}.text`);
       const ch = obj(c.choice, `${p}.choice`);
       colour(ch.fill, `${p}.choice.fill`);

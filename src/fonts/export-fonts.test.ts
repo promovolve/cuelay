@@ -37,12 +37,12 @@ describe('usedFonts', () => {
 test('fontText is what the font styles, every tag value, and printable ASCII', () => {
   const c = creative(
     text('t', inter.stack, '今だけ {price}'),
-    layer('c', { kind: 'card', question: 'Q?', choices: ['はい', 'いいえ'], skip: 'Skip→', text: style(inter.stack), choice: { fill: '#eee', color: '#000', radius: 4 } }),
+    layer('c', { kind: 'card', question: 'Q?', choices: ['はい', 'いいえ'], skip: 'Skip→', thanks: '感謝', text: style(inter.stack), choice: { fill: '#eee', color: '#000', radius: 4 } }),
     marquee('m', SYSTEM, 'ü'),
     marquee('n', inter.stack, '流れる'),
   );
   const s = fontText(c, inter, [tag({ price: '¥980', store: '渋谷' }), tag({ price: '€9' }), tag()]);
-  for (const ch of '今だけ¥渋谷はいえ→流€') expect(s, ch).toContain(ch);
+  for (const ch of '今だけ¥渋谷はいえ→流€感謝') expect(s, ch).toContain(ch);
   for (let cp = 0x20; cp <= 0x7e; cp++) expect(s).toContain(String.fromCharCode(cp));
   expect(s).not.toContain('ü');
   expect(fontText(c, oswald, [])).not.toContain('今');

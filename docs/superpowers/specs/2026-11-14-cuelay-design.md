@@ -170,7 +170,9 @@ PLAYBACK (every view)
   the designer: "show layers anyway over full video" or "skip this part".
 - **Viewer interactions**: click-through (per-layer click param), and
   **question cards** for brand lift (question + choices + skip), styled
-  freely. A question card can pair with a Player-track pause.
+  freely. A question card can pair with a Player-track pause. A card may
+  have a thank-you message: after a choice (not a skip) the card shows it
+  for 2 s, the video still paused, then goes and the pause ends.
 - **Marquee** (owner, 2026-11-15, from `pj-simid-client`'s
   `ui-ima-simid-marquee`): a layer kind whose box is a band with its text
   clipped to it. The text crosses the band **once, right to left**, between
