@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { Stage, STAGE_CSS } from './stage';
 import { boxCss } from './layout';
-import { encodeQr } from '../qr/qrcodegen';
+import { renderQr } from '../qr/draw';
 import { fixture } from '../creative/fixture';
 import { PRESETS, type Creative, type Layer } from '../creative/creative';
 
@@ -190,7 +190,7 @@ test('marquee text is never HTML', () => {
 
 describe('QR layers', () => {
   const g = globalThis as unknown as Record<string, unknown>;
-  beforeEach(() => { g.cuelayQr = encodeQr; });
+  beforeEach(() => { g.cuelayQr = renderQr; });
   afterEach(() => { delete g.cuelayQr; });
   const qr = (id: string, over: Partial<Layer> = {}): Layer => ({
     ...fixture().layers[0], id, timing: { in: 0, out: 10 },
@@ -229,6 +229,12 @@ describe('QR layers', () => {
     expect([svg.getAttribute('width'), svg.getAttribute('height')]).toEqual(['100%', '100%']);
   });
 
+  test('the code is an image named after the layer', () => {
+    new Stage(fixture({ layers: [qr('q', { name: 'Offer code' })] }), root, {}, CT);
+    const svg = svgs('q')[0];
+    expect([svg.getAttribute('role'), svg.getAttribute('aria-label')]).toEqual(['img', 'Offer code']);
+  });
+
   test('each layer encodes its own URL', () => {
     new Stage(fixture({ layers: [qr('a', { click: { url: 'https://other.example/' } }), qr('b')] }), root, {}, CT);
     expect(svgs('a')[0].querySelector('path')!.getAttribute('d')).not.toBe(svgs('b')[0].querySelector('path')!.getAttribute('d'));
@@ -245,7 +251,7 @@ describe('QR layers', () => {
 });
 
 describe('bands', () => {
-  const band =(id: string, piece: 'vertical' | 'horizontal' | 'corner'): Layer => ({
+  const band = (id: string, piece: 'vertical' | 'horizontal' | 'corner'): Layer => ({
     ...fixture().layers[0], id, band: piece, timing: { event: 'shrink-1' }, style: { fill: '#123456' },
   });
   const make = () => {

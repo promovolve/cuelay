@@ -3,7 +3,7 @@ import { html, render } from 'lit-html';
 import { layersPanel, type PanelEvents } from './layers-panel';
 import { properties } from './properties';
 import '../qr/main'; // the encoder the editor installs in app.ts, for the QR panel
-import { qrFor } from '../runtime/qr';
+import { qrFor } from '../qr/draw';
 import { plainSnapshot } from '../vast/fixtures';
 import { addEvent, addLayer, addSqueezeback, addTag, eventName, bindLayer, placeInBand, setLayout, updateLayer } from './actions';
 import { mountApp } from './app';

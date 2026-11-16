@@ -3,7 +3,7 @@
 import type { BandLayout, BandPiece, Creative, Layer, TextStyle } from '../creative/creative';
 import { bandRect } from '../creative/bands';
 import { boxCss } from './layout';
-import { clickUrl, drawQr, qrFor } from './qr';
+import { clickUrl, renderQrLayer } from './qr';
 import { layerPhase, type Phase, type Shrink } from './timing';
 
 const POSES: Record<string, [enter: string, exit: string]> = {
@@ -229,9 +229,8 @@ export class Stage {
         break;
       }
       case 'qr': {
-        const q = qrFor(clickUrl(layer, this.opts.clickThrough));
-        if ('modules' in q) drawQr(inner, q.modules, c.color, c.background);
-        else this.handlers.log?.(`qr ${layer.id} not drawn: ${q.problem}`);
+        const problem = renderQrLayer(inner, clickUrl(layer, this.opts.clickThrough), c.color, c.background, layer.name);
+        if (problem) this.handlers.log?.(`qr ${layer.id} not drawn: ${problem}`);
         break;
       }
       case 'card': {

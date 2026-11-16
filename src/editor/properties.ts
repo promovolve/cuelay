@@ -12,7 +12,8 @@ import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, place
 import type { Ui } from './app';
 import { wholeGroup } from './groups';
 import type { PanelEvents } from './layers-panel';
-import { clickUrl, qrFor, type QrProblem } from '../runtime/qr';
+import { clickUrl as qrClickUrl, type QrProblem } from '../runtime/qr';
+import { qrFor } from '../qr/draw';
 import { tagClickThrough } from '../vast/tag';
 import { tagInView } from './tags';
 
@@ -287,7 +288,7 @@ const QR_PROBLEMS: Record<QrProblem, string> = {
 /** What the code encodes and how scannable it is. The URL is the layer's, else the click-through of the tag in view. */
 function qrNote(p: Project, l: Layer, ui: Ui): TemplateResult {
   const tag = tagInView(p, ui);
-  const r = qrFor(clickUrl(l, tag && tagClickThrough(tag)));
+  const r = qrFor(qrClickUrl(l, tag && tagClickThrough(tag)));
   const px = 'modules' in r ? Math.min(l.box.width, l.box.height) / (r.modules.length + 8) : 0;
   return html`
     ${l.click?.url === undefined && tag ? html`<p class="props-hint">The code shows ${tag.name}'s click-through</p>` : nothing}

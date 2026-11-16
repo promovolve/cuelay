@@ -1,7 +1,7 @@
 // The editor shell (§6.1): toolbar, three columns, open/save, shortcuts. It owns the store (the project,
 // undoable) and the Ui (selection, playhead, frame size: not undoable), and redraws on a change of either.
 import { html, nothing, render, type TemplateResult } from 'lit-html';
-import '../qr/main'; // the canvas, panel and preview draw codes with the same encoder the export ships
+import '../qr/main'; // the canvas and preview draw codes with the same QR script the export ships
 import { live } from 'lit-html/directives/live.js';
 import { exportBundle } from '../export/export';
 import { zip } from '../export/zip';

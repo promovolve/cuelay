@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import '../qr/main';
 import { mountPreview } from './preview';
-import { drawQr } from '../runtime/qr';
+import { drawQr } from '../qr/draw';
 import { encodeQr } from '../qr/qrcodegen';
 import { fixture } from '../creative/fixture';
 import type { Creative, Layer, PlayerEvent } from '../creative/creative';
