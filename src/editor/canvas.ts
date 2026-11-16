@@ -123,6 +123,15 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     return windowPhase(o.ui().time, w.in, w.out);
   };
   const visible = (l: Layer): boolean => layerPhase(l, o.ui().time, eventPhase) === 'on';
+  /** A selected layer is found and moved even outside its time: it shows dimmed, saying when it is shown. */
+  const pressable = (l: Layer): boolean => visible(l) || o.ui().selection.includes(l.id);
+  const seconds = (t: number): string => String(Math.round(t * 10) / 10);
+  function shownWhen(l: Layer): string {
+    const t = l.timing;
+    const e = 'event' in t ? store.state.creative.events.find(x => x.id === t.event) : undefined;
+    const w = e ? eventWindow(store.state, e) : 'in' in t ? t : undefined;
+    return w ? `Shown ${seconds(w.in)}–${seconds(w.out)} s` : 'Not shown';
+  }
 
   function update(): void {
     const p = store.state;
@@ -146,11 +155,14 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     stage!.update(ui.time, eventPhase);
 
     const selected = editing() ? p.creative.layers.filter(l => ui.selection.includes(l.id)) : [];
+    const ghosts = new Set(selected.filter(l => !visible(l)).map(l => l.id));
+    for (const el of stageRoot.querySelectorAll<HTMLElement>('.cuelay-layer[data-layer]')) el.toggleAttribute('data-ghost', ghosts.has(el.dataset.layer!));
     render(html`
       ${selected.map(l => html`
-        <div class="cuelay-outline" data-selected=${l.id}
+        <div class="cuelay-outline" data-selected=${l.id} ?data-ghost=${ghosts.has(l.id)}
           style="left:${l.box.x}px;top:${l.box.y}px;width:${l.box.width}px;height:${l.box.height}px">
           ${selected.length === 1 ? HANDLES.map(h => html`<i data-handle=${h}></i>`) : nothing}
+          ${ghosts.has(l.id) ? html`<span class="cuelay-when">${shownWhen(l)}</span>` : nothing}
         </div>`)}
       ${guides.map(g => html`<div class="cuelay-guide" data-axis=${g.axis} data-at=${g.at} style="${g.axis === 'x' ? 'left' : 'top'}:${g.at}px"></div>`)}
     `, overlay);
@@ -175,7 +187,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     const x = (e.clientX - r.left) / scale;
     const y = (e.clientY - r.top) / scale;
     const hit = e.target instanceof Node && frame.contains(e.target)
-      ? [...p.creative.layers].reverse().find(l => visible(l) && x >= l.box.x && x < l.box.x + l.box.width && y >= l.box.y && y < l.box.y + l.box.height)
+      ? [...p.creative.layers].reverse().find(l => pressable(l) && x >= l.box.x && x < l.box.x + l.box.width && y >= l.box.y && y < l.box.y + l.box.height)
       : undefined;
     if (!hit) {
       if (!e.shiftKey && ui.selection.length) o.setUi({ selection: [] });

@@ -379,6 +379,51 @@ test('a layer bound to a Player event shows, and can be pressed, only during the
   expect(phase()).toBe('after');
 });
 
+describe('a selected layer outside its time', () => {
+  /** text-2 (at 300,200 100×40) shows from 5 s to 10 s; the playhead is at 0. */
+  const later = () => updateLayer(project(), 'text-2', l => ({ ...l, timing: { in: 5, out: 10 } }));
+  const ghost = (id: string) => host.querySelector(`.cuelay-stage [data-layer="${id}"]`)!.hasAttribute('data-ghost');
+  const when = () => host.querySelector('.cuelay-when')?.textContent ?? null;
+  const show = (u: Partial<Ui>) => { ui = { ...ui, ...u }; canvas.update(); };
+
+  test('shows dimmed, saying when it is shown', () => {
+    mount(later());
+    expect([ghost('text-2'), when()]).toEqual([false, null]);
+    show({ selection: ['text-2'] });
+    expect([ghost('text-2'), when()]).toEqual([true, 'Shown 5–10 s']);
+    show({ time: 7 }); // in its time: shown as it is
+    expect([ghost('text-2'), when()]).toEqual([false, null]);
+    show({ time: 0, selection: ['box-1'] });
+    expect([ghost('text-2'), ghost('box-1'), when()]).toEqual([false, false, null]);
+  });
+
+  test('can be dragged, one undo step', () => {
+    mount(later(), { selection: ['text-2'] });
+    down(310, 210);
+    move(330, 210);
+    up(330, 210);
+    expect(box('text-2')).toMatchObject({ x: 320, y: 200 });
+    expect(ui.selection).toEqual(['text-2']);
+    store.undo();
+    expect(box('text-2')).toMatchObject({ x: 300, y: 200 });
+  });
+
+  test('bound to a Player event, says when the event runs', () => {
+    const made = addEvent(project(), 'pause', 4);
+    if ('error' in made) throw new Error(made.error);
+    mount(bindLayer(made.project, 'box-1', 'pause-1'), { selection: ['box-1'] });
+    expect(ghost('box-1')).toBe(true);
+    expect(when()).toMatch(/^Shown 4–\d+(\.\d)? s$/);
+  });
+
+  test('is not shown while previewing or in another frame size', () => {
+    mount(later(), { selection: ['text-2'], frame: 'small' });
+    expect([ghost('text-2'), when()]).toEqual([false, null]);
+    show({ frame: 'design', preview: true });
+    expect([ghost('text-2'), when()]).toEqual([false, null]);
+  });
+});
+
 test('toFrame maps a client point to frame coordinates', () => {
   mount();
   // A host that fits the 640×360 frame at twice its size, inside the 24px margin.
