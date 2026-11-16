@@ -364,7 +364,7 @@ export function setTiming(p: Project, id: string, t: { in: number; out: number }
   // Floored: in a 29.97 s video the last start is 29.8, so that out (29.9) is still inside it.
   const start = Math.max(0, Math.min(tenth(t.in), Math.floor((duration - 0.1) * 10 + 1e-6) / 10));
   const out = Math.max(tenth(start + 0.1), Math.min(tenth(t.out), duration));
-  return updateLayer(p, id, l => ({ ...l, timing: { in: start, out } }));
+  return updateLayer(p, id, l => ({ ...dropBand(l), timing: { in: start, out } }));
 }
 
 /** Binds a layer to an event, or (null) puts a bound layer back on the timeline where its event is. */

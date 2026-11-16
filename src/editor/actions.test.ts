@@ -417,6 +417,14 @@ test('unbinding a band, or binding it elsewhere, makes it an ordinary layer', ()
   expect(() => parseCreative(to.creative)).not.toThrow();
 });
 
+test('setTiming on a band makes it an ordinary layer that still parses', () => {
+  const r = lshape();
+  const q = setTiming(r.project, r.layers[0], { in: 1, out: 2 });
+  expect('band' in q.creative.layers[0]).toBe(false);
+  expect(q.creative.layers[0].timing).toEqual({ in: 1, out: 2 });
+  expect(() => parseCreative(q.creative)).not.toThrow();
+});
+
 test('moveLayers leaves a band where its shrink put it', () => {
   const r = lshape();
   const q = moveLayers(r.project, r.layers, 7, 9);
