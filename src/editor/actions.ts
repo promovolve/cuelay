@@ -48,11 +48,18 @@ export function addLayer(p: Project, kind: Content['kind'], o: { src?: string; w
   const marquee = kind === 'marquee';
   const width = Math.max(MIN_SIZE, Math.round(o.width ?? (marquee ? frame.width : d.width)));
   const height = Math.max(MIN_SIZE, Math.round(o.height ?? d.height));
+  // Centred; 16 px down and right of any layer already there, while it still fits the frame.
+  let x = Math.round((frame.width - width) / 2);
+  let y = Math.round((frame.height - height) / 2);
+  while (!marquee && layers.some(l => l.box.x === x && l.box.y === y) && x + 16 + width <= frame.width && y + 16 + height <= frame.height) {
+    x += 16;
+    y += 16;
+  }
   const layer: Layer = {
     id: `${kind}-${n}`, name: `${d.name} ${n}`,
     box: marquee
       ? { x: 0, y: frame.height - height, width, height, h: 'both', v: 'end' }
-      : { x: Math.round((frame.width - width) / 2), y: Math.round((frame.height - height) / 2), width, height, h: 'start', v: 'start' },
+      : { x, y, width, height, h: 'start', v: 'start' },
     timing: { in: 0, out: marquee ? Math.min(duration, 10) : duration },
     enter: marquee ? 'none' : 'fade', exit: marquee ? 'none' : 'fade',
     style: { box: { fill: '#2563eb', radius: 8 }, card: { fill: '#ffffff', radius: 12 }, marquee: { fill: '#111827' }, text: {}, image: {} }[kind],

@@ -460,6 +460,10 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       if (e.shiftKey) store.redo(); else store.undo();
       return;
     }
+    if (e.key === 'Escape' && (ui.selection.length || ui.event !== undefined)) {
+      setUi({ selection: [], event: undefined });
+      return;
+    }
     const event = ui.event;
     if (event !== undefined && !mod && (e.key === 'Delete' || e.key === 'Backspace')) {
       e.preventDefault();

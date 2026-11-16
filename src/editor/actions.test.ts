@@ -44,6 +44,17 @@ test('addLayer centres and numbers ids', () => {
   expect(() => parseCreative(c.project.creative)).not.toThrow();
 });
 
+test('a new layer steps 16 px down and right off one already where it would go, so it is not hidden under it', () => {
+  let p = emptyProject();
+  for (const kind of ['box', 'box', 'text', 'box'] as const) p = addLayer(p, kind).project;
+  const at = (id: string) => { const { x, y } = p.creative.layers.find(l => l.id === id)!.box; return [x, y]; };
+  expect(at('box-1')).toEqual([220, 120]);
+  expect(at('box-2')).toEqual([236, 136]);
+  expect(at('box-4')).toEqual([252, 152]);
+  const text = at('text-3'); // another size, another centre: nothing there yet
+  expect(addLayer(p, 'text').project.creative.layers.at(-1)!.box).toMatchObject({ x: text[0] + 16, y: text[1] + 16 });
+});
+
 test('addLayer does not reuse the id of a deleted layer that is still the highest', () => {
   const p = deleteLayers(three(), ['box-2']);
   expect(addLayer(p, 'box').id).toBe('box-4');
