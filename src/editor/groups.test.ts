@@ -1,5 +1,5 @@
 import { addLayer } from './actions';
-import { groupLayers, groupOf, pressSelection, renameGroup, reorderGroup, ungroup, wholeGroup } from './groups';
+import { groupLayers, groupOf, moveRow, pressSelection, renameGroup, reorderGroup, ungroup, wholeGroup, type Row } from './groups';
 import { emptyProject, parseProject, serializeProject, type Group, type Project } from '../project/project';
 
 function deepFreeze<T>(v: T): T {
@@ -97,4 +97,56 @@ test('wholeGroup matches exactly', () => {
   expect(wholeGroup(p, ['c'])).toBeUndefined();
   expect(wholeGroup(p, ['c', 'd', 'e'])).toBeUndefined();
   expect(wholeGroup(p, [])).toBeUndefined();
+});
+
+describe('moveRow', () => {
+  const G: Group = { id: 'g', name: 'G', layers: ['b', 'c'] };
+  const p = lettered('abcde', [G]);
+  /** Moves, checks the result survives a save, and gives its order and each group's layers in z-order. */
+  const move = (q: Project, source: Row, target: Row, place: 'above' | 'below') => {
+    const r = moveRow(q, source, target, place);
+    expect(parseProject(serializeProject(r))).toEqual(r);
+    const z = (ids: string[]) => r.creative.layers.map(l => l.id).filter(id => ids.includes(id)).join(' ');
+    return { order: order(r), groups: Object.fromEntries(r.groups.map(g => [g.id, z(g.layers)])) };
+  };
+
+  test('a loose layer onto a loose layer', () => {
+    expect(move(p, { layer: 'a' }, { layer: 'e' }, 'above')).toEqual({ order: 'b c d e a', groups: { g: 'b c' } });
+  });
+  test('onto a member joins its group', () => {
+    expect(move(p, { layer: 'e' }, { layer: 'b' }, 'below')).toEqual({ order: 'a e b c d', groups: { g: 'e b c' } });
+  });
+  test('onto a group row, above: outside the group', () => {
+    expect(move(p, { layer: 'a' }, { group: 'g' }, 'above')).toEqual({ order: 'b c a d e', groups: { g: 'b c' } });
+  });
+  test('onto a group row, below: into the group, at its top', () => {
+    expect(move(p, { layer: 'e' }, { group: 'g' }, 'below')).toEqual({ order: 'a b c e d', groups: { g: 'b c e' } });
+  });
+  test('a member dragged out leaves its group', () => {
+    expect(move(p, { layer: 'b' }, { layer: 'e' }, 'above')).toEqual({ order: 'a c d e b', groups: { g: 'c' } });
+  });
+  test('moving the last layer out removes the group', () => {
+    const q = lettered('abcde', [G, { id: 'h', name: 'H', layers: ['d'] }]);
+    expect(move(q, { layer: 'd' }, { layer: 'a' }, 'below')).toEqual({ order: 'd a b c e', groups: { g: 'b c' } });
+  });
+  test('a member moved inside its own group stays in it', () => {
+    expect(move(p, { layer: 'b' }, { layer: 'c' }, 'above')).toEqual({ order: 'a c b d e', groups: { g: 'c b' } });
+    expect(move(p, { layer: 'b' }, { group: 'g' }, 'below')).toEqual({ order: 'a c b d e', groups: { g: 'c b' } });
+    expect(move(p, { layer: 'b' }, { group: 'g' }, 'above')).toEqual({ order: 'a c b d e', groups: { g: 'c' } });
+  });
+  test('a group row moves its whole block', () => {
+    expect(move(p, { group: 'g' }, { layer: 'e' }, 'above')).toEqual({ order: 'a d e b c', groups: { g: 'b c' } });
+  });
+  test("a group onto another group's member lands beside that group", () => {
+    const q = lettered('abcde', [G, { id: 'k', name: 'K', layers: ['d', 'e'] }]);
+    expect(move(q, { group: 'g' }, { layer: 'd' }, 'below')).toEqual({ order: 'a b c d e', groups: { g: 'b c', k: 'd e' } });
+    expect(move(q, { group: 'g' }, { layer: 'e' }, 'above')).toEqual({ order: 'a d e b c', groups: { g: 'b c', k: 'd e' } });
+  });
+  test('no-ops return the same project', () => {
+    expect(moveRow(p, { layer: 'd' }, { layer: 'd' }, 'above')).toBe(p);
+    expect(moveRow(p, { group: 'g' }, { layer: 'c' }, 'below')).toBe(p);
+    expect(moveRow(p, { group: 'g' }, { group: 'g' }, 'above')).toBe(p);
+    expect(moveRow(p, { layer: 'nope' }, { layer: 'd' }, 'above')).toBe(p);
+    expect(moveRow(p, { layer: 'a' }, { group: 'nope' }, 'above')).toBe(p);
+  });
 });

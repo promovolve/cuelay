@@ -49,6 +49,56 @@ export function renameGroup(p: Project, groupId: string, name: string): Project 
   return name.trim() ? { ...p, groups: p.groups.map(g => (g.id === groupId ? { ...g, name } : g)) } : p;
 }
 
+/** A row of the layers panel. */
+export type Row = { layer: string } | { group: string };
+
+/**
+ * Moves `source` to just above or below `target`, as the layers panel shows them (above = towards the viewer).
+ * A group row moves its whole group and lands beside the target's group, never inside it. A layer row leaves
+ * its group and joins the target layer's group, or the target group when dropped on the lower half of its row.
+ * Returns `p` itself when nothing would change.
+ */
+export function moveRow(p: Project, source: Row, target: Row, place: 'above' | 'below'): Project {
+  const { layers } = p.creative;
+  const ids = layers.map(l => l.id);
+  const rowLayers = (r: Row): string[] =>
+    'group' in r ? (p.groups.find(g => g.id === r.group)?.layers ?? []) : ids.includes(r.layer) ? [r.layer] : [];
+  const moving = rowLayers(source);
+  const targetLayers = rowLayers(target);
+  if (!moving.length || !targetLayers.length) return p;
+
+  let anchor: string[]; // the rows the source lands next to
+  let joins: Group | undefined; // the group a moved layer ends up in
+  let up = place === 'above';
+  if ('group' in source) {
+    anchor = 'layer' in target ? (groupOf(p, target.layer)?.layers ?? targetLayers) : targetLayers;
+  } else if ('group' in target) {
+    anchor = targetLayers;
+    joins = place === 'below' ? groupOf(p, targetLayers[0]) : undefined;
+    up = true; // either way it lands on top of the group's block; only the membership differs
+  } else {
+    anchor = targetLayers;
+    joins = groupOf(p, target.layer);
+  }
+  const rest = layers.filter(l => !moving.includes(l.id));
+  const left = anchor.filter(id => !moving.includes(id));
+  if (!left.length || ('group' in source && left.length < anchor.length)) return p; // dropped on itself
+  const where = left.map(id => rest.findIndex(l => l.id === id));
+  const at = up ? Math.max(...where) + 1 : Math.min(...where);
+  const moved = layers.filter(l => moving.includes(l.id));
+  const next = [...rest.slice(0, at), ...moved, ...rest.slice(at)];
+
+  const groups = 'group' in source ? p.groups : p.groups
+    .map(g => {
+      const kept = g.layers.filter(id => id !== source.layer);
+      return { ...g, layers: g.id === joins?.id ? [...kept, source.layer] : kept };
+    })
+    .filter(g => g.layers.length);
+  const key = (ls: typeof layers, gs: Group[]) => JSON.stringify([ls.map(l => l.id), gs.map(g => [g.id, [...g.layers].sort()])]);
+  if (key(next, groups) === key(layers, p.groups)) return p;
+  return { ...p, creative: { ...p.creative, layers: next }, groups };
+}
+
 /** Past the layer or the whole group next to it. */
 export function reorderGroup(p: Project, groupId: string, to: 'up' | 'down'): Project {
   const g = p.groups.find(x => x.id === groupId);
