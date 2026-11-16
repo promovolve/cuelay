@@ -511,6 +511,20 @@ test('a shrink with bands offers the layout; a band says what places it', () => 
   expect(has('layout')).toBe(false);
 });
 
+test('Shown offers the bands; picking one puts the layer in it', () => {
+  const made = addLShape(three(), 2);
+  if ('error' in made) throw new Error(made.error);
+  const id = made.project.creative.layers.find(l => !l.band)!.id;
+  mount(made.project, [id]);
+  const names = made.layers.map(b => `In ${made.project.creative.layers.find(l => l.id === b)!.name}`);
+  expect(options('timing')).toEqual(expect.arrayContaining(names));
+  field('timing').value = `band:${made.layers[1]}`;
+  field('timing').dispatchEvent(new Event('change', { bubbles: true }));
+  expect(store.state.creative.layers.find(l => l.id === id)!.inBand).toBe(made.layers[1]);
+  mount(store.state, [made.layers[0]]);
+  expect(options('timing').some(o => o.startsWith('In '))).toBe(false);
+});
+
 test('event properties: at, duration, scale, corner, fallback; an overlap is refused on the field', () => {
   mount(bindLayer(withEvents(), 'box-2', 'pause-2'), [], 'shrink-3');
   expect($('.props-title').textContent!.trim()).toBe('Shrink 3'); // its name, not its id

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { FRAME_SIZES, mountCanvas, shownCreative } from './canvas';
 import { CURATED, fontFile } from '../fonts/catalogue';
-import { addEvent, addLayer, addLShape, bindLayer, setBox, setLayout, toggleHidden, toggleLocked, updateLayer } from './actions';
+import { addEvent, addLayer, addLShape, bindLayer, placeInBand, setBox, setLayout, toggleHidden, toggleLocked, updateLayer } from './actions';
 import { Store } from './store';
 import type { Ui } from './app';
 import { emptyProject, type Project } from '../project/project';
@@ -571,6 +571,26 @@ describe('player events at the playhead', () => {
     store.commit(q => setLayout(q, 'shrink-1', 'vertical'));
     at(6);
     expect(names()).toEqual(['Side band 3', 'Bottom band 4']);
+  });
+
+  test('a press inside a band picks the layer in it, and nothing in the corner band shows outside its layout', () => {
+    const made = addLShape(project(), 5);
+    if ('error' in made) throw new Error(made.error);
+    const text = 'text-2';
+    let p = placeInBand(made.project, text, made.layers[1]);
+    mount(p);
+    at(6);
+    const b = box(text);
+    down(b.x + 2, b.y + 2);
+    up(b.x + 2, b.y + 2);
+    expect(ui.selection).toEqual([text]);
+    p = setLayout(placeInBand(p, text, made.layers[2]), made.id, 'vertical');
+    mount(p);
+    at(6);
+    const c = box(text);
+    down(c.x + 2, c.y + 2);
+    up(c.x + 2, c.y + 2);
+    expect(ui.selection).not.toContain(text);
   });
 
   test('a band has no handles and does not move', () => {

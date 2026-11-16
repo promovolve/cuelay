@@ -234,9 +234,16 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   /** The shrink's video is smaller than the frame at the playhead: its window and the transitions out of it. */
   const shrunkNow = (e: PlayerEvent | undefined): boolean => e?.type === 'shrink' && shrinkScaleAt(e, o.ui().time) < 1;
   /** A band is shown while its video is smaller, as the Stage does; any other layer by its timing. */
-  const visible = (l: Layer): boolean => l.band && 'event' in l.timing
+  const visible = (l: Layer): boolean => l.inBand
+    ? inBandVisible(l.inBand)
+    : l.band && 'event' in l.timing
     ? shrunkNow(store.state.creative.events.find(x => x.id === (l.timing as { event: string }).event))
     : layerPhase(l, o.ui().time, eventPhase) === 'on';
+  /** A layer in a band shows exactly when its band does and the layout gives the band a place. */
+  const inBandVisible = (id: string): boolean => {
+    const b = store.state.creative.layers.find(x => x.id === id);
+    return !!b && visible(b) && placed(b);
+  };
   /** A band the layout gives a place: a corner band has none unless its shrink's layout is 'corner'. */
   const placed = (l: Layer): boolean => {
     if (l.band !== 'corner' || !('event' in l.timing)) return true;
@@ -337,7 +344,9 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     const r = frame.getBoundingClientRect();
     const x = (e.clientX - r.left) / scale;
     const y = (e.clientY - r.top) / scale;
-    return [...store.state.creative.layers].reverse().find(l => pressable(l) && x >= l.box.x && x < l.box.x + l.box.width && y >= l.box.y && y < l.box.y + l.box.height);
+    const inside = (l: Layer) => pressable(l) && x >= l.box.x && x < l.box.x + l.box.width && y >= l.box.y && y < l.box.y + l.box.height;
+    const top = [...store.state.creative.layers].reverse();
+    return top.find(l => !l.band && inside(l)) ?? top.find(l => l.band && inside(l)); // what is in a band before the band
   }
 
   function onDown(e: PointerEvent): void {

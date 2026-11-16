@@ -7,7 +7,8 @@ import { PRESETS, type BandLayout, type Box, type BoxStyle, type Content, type C
 import { CURATED } from '../fonts/catalogue';
 import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
-import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, setBox, setLayout, updateEvent, updateLayer } from './actions';
+import { bandsOf } from '../creative/bands';
+import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, placeInBand, setBox, setLayout, updateEvent, updateLayer } from './actions';
 import type { Ui } from './app';
 import { wholeGroup } from './groups';
 import type { PanelEvents } from './layers-panel';
@@ -156,7 +157,8 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
   });
   const card = (f: (c: Card) => Card): void => set(x => (x.content.kind === 'card' ? { ...x, content: f(x.content) } : x));
   const { timing: t, content: c, style: s } = l;
-  const placer = l.band && 'event' in t ? p.creative.events.find(e => e.id === t.event) : undefined;
+  const inBand = l.inBand ? p.creative.layers.find(x => x.id === l.inBand) : undefined;
+  const placer =l.band && 'event' in t ? p.creative.events.find(e => e.id === t.event) : undefined;
 
   const clickUrl = (e: Event): void => {
     const el = control(e);
@@ -183,8 +185,12 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
       ${select('h', 'Horizontal', l.box.h, PINS_H, v => box({ h: v as Pin }))}
       ${select('v', 'Vertical', l.box.v, PINS_V, v => box({ v: v as Pin }))}`)}`}
     ${section('Timing', html`
-      ${c.kind === 'marquee' ? nothing : select('timing', 'Shown', 'event' in t ? t.event : '',
-        [['', 'Timeline'], ...p.creative.events.map(e => [e.id, eventLabel(e)] as const)], v => on.commit(q => bindLayer(q, l.id, v || null)))}
+      ${c.kind === 'marquee' ? nothing : select('timing', 'Shown', l.inBand ? `band:${l.inBand}` : 'event' in t ? t.event : '',
+        [['', 'Timeline'], ...p.creative.events.flatMap(e => [[e.id, eventLabel(e)] as const,
+          // a band cannot be in a band
+          ...(l.band ? [] : bandsOf(p.creative, e.id).map(b => [`band:${b.id}`, `In ${b.name}`] as const))])],
+        v => on.commit(q => (v.startsWith('band:') ? placeInBand(q, l.id, v.slice(5)) : bindLayer(q, l.id, v || null))))}
+      ${inBand ? html`<p class="props-hint">Shown with ${inBand.name}: revealed and clipped with it</p>` : nothing}
       ${'event' in t ? nothing : html`
         <div class="pair">
           ${number('in', 'In (s)', t.in, { min: 0, step: 0.1 }, n => (n >= t.out ? 'In must be before Out' : set(x => ({ ...x, timing: { in: n, out: t.out } }))))}
