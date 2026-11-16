@@ -251,3 +251,49 @@ No console errors in the editor tab (console tracking started at the end of the 
 - The production build's hashed font and wasm URLs in a browser (`npm run build` emits them; the run used the
   dev server).
 - The ad to its end, clicks and skip; a real CDN over https and its `font/ttf` content type; other browsers; sound.
+
+---
+
+# 6. Untrusted project files end-to-end in Chrome
+
+Plan `docs/superpowers/plans/2026-11-16-cuelay-untrusted-files.md`, Task 6. Run on 2026-11-16 against
+`HTTP=1 ./node_modules/.bin/vite --host 127.0.0.1 --port 5173 --strictPort`, page `http://127.0.0.1:5173/editor/`,
+Chrome desktop on macOS (version not recorded), in a fresh tab. Driven through the Claude-in-Chrome extension.
+
+## How it was driven
+
+- **The native file picker was stood in for, as in 4a.** Test instrumentation typed into the console (not app
+  code) made a `click()` on the app's detached `<input type=file>` put that input in the page instead of opening
+  the dialog. The file was then given to it with the extension's file-upload tool, which fires the input's real
+  `change`. Everything after the dialog (reading, `parseProject`, the cleaner, the hash, the review) is the app's
+  own path.
+- **Real pointer and keyboard:** Cancel and Open in the review, the project name (typed, Enter), **Export** and
+  **Save**. **From the console, through the button's own `click`:** Open (three times) and New (once, with
+  nothing unsaved).
+- **Real downloads.** Export and Save wrote `cuelay-6-e2e-1016.zip` (27,559 bytes) and
+  `cuelay-6-e2e-1016.cuelay` (1,806 bytes) to the Downloads folder; Chrome did not ask.
+- No browser dialog appeared. Every Open and the New were made with nothing unsaved, so the discard `confirm`
+  never ran.
+
+## Results
+
+| # | Step | | What was seen |
+|---|---|---|---|
+| 1 | A foreign file | ✅ | Written by a script outside the repo: 1,924 bytes, one tag whose snapshot has two `<Verification>`s (`vendor-a` → `https://verify-a.example/a.js`, `vendor-b` → `https://verify-b.example/b.js`), one image layer of `assets/logo.svg` with a click to `https://shop.example/`. The SVG holds `<script>window.__pwned = 1</script>`, a `<rect … onload="window.__pwned = 2">` and `<image href="https://t.example/p.png">`. |
+| 2 | Open it | ⚠️ | ⚠️ only because the picker was stood in for (above). The review came up as `.review[role=dialog][aria-modal=true]` over a dimmed page, with Cancel focused and the toolbar, columns and timeline `inert`. Its text: **Open foreign.cuelay?** · Scripts that run on publishers' pages: `vendor-a — https://verify-a.example/a.js`, `vendor-b — https://verify-b.example/b.js` · Hosts viewers' browsers contact: `cdn.agency.example — video`, `track.agency.example — impression, tracking`, `verify-a.example — measurement script`, `verify-b.example — measurement script` · Clicks open: `brand.example`, `shop.example` · Removed from SVG images: `assets/logo.svg: <script>, onload, href="https://t.example/p.png"`. `t.example` is in no other section. The project behind was still `Untitled`. |
+| 3a | Cancel | ✅ | The review went; the project was still `Untitled` with no layers and no tags, Undo disabled, Save not highlighted, nothing inert. The project cancelled back to was the empty one: opening over unsaved work would have raised the discard `confirm`, which this run must not trigger (`app.test.ts`, "cancel keeps the current project and its undo", covers a changed project). |
+| 3b | Open again, then Open | ⚠️ | ⚠️ for the stood-in picker only. The same review; Open loaded `Foreign` with the layer `image-1` and `tag-1`, base URL `http://127.0.0.1:5173/export/`, Save not highlighted, no banner. The logo is drawn on the canvas, by eye: a red rounded rectangle with a white disc, top left. The canvas `<img>` is a `blob:` URL, loaded, natural size 120×60; its text is `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60" viewBox="0 0 120 60"><rect width="120" height="60" rx="8" fill="#e33"/><circle cx="30" cy="30" r="18" fill="#fff"/><image width="10" height="10"/></svg>`. `window.__pwned` stayed undefined. |
+| 4a | Export | ✅ | After renaming the project `cuelay-6-e2e-1016`. `unzip -l`: `assets/logo.svg` 216, `overlay.html` 24,926, `vast/tag-1.xml` 1,478, `README.txt` 511. `unzip -p <zip> assets/logo.svg \| grep -c -E 'script\|onload\|t\.example'` printed `0`. The agency's measurement is untouched: `vast/tag-1.xml` still has both verification scripts and both `track.agency.example` pixels. |
+| 4b | Save, then open the saved file | ⚠️ | Save wrote the file and lost its highlight. `localStorage["cuelay.saved"]` then held one hash, equal to `shasum -a 256` of the file on disk (`b61a5e2e…1f2a82`), so the app knows this exact text. **Opening it was not done:** the extension's file-upload tool refused the path in Downloads ("only files this session is allowed to read can be uploaded"), and the refusal was not worked around. That a known file opens without a review is covered by `app.test.ts` ("a file this browser saved opens without a review") only. |
+
+No console errors in the editor tab (console tracking started at the end of the run).
+
+## Not checked
+
+- **Opening the saved file in Chrome with no review** (4b), and a saved file changed by hand: `app.test.ts` only.
+- The native file picker and its Cancel; a person should click Open once by hand.
+- Cancel over a project with unsaved changes, and Open over one (the discard `confirm`): `app.test.ts` only.
+- Escape in the review, and Tab staying inside it, with a real keyboard.
+- Importing an SVG with Add image (the banner `logo.svg: removed …`), and an image refused on import, in Chrome.
+- A private window or blocked site data (`localStorage` throwing): `known.test.ts` only.
+- The exported overlay through a player; other browsers.
