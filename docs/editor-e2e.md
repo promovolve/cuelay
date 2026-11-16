@@ -195,3 +195,59 @@ No console errors in the step-7 tab (console tracking started at the end of the 
 - The ads to their end (quartiles, `complete`), clicks and skip through IMA: unchanged since plan 3
   (`docs/ima-capabilities.md`, "Export end-to-end").
 - A real CDN over https; browsers other than Chrome.
+
+---
+
+# 5. Curated fonts end-to-end in Chrome, through IMA
+
+Plan `docs/superpowers/plans/2026-11-16-cuelay-curated-fonts.md`, Task 6. Run on 2026-11-16 against
+`HTTP=1 ./node_modules/.bin/vite --host 127.0.0.1` (port 5173), page `http://127.0.0.1:5173/editor/`, Chrome 157
+desktop on macOS, viewport 1512×801, IMA HTML5 3.799.0. Driven through the Claude-in-Chrome extension.
+
+## How it was driven
+
+- **Real pointer:** Preview (the second time) and Stop preview, **Export**, and Play on the IMA host page.
+- **From the console, through each field's own `change` event or the button's `click`** (the app's handlers
+  ran): the project name, Add text twice, each layer's text, font, weight, size, colour and box, Add tag, the
+  VAST URL, Take snapshot, Use this video as the reference, the tag's variables, the base URL, the first
+  Preview, and Save at the end.
+- **Real download.** Export wrote `cuelay-5-e2e.zip` (156,558 bytes) to the Downloads folder; Chrome did not
+  ask where to save. It was read back from disk and unzipped over `dist/export/`.
+- `window.confirm` was replaced by a counter that answers "no"; it was never called. No native picker was used.
+- The previewed and the IMA videos were muted from the console. Sound was not listened to.
+
+## Results
+
+| # | Step | Result | What was seen |
+|---|---|---|---|
+| 1 | Set up: tag from `…/probe/agency-wrapper.xml`, used as the reference; `Now {price}` in Inter 800 and `今だけ {store_location}` in Noto Sans JP 400 (both 40 px, yellow); `price = ¥980`, `store_location = 渋谷` | ✅ | `Tag 1` with `⚠ 3`, then no ⚠ once the reference and both variables were set; playhead `0.0 / 115.3 s`. The Font menu shows `Inter` and `Noto Sans JP` as the layers' fonts. |
+| 2a | Canvas | ✅ | Both layers in their fonts, by eye: `Now {price}` heavy and geometric (Inter 800), `今だけ {store_location}` in Noto Sans JP's light, even strokes; neither looks like the system sans. In the page: two `@font-face` rules, `src:url("http://127.0.0.1:5173/src/fonts/files/inter.ttf");font-weight:100 900` and the same for `noto-sans-jp.ttf`; `document.fonts` lists `Inter 100 900 loaded` and `Noto Sans JP 100 900 loaded`. |
+| 2b | Preview, Tag 1 selected | ✅ | `Now ¥980` and `今だけ 渋谷` in the same two fonts over the playing video (3.6 s in when read). The first Preview, clicked from the console, showed the filled text over a still frame and logged `the video could not play: play() failed because the user didn't interact with the document first`: Chrome's autoplay rule for a scripted click, not the app. With a real click the video played and the log stayed empty. |
+| 3 | Base URL `http://127.0.0.1:5173/export/`, Export | ✅ | The button went `Export` (enabled) → `Exporting…` (disabled) → `Export` (enabled), recorded by a MutationObserver; no banner. The page fetched `harfbuzz-subset.wasm`, `inter.ttf`, `inter.OFL.txt`, `noto-sans-jp.ttf` and `noto-sans-jp.OFL.txt`. `unzip -l`: `assets/font-inter-f38dd39e.ttf` 84,536; `assets/font-inter.OFL.txt` 4,377; `assets/font-noto-sans-jp-43c08997.ttf` 33,444; `assets/font-noto-sans-jp.OFL.txt` 4,388; `overlay.html` 25,545; `vast/tag-1.xml` 2,695; `README.txt` 699. `unzip -t`: no errors. The subsets beside the full files: Inter 84,536 of 876,576 bytes (9.6 %), Noto Sans JP 33,444 of 9,589,900 (0.35 %). `overlay.html` carries `"fonts":[{"family":"Inter","src":"assets/font-inter-f38dd39e.ttf","weights":[100,900]},{"family":"Noto Sans JP","src":"assets/font-noto-sans-jp-43c08997.ttf","weights":[100,900]}]`; the README lists both fonts and `Serve .ttf as font/ttf.` |
+| 4 | Through IMA: `probe/index.html?tag=http://127.0.0.1:5173/export/vast/tag-1.xml`, Play | ✅ | Dev-server log: `export /vast/tag-1.xml origin=http://imasdk.googleapis.com GET`, `export /overlay.html origin=- GET`, `px /omid.js`, `px /w-imp?cb=05608686`, `px /i-imp?cb=20071045`, `px /w-start`, `px /i-start`, `export /assets/font-inter-f38dd39e.ttf origin=http://127.0.0.1:5173 GET`, `export /assets/font-noto-sans-jp-43c08997.ttf origin=http://127.0.0.1:5173 GET`, `px /i-progress3`. Over the ad at about 5 s: `Now ¥980` in Inter 800 and `今だけ 渋谷` in Noto Sans JP, with "Skip in 1" below. IMA's log: `loaded`, `contentPauseRequested`, `adCanPlay`, `impression`, `start`. |
+| 5 | Leaving | ⚠️ | Save was clicked from the console so the tab could be closed without Chrome's "Leave site?" prompt: Save lost its highlight and a `beforeunload` sent to the page was not prevented. Both tabs were then closed. ⚠️ because `cuelay-5-e2e.cuelay` was not found at its expected path in Downloads straight after, so the saved file itself is not confirmed. |
+
+No console errors in the editor tab (console tracking started at the end of the run).
+
+## Looked at, not changed
+
+- **The fonts are requested with an `Origin` header** (`origin=http://127.0.0.1:5173`): browsers always fetch
+  fonts in CORS mode. Here `overlay.html` and `assets/` are on one origin, as in any export (the font srcs are
+  relative), so no CORS header is needed for them.
+- **In the dev server, the editor page loads a small `?import&url` module for every file in `src/fonts/files/`**
+  (Vite's glob for `fontFile`), not the fonts themselves; the font bytes are fetched only for fonts in use
+  (canvas) and on Export.
+- `src/fonts/files/playfair-display.ttf` is on disk but not in the catalogue (its licence reserves the name);
+  it did not appear in the Font menu.
+
+## Not checked
+
+- Which font the IMA overlay's text resolved to, from the page (`document.fonts` inside the overlay's iframe):
+  judged by eye and by the two font requests.
+- The other three fonts (Montserrat, Oswald, JetBrains Mono) in Chrome; a card or a marquee in a curated font;
+  a character the font lacks (fallback along the stack) in Chrome. Unit tests cover the subsetter for these.
+- A failed font load in Chrome (offline, 404): `app.test.ts` only.
+- A second export after a copy change (a new file name): `export.test.ts` only.
+- The production build's hashed font and wasm URLs in a browser (`npm run build` emits them; the run used the
+  dev server).
+- The ad to its end, clicks and skip; a real CDN over https and its `font/ttf` content type; other browsers; sound.
