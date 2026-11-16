@@ -144,6 +144,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       log: line => { previewLog = [...previewLog.slice(-199), line]; draw(); },
       // The playhead follows the player's time, and stays where the preview stops.
       time: t => setUi({ time: Math.min(t, store.state.creative.duration) }),
+      ended: () => { stopPreview(); draw(); }, // as if Stop was pressed: the playhead stays at the end
     });
     preview.refuse(refusing);
   }

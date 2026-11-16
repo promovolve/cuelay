@@ -18,6 +18,8 @@ export type PreviewOptions = {
   adParameters?: string;
   /** Each time the player tells the creative (Media:timeupdate), the same number, for the editor's playhead. */
   time?: (t: number) => void;
+  /** The ad is over, once: the video ended (unless an extend was granted), or a stop or skip was granted. */
+  ended?: () => void;
 };
 
 export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on: boolean): void; destroy(): void } {
@@ -44,6 +46,15 @@ export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on:
   /** Like postMessage: delivered later, and never after the preview is gone. */
   const later = (f: () => void): void => queueMicrotask(() => { if (!dead) f(); });
 
+  // A granted extend keeps the ad on past the video: the creative stops it when its extra time is up.
+  let extended = false;
+  let over = false;
+  const finish = (): void => {
+    if (over) return;
+    over = true;
+    later(() => o.ended?.()); // after the handler that saw the end, which may still be using the preview
+  };
+
   let session!: SimidSession;
   const player = new FakePlayer({
     post: data => later(() => session.handle({ data })),
@@ -57,7 +68,8 @@ export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on:
         case 'requestPlay': play(); break;
         case 'requestResize': place(args.mediaDimensions as Dimensions); break;
         case 'requestChangeVolume': video.muted = args.muted === true; break;
-        case 'requestStop': case 'requestSkip': video.pause(); log('ad stopped'); break;
+        case 'requestStop': case 'requestSkip': video.pause(); log('ad stopped'); finish(); break;
+        case 'requestChangeAdDuration': extended = true; break;
         case 'requestFullscreen': log('fullscreen (not shown in the preview)'); break;
       }
     },
@@ -76,7 +88,10 @@ export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on:
   });
   video.addEventListener('play', notify('Media:play'));
   video.addEventListener('pause', notify('Media:pause'));
-  video.addEventListener('ended', notify('Media:ended'));
+  video.addEventListener('ended', () => {
+    player.notify('Media:ended');
+    if (!extended) finish();
+  });
   video.addEventListener('durationchange', () => player.notify('Media:durationchange', { duration: video.duration }));
   video.src = o.videoUrl;
 

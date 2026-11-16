@@ -868,6 +868,27 @@ test('during the preview the playhead follows the video, and stays where it stop
   vi.restoreAllMocks();
 });
 
+test('a preview that ends by itself puts the Preview button back, and the playhead stays at the end', async () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }) });
+  change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
+  await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
+  click('preview');
+  const v = $<HTMLVideoElement>('.canvas .cuelay-preview video');
+  v.currentTime = 20;
+  v.dispatchEvent(new Event('timeupdate'));
+  v.dispatchEvent(new Event('ended'));
+  await vi.waitFor(() => expect(app.ui().preview).toBe(false));
+  expect($('[data-action="preview"]').textContent).toBe('Preview');
+  expect($('.cuelay-preview')).toBeNull();
+  expect($('.columns .layers').hasAttribute('inert')).toBe(false);
+  expect(app.ui().time).toBe(20);
+  click('preview'); // and it starts again
+  expect(app.ui().preview).toBe(true);
+  vi.restoreAllMocks();
+});
+
 test('the refusing-player switch reaches the preview, and the log shows what the player did', async () => {
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});

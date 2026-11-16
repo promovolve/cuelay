@@ -37,8 +37,10 @@ async function at(t: number): Promise<void> {
   video().dispatchEvent(new Event('timeupdate'));
   await vi.advanceTimersByTimeAsync(60); // one runtime frame
 }
+let ends = 0;
 async function start(creative: Creative, refuse = false): Promise<void> {
-  preview = mountPreview(host, { creative, videoUrl: 'https://cdn.example/v.mp4', log: line => { log.push(line); } });
+  ends = 0;
+  preview = mountPreview(host, { creative, videoUrl: 'https://cdn.example/v.mp4', log: line => { log.push(line); }, ended: () => { ends++; } });
   preview.refuse(refuse);
   await flush();
 }
@@ -141,8 +143,31 @@ test('mute, fullscreen and the end of an extended ad', async () => {
   await at(3.5);
   expect(video().muted).toBe(false);
   video().dispatchEvent(new Event('ended'));
+  await flush();
+  expect(ends).toBe(0); // the extend keeps the ad on after the video
   await vi.advanceTimersByTimeAsync(2100);
   expect(log.slice(-2)).toEqual(['granted requestStop', 'ad stopped']);
+  expect(ends).toBe(1);
+});
+
+test('the end of the video ends the preview, once', async () => {
+  await start(fixture());
+  await at(1);
+  expect(ends).toBe(0);
+  video().dispatchEvent(new Event('ended'));
+  await flush();
+  expect(ends).toBe(1);
+  video().dispatchEvent(new Event('ended'));
+  await flush();
+  expect(ends).toBe(1);
+});
+
+test('a refused extend: the preview ends with the video', async () => {
+  await start(fixture({ events: [{ id: 'x', type: 'extend', by: 2, fallback: 'skip' }] }), true);
+  await at(1);
+  video().dispatchEvent(new Event('ended'));
+  await flush();
+  expect(ends).toBe(1);
 });
 
 test('a video that cannot play says so', async () => {
