@@ -63,6 +63,35 @@ const cases: [string, (c: Creative) => void, RegExp][] = [
     [`font weights ${weights}`, c => { c.fonts = [{ family: 'F', src: 'f.ttf', weights }]; }, /^fonts\[0\]\.weights: must be \[min, max\] with 1 ≤ min ≤ max ≤ 1000$/]),
 ];
 
+describe('parseCreative bands', () => {
+  const withBand = (timing: Layer['timing'], band: string, events: PlayerEvent[]) => {
+    const c = fixture({ events });
+    c.layers[0] = { ...c.layers[0], timing, band } as Layer;
+    return c;
+  };
+  const pause: PlayerEvent = { id: 's', type: 'pause', at: 5, duration: 2, fallback: 'skip' };
+
+  test('refuses a band that is not on a shrink', () => {
+    const msg = 'layers[0].band: must be bound to a shrink';
+    expect(() => parseCreative(withBand({ in: 1, out: 2 }, 'vertical', [shrink('s', 5, 6)]))).toThrow(msg);
+    expect(() => parseCreative(withBand({ event: 's' }, 'vertical', [pause]))).toThrow(msg);
+  });
+  test('refuses a corner band without the corner layout', () => {
+    expect(() => parseCreative(withBand({ event: 's' }, 'corner', [shrink('s', 5, 6)])))
+      .toThrow('layers[0].band: "corner" needs the shrink\'s layout "corner"');
+  });
+  test('refuses an unknown band or layout', () => {
+    expect(() => parseCreative(withBand({ event: 's' }, 'diagonal', [shrink('s', 5, 6)])))
+      .toThrow('layers[0].band: must be one of vertical, horizontal, corner');
+    expect(() => parseCreative(fixture({ events: [{ ...shrink('s', 5, 6), layout: 'x' } as unknown as PlayerEvent] })))
+      .toThrow('events[0].layout: must be one of vertical, horizontal, corner');
+  });
+  test('accepts bands on a shrink', () => {
+    const c = withBand({ event: 's' }, 'corner', [{ ...shrink('s', 5, 6), layout: 'corner' }]);
+    expect(parseCreative(c)).toEqual(c);
+  });
+});
+
 test('a font may carry its weight range', () => {
   const c = fixture({ fonts: [{ family: 'F', src: 'f.ttf', weights: [100, 900] }] });
   expect(parseCreative(c)).toEqual(c);

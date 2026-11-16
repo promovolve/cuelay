@@ -1,5 +1,6 @@
 // The project file (.cuelay, §5.2): one creative, its tags and its assets. Opening one is a trust
 // boundary: parseProject validates all of it before the editor uses any of it.
+import { syncBands } from '../creative/bands';
 import { CreativeError, parseCreative, type Creative } from '../creative/creative';
 import { isHttpUrl } from '../protocol/messages';
 import { parseTag, TagError, type Tag } from '../vast/tag';
@@ -142,7 +143,7 @@ export function parseProject(text: string): Project {
     const problem = assetProblem(key, assets[key]);
     if (problem) fail(path, problem);
   }
-  const out: Project = { version: 1, name, baseUrl, reference: ref, creative, tags, assets, groups: groups(p.groups, creative) };
+  const out: Project = { version: 1, name, baseUrl, reference: ref, creative: syncBands(creative), tags, assets, groups: groups(p.groups, creative) };
   const hidden = layerList(p.hidden, 'hidden', creative);
   const locked = layerList(p.locked, 'locked', creative);
   if (hidden) out.hidden = hidden;

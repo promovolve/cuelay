@@ -25,12 +25,17 @@ export type Timing = { in: Seconds; out: Seconds } | { event: string };
 export type Layer = {
   id: string; name: string; box: Box; timing: Timing; enter: Preset; exit: Preset;
   style: BoxStyle; content: Content; click?: { url?: string };
+  /** One piece of the L the shrunk video leaves; only on a layer bound to a shrink. Absent = a free layer. */
+  band?: BandPiece;
 };
+export type BandPiece = 'vertical' | 'horizontal' | 'corner';
+/** Which piece owns the corner square: `vertical` (full height), `horizontal` (full width), `corner` (its own piece). */
+export type BandLayout = BandPiece;
 export type Fallback = 'showAnyway' | 'skip';
 export type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 export type PlayerEvent =
   /** `transition`: seconds the video takes to shrink, and again to grow back (0–2); absent jumps. */
-  | { id: string; type: 'shrink'; at: Seconds; duration: Seconds; scale: number; corner: Corner; transition?: Seconds; fallback: Fallback }
+  | { id: string; type: 'shrink'; at: Seconds; duration: Seconds; scale: number; corner: Corner; transition?: Seconds; layout?: BandLayout; fallback: Fallback }
   | { id: string; type: 'pause' | 'mute' | 'fullscreen'; at: Seconds; duration: Seconds; fallback: Fallback }
   | { id: string; type: 'extend'; by: Seconds; fallback: Fallback };
 /** `duration` is the reference video's length; layers are bottom-to-top. */
@@ -70,6 +75,7 @@ const KINDS = ['box', 'text', 'image', 'card', 'marquee'] as const;
 const EVENT_TYPES = ['shrink', 'pause', 'mute', 'fullscreen', 'extend'] as const;
 const CORNERS: readonly Corner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 const FALLBACKS: readonly Fallback[] = ['showAnyway', 'skip'];
+const BANDS: readonly BandPiece[] = ['vertical', 'horizontal', 'corner'];
 
 function textStyle(v: unknown, p: string): void {
   const s = obj(v, p);
@@ -111,7 +117,8 @@ function content(v: unknown, p: string): Obj {
   return c;
 }
 
-function layer(v: unknown, p: string, eventIds: Set<string>): Obj {
+/** `shrinks` maps every event id to its layout when it is a shrink (`'vertical'` if absent), else undefined. */
+function layer(v: unknown, p: string, shrinks: Map<string, BandLayout | undefined>): Obj {
   const l = obj(v, p);
   str(l.id, `${p}.id`);
   str(l.name, `${p}.name`);
@@ -124,10 +131,16 @@ function layer(v: unknown, p: string, eventIds: Set<string>): Obj {
   oneOf(b.v, PINS, `${p}.box.v`);
   const t = obj(l.timing, `${p}.timing`);
   if ('event' in t) {
-    if (!eventIds.has(str(t.event, `${p}.timing.event`))) fail(`${p}.timing.event`, `no event "${t.event}"`);
+    if (!shrinks.has(str(t.event, `${p}.timing.event`))) fail(`${p}.timing.event`, `no event "${t.event}"`);
   } else {
     const start = num(t.in, `${p}.timing.in`, 'nonneg');
     if (num(t.out, `${p}.timing.out`) <= start) fail(`${p}.timing`, 'out must be > in');
+  }
+  if (l.band !== undefined) {
+    const band = oneOf(l.band, BANDS, `${p}.band`);
+    const layout = 'event' in t ? shrinks.get(t.event as string) : undefined;
+    if (!layout) fail(`${p}.band`, 'must be bound to a shrink');
+    if (band === 'corner' && layout !== 'corner') fail(`${p}.band`, '"corner" needs the shrink\'s layout "corner"');
   }
   oneOf(l.enter, PRESETS, `${p}.enter`);
   oneOf(l.exit, PRESETS, `${p}.exit`);
@@ -150,7 +163,7 @@ function layer(v: unknown, p: string, eventIds: Set<string>): Obj {
 type Span = { type: string; at: number; end: number };
 
 /** Validates one event; returns its id, type and (except extend) its [at, end) span. */
-function event(v: unknown, p: string): { id: string; type: string; span?: Span } {
+function event(v: unknown, p: string): { id: string; type: string; layout?: BandLayout; span?: Span } {
   const e = obj(v, p);
   const id = str(e.id, `${p}.id`);
   const type = oneOf(e.type, EVENT_TYPES, `${p}.type`);
@@ -166,8 +179,9 @@ function event(v: unknown, p: string): { id: string; type: string; span?: Span }
     if (scale <= 0 || scale >= 1) fail(`${p}.scale`, 'must be between 0 and 1 (exclusive)');
     oneOf(e.corner, CORNERS, `${p}.corner`);
     optional(e, 'transition', (v, q) => { if (num(v, q, 'nonneg') > 2) fail(q, 'must be at most 2'); }, p);
+    optional(e, 'layout', (v, q) => oneOf(v, BANDS, q), p);
   }
-  return { id, type, span: { type, at, end } };
+  return { id, type, layout: e.layout as BandLayout | undefined, span: { type, at, end } };
 }
 
 /** Validates a creative; throws CreativeError naming the first bad field. */
@@ -188,14 +202,14 @@ export function parseCreative(v: unknown): Creative {
       fail(`fonts[${i}].weights`, 'must be [min, max] with 1 ≤ min ≤ max ≤ 1000');
   });
 
-  const eventIds = new Set<string>();
+  const shrinks = new Map<string, BandLayout | undefined>();
   const spans: (Span | undefined)[] = [];
   let extend = false;
   arr(c.events, 'events').forEach((x, i) => {
     const p = `events[${i}]`;
     const e = event(x, p);
-    if (eventIds.has(e.id)) fail(`${p}.id`, `duplicate id "${e.id}"`);
-    eventIds.add(e.id);
+    if (shrinks.has(e.id)) fail(`${p}.id`, `duplicate id "${e.id}"`);
+    shrinks.set(e.id, e.type === 'shrink' ? e.layout ?? 'vertical' : undefined);
     if (e.type === 'extend') {
       if (extend) fail(p, 'only one extend event is allowed');
       extend = true;
@@ -208,7 +222,7 @@ export function parseCreative(v: unknown): Creative {
 
   const layerIds = new Set<string>();
   arr(c.layers, 'layers').forEach((x, i) => {
-    const l = layer(x, `layers[${i}]`, eventIds);
+    const l = layer(x, `layers[${i}]`, shrinks);
     if (layerIds.has(l.id as string)) fail(`layers[${i}].id`, `duplicate id "${l.id}"`);
     layerIds.add(l.id as string);
   });
