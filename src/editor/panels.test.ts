@@ -368,7 +368,7 @@ describe('add image', () => {
     $('[data-action="add-image"]').click();
     await vi.waitFor(() => expect(layers().length).toBe(1));
     const before = layers()[0];
-    file = new File([new Uint8Array([1, 2, 3])], 'other.webp', { type: 'image/webp' });
+    file = new File(['RIFF\0\0\0\0WEBPVP8 '], 'other.webp', { type: 'image/webp' });
     size = { width: 900, height: 900 };
     $('.properties [data-action="replace-image"]').click();
     await vi.waitFor(() => expect(layers()[0].content).not.toEqual(before.content));
@@ -568,7 +568,7 @@ test('markup stays text in a card and a marquee, in the properties and on the ca
   p = updateLayer(p, 'card-1', l => (l.content.kind === 'card' ? { ...l, content: { ...l.content, question: EVIL, choices: [EVIL, 'No'], skip: EVIL } } : l));
   p = updateLayer(p, 'marquee-2', l => (l.content.kind === 'marquee' ? { ...l, content: { ...l.content, text: EVIL } } : l));
   root = document.body.appendChild(document.createElement('div'));
-  const app = mountApp(root, { pickFile: async () => new File([serializeProject(p)], 'p.cuelay') });
+  const app = mountApp(root, { pickFile: async () => new File([serializeProject(p)], 'p.cuelay'), known: { has: () => true, add: () => {} } });
   $<HTMLButtonElement>('[data-action="open"]').click();
   await vi.waitFor(() => expect(app.store.state.creative.layers).toHaveLength(2));
 

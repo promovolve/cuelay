@@ -15,8 +15,14 @@ const downloads: [name: string, data: string | Uint8Array, type?: string][] = []
 
 function mount(deps: AppDeps = {}): App {
   root = document.body.appendChild(document.createElement('div'));
-  app = mountApp(root, { download: (name, data, type) => { downloads.push([name, data, type]); }, ...deps });
+  // Every file counts as saved here unless a test brings its own `known`: opening is then not reviewed.
+  app = mountApp(root, { download: (name, data, type) => { downloads.push([name, data, type]); }, known: { has: () => true, add: () => {} }, ...deps });
   return app;
+}
+/** The files "this browser" saved, starting with none. */
+function knownStub() {
+  const hashes = new Set<string>();
+  return { has: (h: string) => hashes.has(h), add: vi.fn((h: string) => { hashes.add(h); }) };
 }
 afterEach(() => { app.destroy(); root.remove(); downloads.length = 0; });
 
@@ -113,6 +119,180 @@ test('open and new ask before discarding unsaved changes', async () => {
   expect(app.store.canUndo).toBe(false);
   click('new'); // nothing unsaved: no question
   expect(confirm).toHaveBeenCalledTimes(3);
+});
+
+describe('a file from elsewhere', () => {
+  const verification = (vendor: string) => `<Verification vendor="${vendor}"><JavaScriptResource apiFramework="omid">https://verify.example/v.js</JavaScriptResource></Verification>`;
+  /** Two layers and one tag: a measurement script, an impression on dsp.example, a click to brand.example. */
+  function foreign(vendor = 'acme'): Project {
+    const s = plainSnapshot();
+    s.m.impressions = ['https://dsp.example/imp'];
+    s.m.verifications = [verification(vendor)];
+    return addTag({ ...twoLayers(), name: 'Foreign' }, s).project;
+  }
+  const svgBytes = (inner: string, attrs = '') => new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" ${attrs}>${inner}<rect width="1" height="1"/></svg>`);
+  const reviewed = () => vi.waitFor(() => expect($('.review'), app.ui().error).not.toBeNull());
+  const reviewText = () => $('.review').textContent!.replace(/\s+/g, ' ');
+
+  test('a file this browser did not save is reviewed before it opens', async () => {
+    mount({ pickFile: async () => fileOf(serializeProject(foreign()), 'foreign.cuelay'), known: knownStub() });
+    const before = app.store.state;
+    click('open');
+    await reviewed();
+    expect($('.review[role="dialog"][aria-modal="true"]')).not.toBeNull();
+    expect(reviewText()).toContain('Open foreign.cuelay?');
+    expect(reviewText()).toContain('acme — https://verify.example/v.js');
+    expect(reviewText()).toContain('dsp.example — impression');
+    expect([...root.querySelectorAll('.review [data-section="clicks"] li')].map(li => li.textContent!.trim())).toEqual(['brand.example']);
+    expect($('.review [data-section="removed"]')).toBeNull();
+    expect(app.store.state).toBe(before);
+    expect(document.activeElement).toBe($('[data-action="review-cancel"]'));
+    for (const sel of ['.toolbar', '.columns', '.timeline-row']) expect($(sel).hasAttribute('inert'), sel).toBe(true);
+    click('review-open');
+    expect(app.store.state).toEqual(foreign());
+    expect(app.store.canUndo).toBe(false);
+    expect($('.review')).toBeNull();
+    expect($('.toolbar').hasAttribute('inert')).toBe(false);
+  });
+
+  test('an empty section says None', async () => {
+    mount({ pickFile: async () => fileOf(serializeProject(twoLayers())), known: knownStub() });
+    click('open');
+    await reviewed();
+    for (const s of ['scripts', 'hosts', 'clicks']) expect($(`.review [data-section="${s}"]`).textContent, s).toContain('None');
+  });
+
+  test('cancel keeps the current project and its undo', async () => {
+    const confirm = vi.fn(() => true);
+    mount({ pickFile: async () => fileOf(serializeProject(foreign())), known: knownStub(), confirm });
+    click('add-box');
+    const before = app.store.state;
+    click('open');
+    await reviewed();
+    key('z', { metaKey: true }); // the page behind the review takes no shortcuts
+    expect(app.store.state).toBe(before);
+    click('review-cancel');
+    expect($('.review')).toBeNull();
+    expect(app.store.state).toBe(before);
+    expect(app.store.canUndo).toBe(true);
+    expect($('[data-action="save"]').className).toBe('primary'); // still unsaved
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  test('Escape cancels the review', async () => {
+    mount({ pickFile: async () => fileOf(serializeProject(foreign())), known: knownStub() });
+    const before = app.store.state;
+    click('open');
+    await reviewed();
+    key('Escape');
+    expect($('.review')).toBeNull();
+    expect(app.store.state).toBe(before);
+  });
+
+  test('opening over unsaved changes still asks, and No keeps them', async () => {
+    const confirm = vi.fn(() => false);
+    mount({ pickFile: async () => fileOf(serializeProject(foreign())), known: knownStub(), confirm });
+    click('add-box');
+    const before = app.store.state;
+    click('open');
+    await reviewed();
+    click('review-open');
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect($('.review')).toBeNull();
+    expect(app.store.state).toBe(before);
+  });
+
+  test('a file this browser saved opens without a review', async () => {
+    const known = knownStub();
+    let text = '';
+    mount({ pickFile: async () => fileOf(text), known });
+    click('add-text');
+    click('save');
+    text = downloads[0][1] as string;
+    await vi.waitFor(() => expect(known.add).toHaveBeenCalledTimes(1));
+    click('new');
+    expect(layers().length).toBe(0);
+    click('open');
+    await vi.waitFor(() => expect(layers().length).toBe(1));
+    expect($('.review')).toBeNull();
+  });
+
+  test('a saved file changed by hand is reviewed', async () => {
+    const known = knownStub();
+    let text = serializeProject(foreign());
+    mount({ pickFile: async () => fileOf(text), known });
+    click('open');
+    await reviewed();
+    click('review-open');
+    click('save');
+    text = downloads[0][1] as string;
+    await vi.waitFor(() => expect(known.add).toHaveBeenCalledTimes(1));
+    click('open');
+    await vi.waitFor(() => expect(app.store.canUndo).toBe(false)); // its own save: straight in
+    expect($('.review')).toBeNull();
+    text = text.replace('https://dsp.example/imp', 'https://dsq.example/imp'); // one character, in a text editor
+    expect(text).toContain('dsq.example');
+    click('open');
+    await reviewed();
+    expect(reviewText()).toContain('dsq.example — impression');
+  });
+
+  test('SVG parts removed on open are listed and the cleaned bytes are loaded', async () => {
+    const p = { ...foreign(), assets: { 'assets/b.svg': svgBytes('<script>x()</script>') } };
+    // Even a file this browser saved: what the cleaner removes is always shown.
+    mount({ pickFile: async () => fileOf(serializeProject(p)), known: { has: () => true, add: () => {} } });
+    click('open');
+    await reviewed();
+    expect($('.review [data-section="removed"]').textContent).toContain('assets/b.svg: <script>');
+    click('review-open');
+    const svg = new TextDecoder().decode(app.store.state.assets['assets/b.svg']);
+    expect(svg).not.toContain('script');
+    expect(svg).toContain('<rect');
+  });
+
+  test('the review is text', async () => {
+    mount({ pickFile: async () => fileOf(serializeProject(foreign('&lt;b&gt;v&lt;/b&gt;')), '<i>f</i>.cuelay'), known: knownStub() });
+    click('open');
+    await reviewed();
+    expect(reviewText()).toContain('<b>v</b> — https://verify.example/v.js');
+    expect(reviewText()).toContain('Open <i>f</i>.cuelay?');
+    expect($('.review b')).toBeNull();
+    expect($('.review i')).toBeNull();
+  });
+
+  describe('importing an image', () => {
+    const importing = (file: File) => {
+      mount({ pickFile: async () => file, imageSize: async () => ({ width: 10, height: 10 }) });
+      click('add-image');
+    };
+
+    test('Removed from the SVG on import', async () => {
+      importing(new File([svgBytes('', 'onload="x()"') as BlobPart], 'logo.svg', { type: 'image/svg+xml' }));
+      await vi.waitFor(() => expect(layers().length).toBe(1));
+      const [[path, bytes]] = Object.entries(app.store.state.assets);
+      const svg = new TextDecoder().decode(bytes);
+      expect(svg).not.toContain('onload');
+      expect(svg).toContain('<rect');
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource));
+      expect(path).toBe(`assets/${[...digest.subarray(0, 4)].map(b => b.toString(16).padStart(2, '0')).join('')}.svg`);
+      expect($('[role="alert"] span').textContent).toBe('logo.svg: removed onload');
+    });
+
+    test('a clean SVG is stored as it is, with no notice', async () => {
+      const bytes = svgBytes('');
+      importing(new File([bytes as BlobPart], 'logo.svg', { type: 'image/svg+xml' }));
+      await vi.waitFor(() => expect(layers().length).toBe(1));
+      expect(Object.values(app.store.state.assets)).toEqual([bytes]);
+      expect($('[role="alert"]')).toBeNull();
+    });
+
+    test('an image the saved project could not hold is refused', async () => {
+      // A GIF named .png: the browser shows it, but the project file would not open again.
+      importing(new File(['GIF89a.......'], 'anim.png', { type: 'image/png' }));
+      await vi.waitFor(() => expect(app.ui().error).toBe('anim.png is not a PNG, JPEG or WebP image.'));
+      expect(app.store.version).toBe(0);
+    });
+  });
 });
 
 test('adding a layer selects it; the name field renames the project', () => {

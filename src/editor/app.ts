@@ -8,16 +8,20 @@ import wasmUrl from 'harfbuzzjs/dist/harfbuzz-subset.wasm?url';
 import { prepareFonts, usedFonts, type ExportFont } from '../fonts/export-fonts';
 import { createSubset, type Subset } from '../fonts/subset';
 import { isHttpUrl } from '../protocol/messages';
+import { assetProblem, cleanProject, cleanSvg } from '../project/assets';
 import { emptyProject, parseProject, serializeProject, type Project, type ReferenceVideo } from '../project/project';
+import { trustReport, type TrustReport } from '../project/trust';
 import type { Content, PlayerEvent } from '../creative/creative';
 import { FetchError, snapshot as takeSnapshot, type Snapshot } from '../vast/snapshot';
 import { tagAdParameters } from '../vast/write';
 import { addAsset, addEvent, addLayer, addTag, deleteEvent, deleteLayers, duplicateLayers, moveLayers, setBaseUrl, setReference, updateLayer, updateTag } from './actions';
 import { FRAME_SIZES, mountCanvas, shownCreative } from './canvas';
 import * as files from './files';
+import { fileHash, knownFiles } from './known';
 import { layersPanel, type PanelEvents } from './layers-panel';
 import { mountPreview } from './preview';
 import { properties } from './properties';
+import { review } from './review';
 import { Store } from './store';
 import { tagPanel, tagsList, type Source, type TagEvents } from './tags';
 import { mountTimeline } from './timeline';
@@ -40,6 +44,8 @@ export type AppDeps = {
   loadFont?: (url: URL) => Promise<Uint8Array>;
   /** Loads the font subsetter (HarfBuzz as wasm). */
   subset?: () => Promise<Subset>;
+  /** The project files this browser saved, by hash (./known.ts): opening one of them is not reviewed. */
+  known?: { has(hash: string): boolean; add(hash: string): void };
 };
 
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', woff2: 'font/woff2' };
@@ -61,6 +67,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   const imageSize = deps.imageSize ?? files.imageSize;
   const snapshot = deps.snapshot ?? takeSnapshot;
   const loadFont = deps.loadFont ?? fetchBytes;
+  const known = deps.known ?? knownFiles();
   /** HarfBuzz, loaded on the first export that needs it and kept. A failed load is forgotten, so the next export tries again. */
   let subsetting: Promise<Subset> | undefined;
   function subsetter(): Promise<Subset> {
@@ -74,6 +81,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   let saved = store.version;
   /** A local reference video lives only in this session: the project keeps its name, not the file. */
   let local: { name: string; url: string } | null = null;
+  /** A file from elsewhere, parsed and cleaned, waiting for the designer to open it or not. */
+  let pendingReview: { file: string; project: Project; report: TrustReport; cleaned: { asset: string; removed: string[] }[] } | undefined;
 
   const setUi = (u: Partial<Ui>): void => {
     ui = { ...ui, ...u };
@@ -148,18 +157,39 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   async function open(): Promise<void> {
     const file = await pickFile('.cuelay,application/json');
     if (!file) return;
-    let project: Project;
+    const text = await file.text();
+    let parsed: Project;
     try {
-      project = parseProject(await file.text());
+      parsed = parseProject(text);
     } catch (e) {
       throw new Error(`${file.name} could not be opened. ${e instanceof Error ? e.message : e}`);
     }
-    if (discardOk()) load(project);
+    const { project, cleaned } = cleanProject(parsed);
+    // Only the exact text this browser saved goes straight in; a file the cleaner changed is always shown.
+    if (!cleaned.length && known.has(await fileHash(text))) {
+      if (discardOk()) load(project);
+      return;
+    }
+    pendingReview = { file: file.name, project, report: trustReport(project), cleaned };
+    draw();
+    root.querySelector<HTMLElement>('[data-action="review-cancel"]')?.focus();
   }
-  function save(): void {
-    download(`${store.state.name || 'Untitled'}.cuelay`, serializeProject(store.state));
+  /** Leaves the project, its unsaved changes and its undo history as they were. */
+  function cancelReview(): void {
+    pendingReview = undefined;
+    draw();
+  }
+  function openReviewed(): void {
+    const r = pendingReview;
+    pendingReview = undefined;
+    if (r && discardOk()) load(r.project); else draw();
+  }
+  async function save(): Promise<void> {
+    const text = serializeProject(store.state);
+    download(`${store.state.name || 'Untitled'}.cuelay`, text);
     saved = store.version;
     draw();
+    known.add(await fileHash(text));
   }
 
   /** The static bundle as one zip (§5.1). Not a save, and the tags' checks never stop it. */
@@ -206,7 +236,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   }
 
   /** An image from the file dialog, as an asset named by its content: the same image twice is one asset. */
-  async function pickImage(): Promise<{ path: string; bytes: Uint8Array; width: number; height: number } | null> {
+  async function pickImage(): Promise<{ path: string; bytes: Uint8Array; width: number; height: number; notice?: string } | null> {
     const file = await pickFile(Object.keys(IMAGE_EXT).join(','));
     if (!file) return null;
     const ext = IMAGE_EXT[file.type];
@@ -217,11 +247,24 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     } catch (e) {
       throw new Error(`${file.name}: ${e instanceof Error ? e.message : e}`);
     }
-    const bytes = new Uint8Array(await file.arrayBuffer());
+    let bytes = new Uint8Array(await file.arrayBuffer());
+    // The same rules as Open (§6.4), or the saved project would not open again: a GIF named .png is shown by the browser.
+    const problem = assetProblem(`assets/x.${ext}`, bytes);
+    if (problem) throw new Error(`${file.name} ${problem}.`);
+    let notice: string | undefined;
+    if (ext === 'svg') {
+      const { svg, removed } = cleanSvg(new TextDecoder().decode(bytes));
+      if (removed.length) {
+        bytes = new TextEncoder().encode(svg);
+        notice = `${file.name}: removed ${removed.join(', ')}`;
+      }
+    }
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
     const hash = [...digest.subarray(0, 4)].map(b => b.toString(16).padStart(2, '0')).join('');
-    return { path: `assets/${hash}.${ext}`, bytes, ...size };
+    return { path: `assets/${hash}.${ext}`, bytes, ...size, notice };
   }
+  /** Said after the commit: a change to the project clears the banner. */
+  const notify = (notice?: string): void => { if (notice) setUi({ error: notice }); };
   async function addImage(): Promise<void> {
     const image = await pickImage();
     if (!image) return;
@@ -232,11 +275,13 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     const made = addLayer(addAsset(store.state, image.path, image.bytes), 'image', { src: image.path, ...sized });
     store.commit(() => made.project);
     setUi({ selection: [made.id] });
+    notify(image.notice);
   }
   async function replaceImage(id: string): Promise<void> {
     const image = await pickImage();
     if (!image) return;
     store.commit(p => updateLayer(addAsset(p, image.path, image.bytes), id, l => (l.content.kind === 'image' ? { ...l, content: { ...l.content, src: image.path } } : l)));
+    notify(image.notice);
   }
 
   /** Picking the same video again (a local one, after opening the project) is not a change. */
@@ -313,6 +358,10 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   }
 
   function onKey(e: KeyboardEvent): void {
+    if (pendingReview) { // the page behind the review takes no shortcuts
+      if (e.key === 'Escape') cancelReview();
+      return;
+    }
     if (ui.preview) return; // nothing is edited while previewing
     // A field keeps its keys. A layer row's name is read-only until it is being renamed.
     if (e.target instanceof Element && e.target.closest('input:not([readonly]), select, textarea')) return;
@@ -373,14 +422,15 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   function view() {
     const p = store.state;
     const r = p.reference;
+    const behind = !!pendingReview; // the review is modal: everything else is inert
     return html`
-      <header class="toolbar">
+      <header class="toolbar" ?inert=${behind}>
         <input class="name" data-field="name" aria-label="Project name" .value=${p.name}
           @change=${(e: Event) => store.commit(q => ({ ...q, name: value(e).trim() || 'Untitled' }))}>
         <div class="group">
           <button data-action="new" @click=${newProject}>New</button>
           <button data-action="open" @click=${run(open)}>Open</button>
-          <button data-action="save" class=${dirty() ? 'primary' : ''} @click=${save}>Save</button>
+          <button data-action="save" class=${dirty() ? 'primary' : ''} @click=${run(save)}>Save</button>
         </div>
         <div class="group">
           <button data-action="undo" ?disabled=${!store.canUndo} @click=${() => store.undo()}>Undo</button>
@@ -437,12 +487,13 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
           <button data-action="dismiss-error" aria-label="Dismiss" @click=${() => setUi({ error: undefined })}>×</button>
         </div>`}
       ${ui.preview ? html`<ol class="preview-log" aria-label="What the player did">${previewLog.map(line => html`<li>${line}</li>`)}</ol>` : nothing}
-      <main class="columns">
+      <main class="columns" ?inert=${behind}>
         <aside class="panel layers" aria-label="Layers" ?inert=${!!ui.preview}>${layersPanel(p, ui, panel)}${tagsList(p, ui, tagEvents)}</aside>
         <section class="canvas" aria-label="Canvas" ?data-previewing=${!!ui.preview}></section>
         <aside class="panel properties" aria-label="Properties" ?inert=${!!ui.preview}>${ui.tag === undefined ? properties(p, ui, panel) : tagPanel(p, ui, setup, tagEvents)}</aside>
       </main>
-      <footer class="timeline-row" aria-label="Timeline" ?inert=${!!ui.preview}></footer>`;
+      <footer class="timeline-row" aria-label="Timeline" ?inert=${!!ui.preview || behind}></footer>
+      ${pendingReview ? review(pendingReview, { open: openReviewed, cancel: cancelReview }) : nothing}`;
   }
   let canvas: ReturnType<typeof mountCanvas> | undefined;
   let timeline: ReturnType<typeof mountTimeline> | undefined;

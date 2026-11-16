@@ -49,6 +49,24 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 }
 .error button { background: none; border: 0; color: inherit; font-size: 16px; line-height: 1; }
 
+/* The review of a file from elsewhere: over everything, which is inert behind it. */
+.review {
+  position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: rgb(0 0 0 / .6);
+}
+.review-box {
+  width: min(640px, 100%); max-height: 100%; overflow: auto; padding: 16px 20px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+}
+.review h2 { margin: 0 0 8px; font-size: 16px; overflow-wrap: anywhere; }
+.review h3 { margin: 14px 0 4px; font-size: 13px; }
+.review p { margin: 0; }
+.review ul { margin: 0; padding-left: 18px; }
+.review li { overflow-wrap: anywhere; }
+.review .none, .review .note { color: var(--muted); }
+.review .note { margin-top: 14px; }
+.review-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
 .columns { flex: 1; display: grid; grid-template-columns: 220px minmax(0, 1fr) 264px; min-height: 0; }
 .panel { background: var(--panel); overflow: auto; min-height: 0; }
 .panel.layers { border-right: 1px solid var(--line); }
