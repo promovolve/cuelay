@@ -33,6 +33,12 @@ const key = (key: string, o: KeyboardEventInit = {}, target: EventTarget = docum
 const change = (sel: string, value: string) => { const i = $<HTMLInputElement>(sel); i.value = value; i.dispatchEvent(new Event('change', { bubbles: true })); };
 const fileOf = (text: string, name = 'p.cuelay') => new File([text], name);
 const layers = () => app.store.state.creative.layers;
+/** A press on the timeline's ruler at `t` s. happy-dom lays nothing out: the track is 600 px from x = 0. */
+const seek = (t: number) => {
+  const x = (t * 600) / app.store.state.creative.duration;
+  $('[data-ruler]').dispatchEvent(new PointerEvent('pointerdown', { clientX: x, bubbles: true, pointerId: 1, button: 0 }));
+  $('.timeline').dispatchEvent(new PointerEvent('pointerup', { clientX: x, bubbles: true, pointerId: 1, button: 0 }));
+};
 function twoLayers(): Project {
   let p = { ...emptyProject(), name: 'Two' };
   p = addLayer(p, 'text').project;
@@ -47,8 +53,9 @@ test('renders the shell', () => {
   expect($<HTMLInputElement>('[data-field="name"]').value).toBe('Untitled');
   expect($('[data-field="reference-url"]')).not.toBeNull();
   expect([...$<HTMLSelectElement>('[data-field="frame"]').options].map(o => o.value)).toEqual(['design', 'small', 'large', 'fullscreen', 'vertical']);
-  const playhead = $<HTMLInputElement>('[data-field="playhead"]');
-  expect([playhead.type, playhead.min, playhead.max, playhead.step]).toEqual(['range', '0', '30', '0.1']);
+  const playhead = $('[data-ruler]'); // the timeline's ruler is the playhead: no second slider in the toolbar
+  expect([playhead.getAttribute('role'), playhead.getAttribute('aria-valuemin'), playhead.getAttribute('aria-valuemax')]).toEqual(['slider', '0', '30']);
+  expect(root.querySelector('.toolbar input[type="range"]')).toBeNull();
   expect(root.querySelectorAll('.columns > *').length).toBe(3);
   expect($<HTMLButtonElement>('[data-action="undo"]').disabled).toBe(true);
   expect(app.ui()).toEqual({ selection: [], time: 0, frame: 'design' });
@@ -586,9 +593,7 @@ test('warns before leaving with unsaved changes', () => {
 
 test('playhead and frame size are ui state, not undo steps', () => {
   mount();
-  const playhead = $<HTMLInputElement>('[data-field="playhead"]');
-  playhead.value = '12.5';
-  playhead.dispatchEvent(new Event('input', { bubbles: true }));
+  seek(12.5);
   const frame = $<HTMLSelectElement>('[data-field="frame"]');
   frame.value = 'vertical';
   frame.dispatchEvent(new Event('change', { bubbles: true }));
@@ -609,7 +614,7 @@ describe('reference video', () => {
     expect(probeVideo).toHaveBeenCalledWith('https://cdn.example/ads/spring.mp4?x=1');
     expect(app.store.state.reference).toEqual({ name: 'spring.mp4', width: 1280, height: 720, duration: 20, url: 'https://cdn.example/ads/spring.mp4?x=1' });
     expect(app.store.state.creative).toMatchObject({ frame: { width: 1280, height: 720 }, duration: 20 });
-    expect($<HTMLInputElement>('[data-field="playhead"]').max).toBe('20');
+    expect($('[data-ruler]').getAttribute('aria-valuemax')).toBe('20');
     app.store.undo();
     expect(app.store.state.reference).toBeNull();
   });
@@ -653,9 +658,7 @@ describe('reference video', () => {
 
   test('the playhead stays inside a shorter video', async () => {
     mount({ probeVideo });
-    const playhead = $<HTMLInputElement>('[data-field="playhead"]');
-    playhead.value = '28';
-    playhead.dispatchEvent(new Event('input', { bubbles: true }));
+    seek(28);
     change('[data-field="reference-url"]', 'https://cdn.example/a.mp4');
     await vi.waitFor(() => expect(app.store.state.creative.duration).toBe(20));
     expect(app.ui().time).toBe(20);
@@ -770,16 +773,13 @@ test('add card, add marquee, add event at the playhead; an overlapping event sho
 
   const add = $<HTMLSelectElement>('[data-field="add-event"]');
   expect([...add.options].map(o => o.value)).toEqual(['', 'shrink', 'pause', 'mute', 'fullscreen', 'extend']);
-  const playhead = $<HTMLInputElement>('[data-field="playhead"]');
-  playhead.value = '4';
-  playhead.dispatchEvent(new Event('input', { bubbles: true }));
+  seek(4);
   change('[data-field="add-event"]', 'pause');
   expect(events()).toEqual([{ id: 'pause-1', type: 'pause', at: 4, duration: 3, fallback: 'showAnyway' }]);
   expect(add.value).toBe('');
   expect(app.ui().event).toBe('pause-1');
 
-  playhead.value = '5';
-  playhead.dispatchEvent(new Event('input', { bubbles: true }));
+  seek(5);
   const before = app.store.state;
   change('[data-field="add-event"]', 'pause');
   expect(app.store.state).toBe(before);
@@ -851,17 +851,15 @@ test('preview needs a reference video, locks editing while on, and ends on exit'
   expect($('.preview-log')).toBeNull();
 
   // From the playhead, so an event late in the video can be checked without waiting for it; near the end, from 0.
-  const fromPlayhead = (t: string) => {
-    const range = $<HTMLInputElement>('[data-field="playhead"]');
-    range.value = t;
-    range.dispatchEvent(new Event('input', { bubbles: true }));
+  const fromPlayhead = (t: number) => {
+    seek(t);
     click('preview');
     const at = $<HTMLVideoElement>('.canvas .cuelay-preview video').currentTime;
     click('preview');
     return at;
   };
-  expect(fromPlayhead('12')).toBe(12);
-  expect(fromPlayhead('19.8')).toBe(0);
+  expect(fromPlayhead(12)).toBe(12);
+  expect(fromPlayhead(19.8)).toBe(0);
 
   click('preview');
   click('add-text'); // any change to the project ends the preview
@@ -885,7 +883,7 @@ test('during the preview the playhead follows the video, and stays where it stop
   click('preview');
   const v = $<HTMLVideoElement>('.canvas .cuelay-preview video');
   const backdrop = $<HTMLVideoElement>('.canvas .cuelay-backdrop');
-  const shown = () => [$<HTMLInputElement>('[data-field="playhead"]').value, $('.time').textContent, $<HTMLElement>('[data-playhead]').style.left];
+  const shown = () => [$('[data-ruler]').getAttribute('aria-valuenow'), $('.tl-time').textContent, $<HTMLElement>('[data-playhead]').style.left];
   const before = shown();
   v.currentTime = 12.34;
   v.dispatchEvent(new Event('timeupdate'));

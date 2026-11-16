@@ -69,6 +69,49 @@ test('rows: player track first, then layers top first', () => {
   expect($('[data-row="box-1"]').textContent).toContain('Box 1');
 });
 
+test("the Player row's + adds an event at the playhead", () => {
+  const added: string[] = [];
+  mount();
+  timeline.destroy();
+  host.remove();
+  host = document.body.appendChild(document.createElement('div'));
+  timeline = mountTimeline(host, { store, ui: () => ui, setUi: u => { ui = { ...ui, ...u }; }, addEvent: type => { added.push(type); } });
+  const add = host.querySelector<HTMLSelectElement>('[data-row="player"] .tl-label select[data-field="add-event"]')!;
+  expect(add.getAttribute('aria-label')).toBe('Add a Player event at the playhead');
+  expect([...add.options].map(o => [o.value, o.textContent])).toEqual([
+    ['', '+'], ['shrink', 'Shrink'], ['pause', 'Pause'], ['mute', 'Mute'], ['fullscreen', 'Fullscreen'], ['extend', 'Extend'],
+  ]);
+  add.value = 'mute';
+  add.dispatchEvent(new Event('change', { bubbles: true }));
+  expect(added).toEqual(['mute']);
+  expect(add.value).toBe(''); // ready for the next
+});
+
+test('the ruler is the playhead slider: arrow keys a tenth, Shift a second, Home and End; it reads the time', () => {
+  mount(project(), { time: 2 });
+  const ruler = $('[data-ruler]');
+  const key = (key: string, shiftKey = false) => ruler.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }));
+  expect([ruler.getAttribute('role'), ruler.tabIndex, ruler.getAttribute('aria-label')]).toEqual(['slider', 0, 'Playhead']);
+  expect([ruler.getAttribute('aria-valuemin'), ruler.getAttribute('aria-valuemax'), ruler.getAttribute('aria-valuenow')]).toEqual(['0', '30', '2']);
+  expect(ruler.getAttribute('aria-valuetext')).toBe('2.0 of 30.0 s');
+  expect($('.tl-time').textContent).toBe('2.0 / 30.0 s'); // in the ruler's label cell
+  key('ArrowRight');
+  expect(ui.time).toBe(2.1);
+  key('ArrowLeft', true);
+  expect(ui.time).toBe(1.1);
+  key('ArrowLeft', true);
+  expect(ui.time).toBe(0.1);
+  key('ArrowLeft', true);
+  expect(ui.time).toBe(0); // not past the start
+  key('End');
+  expect(ui.time).toBe(30);
+  key('ArrowRight');
+  expect(ui.time).toBe(30);
+  key('Home');
+  expect(ui.time).toBe(0);
+  expect(store.canUndo).toBe(false);
+});
+
 test('click the ruler moves the playhead; drag scrubs; not an undo step', () => {
   mount();
   down('[data-ruler]', X(10));

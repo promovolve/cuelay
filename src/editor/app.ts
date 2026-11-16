@@ -261,10 +261,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     setUi({ selection: [made.id] });
   }
   /** A Player event at the playhead, selected. One that can't be there is refused with the reason. */
-  function addPlayerEvent(e: Event): void {
-    const select = e.target as HTMLSelectElement;
-    const made = addEvent(store.state, select.value as PlayerEvent['type'], ui.time);
-    select.value = '';
+  function addPlayerEvent(type: PlayerEvent['type']): void {
+    const made = addEvent(store.state, type, ui.time);
     if ('error' in made) return setUi({ error: made.error });
     store.commit(() => made.project);
     setUi({ event: made.id });
@@ -533,14 +531,6 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
           <button data-action="add-image" @click=${run(addImage)}>Add image</button>
           <button data-action="add-card" @click=${() => add('card')}>Add question</button>
           <button data-action="add-marquee" @click=${() => add('marquee')}>Add marquee</button>
-          <select data-field="add-event" aria-label="Add a Player event at the playhead" @change=${addPlayerEvent}>
-            <option value="">Add event…</option>
-            <option value="shrink">Shrink</option>
-            <option value="pause">Pause</option>
-            <option value="mute">Mute</option>
-            <option value="fullscreen">Fullscreen</option>
-            <option value="extend">Extend</option>
-          </select>
         </div>
         <div class="group">
           <button data-action="reference-file" @click=${run(referenceFile)}>Reference video</button>
@@ -565,11 +555,6 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             placeholder="https://cdn.example/campaign/" .value=${live(p.baseUrl)} @change=${changeBaseUrl}>
           <button data-action="export" ?disabled=${!p.tags.length || !p.baseUrl || exporting}
             title=${!p.tags.length ? 'Add a tag to export' : !p.baseUrl ? 'Set the base URL to export' : ''} @click=${exportZip}>${exporting ? 'Exporting…' : 'Export'}</button>
-        </div>
-        <div class="group grow">
-          <input type="range" data-field="playhead" aria-label="Playhead" min="0" max=${p.creative.duration} step="0.1"
-            .value=${String(ui.time)} @input=${(e: Event) => setUi({ time: Number(value(e)) })}>
-          <output class="time">${ui.time.toFixed(1)} / ${p.creative.duration.toFixed(1)} s</output>
         </div>
       </header>
       ${ui.preview ? html`<ol class="preview-log" aria-label="What the player did">${previewLog.map(line => html`<li>${line}</li>`)}</ol>` : nothing}
@@ -617,7 +602,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   draw();
   canvas = mountCanvas(root.querySelector<HTMLElement>('.canvas')!, { store, ui: () => ui, setUi, assetUrl, videoUrl });
   const undrop = mountDrop(root.querySelector<HTMLElement>('.canvas')!, (files, at) => run(() => dropFiles(files, at))());
-  timeline = mountTimeline(root.querySelector<HTMLElement>('.timeline-row')!, { store, ui: () => ui, setUi });
+  timeline = mountTimeline(root.querySelector<HTMLElement>('.timeline-row')!, { store, ui: () => ui, setUi, addEvent: addPlayerEvent });
 
   return {
     store,

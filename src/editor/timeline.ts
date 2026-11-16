@@ -7,7 +7,12 @@ import { eventName, eventWindow, setTiming, tenth, updateEvent } from './actions
 import type { Ui } from './app';
 import type { Store } from './store';
 
-export type TimelineOptions = { store: Store<Project>; ui: () => Ui; setUi: (u: Partial<Ui>) => void };
+export type TimelineOptions = {
+  store: Store<Project>; ui: () => Ui; setUi: (u: Partial<Ui>) => void;
+  /** The Player row's +: an event of this type at the playhead. */
+  addEvent?: (type: PlayerEvent['type']) => void;
+};
+const EVENT_TYPES: readonly (readonly [PlayerEvent['type'], string])[] = [['shrink', 'Shrink'], ['pause', 'Pause'], ['mute', 'Mute'], ['fullscreen', 'Fullscreen'], ['extend', 'Extend']];
 
 const LABELS = 120; // px, the column of row names
 const DRAG = 3; // screen px before a press becomes a drag
@@ -105,16 +110,42 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
 
     render(html`
       <div class="tl-row">
-        <span class="tl-label"></span>
-        <div class="tl-track tl-ruler" data-ruler>${Array.from({ length: Math.floor(duration) + 1 }, (_, s) => html`<i style="left:${px(s)}">${s % 5 ? nothing : s}</i>`)}</div>
+        <output class="tl-label tl-time">${ui.time.toFixed(1)} / ${duration.toFixed(1)} s</output>
+        <div class="tl-track tl-ruler" data-ruler role="slider" tabindex="0" aria-label="Playhead"
+          aria-valuemin="0" aria-valuemax=${duration} aria-valuenow=${ui.time} aria-valuetext="${ui.time.toFixed(1)} of ${duration.toFixed(1)} s"
+          @keydown=${seekKey}>${Array.from({ length: Math.floor(duration) + 1 }, (_, s) => html`<i style="left:${px(s)}">${s % 5 ? nothing : s}</i>`)}</div>
       </div>
       <div class="tl-row" data-row="player" style="--lanes:${Math.max(1, ends.length)}">
-        <span class="tl-label">Player</span>
+        <span class="tl-label">Player
+          <select class="tl-add" data-field="add-event" aria-label="Add a Player event at the playhead" title="Add a Player event at the playhead"
+            @change=${(e: Event) => {
+              const select = e.target as HTMLSelectElement;
+              const type = select.value as PlayerEvent['type'];
+              select.value = '';
+              if (type) o.addEvent?.(type);
+            }}>
+            <option value="">+</option>
+            ${EVENT_TYPES.map(([v, text]) => html`<option value=${v}>${text}</option>`)}
+          </select></span>
         <div class="tl-track">${events.map(event)}${refusalNote()}</div>
       </div>
       ${[...layers].reverse().map(row)}
       <div class="tl-playhead" data-playhead style="left:${LABELS + Math.round(ui.time * k * 100) / 100}px"></div>
     `, el);
+  }
+
+  /** The ruler as a slider: arrows a tenth of a second (Shift: a second), Home and End. Not an undo step. */
+  function seekKey(e: KeyboardEvent): void {
+    const { duration } = store.state.creative;
+    const now = o.ui().time;
+    const step = e.shiftKey ? 1 : 0.1;
+    const to = e.key === 'Home' ? 0 : e.key === 'End' ? duration
+      : e.key === 'ArrowRight' || e.key === 'ArrowUp' ? now + step
+      : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? now - step : undefined;
+    if (to === undefined) return;
+    e.preventDefault();
+    e.stopPropagation(); // not a nudge of the selection
+    o.setUi({ time: Math.max(0, Math.min(tenth(to), duration)) });
   }
 
   function scrub(e: PointerEvent): void {
@@ -124,8 +155,9 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
 
   function onDown(e: PointerEvent): void {
     if (e.button !== 0 || gesture) return;
-    if (refusal) { refusal = undefined; update(); }
     const target = e.target instanceof Element ? e.target : null;
+    if (target?.closest('select, input, button')) return; // the Player row's +: its own control, not a gesture
+    if (refusal) { refusal = undefined; update(); }
     const data = (name: string): string | undefined => target?.closest<HTMLElement>(`[data-${name}]`)?.dataset[name];
     const bar = data('bar');
     const event = data('event');
