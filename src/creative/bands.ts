@@ -34,7 +34,7 @@ export function syncBands(c: Creative): Creative {
       const e = l.band && 'event' in l.timing ? c.events.find(x => x.id === (l.timing as { event: string }).event) : undefined;
       if (!l.band || e?.type !== 'shrink') return l;
       const r = bandRect(l.band, e.layout ?? 'vertical', e.corner, e.scale);
-      return { ...l, box: { x: Math.round(r.x * width), y: Math.round(r.y * height), width: Math.round(r.w * width), height: Math.round(r.h * height), h: 'scale', v: 'scale' } };
+      return { ...l, box: { x: Math.round(r.x * width), y: Math.round(r.y * height), width: Math.max(1, Math.round(r.w * width)), height: Math.max(1, Math.round(r.h * height)), h: 'scale', v: 'scale' } };
     }),
   };
 }

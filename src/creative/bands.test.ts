@@ -26,6 +26,16 @@ test('bandRect at scale 1 is empty', () => {
   }
 });
 
+test('syncBands never yields a 0 px width or height', () => {
+  const base = fixture().layers[0];
+  const ev: PlayerEvent = { id: 's', type: 'shrink', at: 1, duration: 5, scale: 0.9995, corner: 'top-left', layout: 'corner', fallback: 'skip' };
+  const layers = (['vertical', 'horizontal', 'corner'] as BandPiece[]).map((band): Layer => ({ ...base, id: band, timing: { event: 's' }, band }));
+  for (const l of syncBands(fixture({ events: [ev], layers })).layers) {
+    expect(l.box.width).toBeGreaterThanOrEqual(1);
+    expect(l.box.height).toBeGreaterThanOrEqual(1);
+  }
+});
+
 test('syncBands sets boxes in frame px', () => {
   const base = fixture().layers[0];
   const band = (id: string, piece: BandPiece): Layer => ({ ...base, id, timing: { event: 's' }, band: piece });

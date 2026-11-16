@@ -23,6 +23,14 @@ test("a tag's variables survive save and open", () => {
   expect(() => parseProject(bad)).toThrow('tags[0].variables: "a b" is not a variable name');
 });
 
+test('a band on a shrink of scale 0.9995 saves to a file that reopens', () => {
+  const text = file(o => {
+    o.creative.events = [{ id: 'shrink-1', type: 'shrink', at: 1, duration: 3, scale: 0.9995, corner: 'top-left', fallback: 'skip' }];
+    o.creative.layers[0] = { ...o.creative.layers[0], band: 'horizontal', timing: { event: 'shrink-1' } };
+  });
+  expect(() => parseProject(serializeProject(parseProject(text)))).not.toThrow();
+});
+
 test('a file without groups opens', () => {
   expect(parseProject(file(o => { delete o.groups; })).groups).toEqual([]);
 });
