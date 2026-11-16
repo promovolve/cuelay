@@ -14,8 +14,20 @@ function decode(m: boolean[][]): string {
             data[i] = data[i + 1] = data[i + 2] = 0;
           }
   const result = jsQR(data, w, w);
+  expect(result).not.toBeNull();
   return new TextDecoder().decode(Uint8Array.from(result!.binaryData));
 }
+
+// ISO 18004 Table 7: byte-mode capacity at level M, versions 1–40.
+const CAPACITY_M = [14, 26, 42, 62, 84, 106, 122, 152, 180, 213, 251, 287, 331, 362, 412, 450, 504, 560, 624, 666, 711, 779, 857, 911, 997, 1059, 1125, 1190, 1264, 1370, 1452, 1538, 1628, 1722, 1809, 1911, 1989, 2099, 2213, 2331];
+test.each(CAPACITY_M.map((max, i) => [i + 1, i ? CAPACITY_M[i - 1] + 1 : 1, max]))('version %i holds %i to %i bytes and decodes back', (v, min, max) => {
+  for (const n of [min, max]) {
+    const text = Array.from({ length: n }, (_, i) => String.fromCharCode(33 + (i % 94))).join('');
+    const m = encodeQr(text)!;
+    expect(m).toHaveLength(17 + 4 * v);
+    expect(decode(m)).toBe(text);
+  }
+});
 
 test.each([
   ['short', 'https://example.com/'],
