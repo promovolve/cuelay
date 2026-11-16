@@ -398,7 +398,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
    * panel shows another tag. `pasted` gains a URL each time the browser could not fetch a level of the
    * wrapper chain and the user pasted that level's XML.
    */
-  type Setup = { tag: string | undefined; busy: boolean; source?: Source; blocked?: string; pasted: Record<string, string> };
+  type Setup = { tag: string | undefined; busy: boolean; source?: Source; blocked?: string; pasted: Record<string, string>; url?: string };
   let setup: Setup = { tag: undefined, busy: false, pasted: {} };
   /** A new tag from its first snapshot (ui.tag is ''), or a re-sync that replaces only the tag's snapshot. One undo step. */
   async function snap(source: Source, pasted: Record<string, string> = {}): Promise<void> {
@@ -407,7 +407,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     if ('url' in source && !isHttpUrl(source.url)) throw new Error('The VAST URL must be an http(s) URL.');
     if ('xml' in source && !source.xml.trim()) throw new Error('Paste the VAST XML first.');
     const before = setup;
-    const mine: Setup = (setup = { tag: id, busy: true, source, pasted });
+    const mine: Setup = (setup = { tag: id, busy: true, source, pasted, url: before.url });
     draw();
     let s: Snapshot;
     try {
@@ -504,7 +504,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   const tagEvents: TagEvents = {
     select: tag => setUi({ tag }),
     commit: f => store.commit(f),
-    refuse: message => setUi({ error: message }),
+    url: url => { setup = { ...setup, url }; draw(); },
     snapshot: source => run(() => snap(source))(),
     paste: xml => run(async () => paste(xml))(),
     useReference: url => run(() => referenceUrl(url))(),
@@ -572,13 +572,13 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
           <output class="time">${ui.time.toFixed(1)} / ${p.creative.duration.toFixed(1)} s</output>
         </div>
       </header>
-      ${ui.error === undefined ? nothing : html`
-        <div class="error" role="alert">
-          <span>${ui.error}</span>
-          <button data-action="dismiss-error" aria-label="Dismiss" @click=${() => setUi({ error: undefined })}>×</button>
-        </div>`}
       ${ui.preview ? html`<ol class="preview-log" aria-label="What the player did">${previewLog.map(line => html`<li>${line}</li>`)}</ol>` : nothing}
       <main class="columns" ?inert=${behind}>
+        ${ui.error === undefined ? nothing : html`
+          <div class="error" role="alert">
+            <span>${ui.error}</span>
+            <button data-action="dismiss-error" aria-label="Dismiss" @click=${() => setUi({ error: undefined })}>×</button>
+          </div>`}
         <aside class="panel layers" aria-label="Layers" ?inert=${!!ui.preview}>${layersPanel(p, ui, panel)}${tagsList(p, ui, tagEvents)}</aside>
         <section class="canvas" aria-label="Canvas" ?data-previewing=${!!ui.preview}></section>
         <aside class="panel properties" aria-label="Properties" ?inert=${!!ui.preview}>${ui.tag === undefined ? properties(p, ui, panel) : tagPanel(p, ui, setup, tagEvents)}</aside>

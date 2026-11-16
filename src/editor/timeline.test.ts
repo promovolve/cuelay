@@ -218,12 +218,20 @@ test('an event edge snaps to the playhead within 6 px', () => {
   expect(span('pause-2')).toEqual([10, 10]);
 });
 
-test('a refused drag says why in the banner, and the event stays at the last valid place', () => {
+test('a refused drag says why on the event, and the event stays at the last valid place', () => {
   mount();
+  const refusal = () => host.querySelector('.tl-refusal')?.textContent;
   down(ev('pause-2'), X(11));
   move(X(11) - 70); // 6.5–9.5 overlaps pause-1 (4–7)
   expect(at('pause-2')).toBe(10);
-  expect(ui.error).toBe('Overlaps the pause at 4.0–7.0 s');
+  expect(refusal()).toBe('Overlaps Pause 1 (4.0–7.0 s)');
+  expect($(ev('pause-2')).hasAttribute('data-refused')).toBe(true);
+  expect(ui.error).toBeUndefined(); // not a banner over the whole editor
+  up();
+  expect(refusal()).toBe('Overlaps Pause 1 (4.0–7.0 s)'); // still there to be read
+  move(X(11) - 70);
+  down(ev('pause-1'), X(5)); // the next press clears it
+  expect(refusal()).toBeUndefined();
   up();
   down(`${ev('pause-2')} [data-edge="out"]`, X(13));
   move(5000);
@@ -232,7 +240,7 @@ test('a refused drag says why in the banner, and the event stays at the last val
   down(`${ev('pause-1')} [data-edge="out"]`, X(7));
   move(X(11));
   expect(span('pause-1')).toEqual([4, 3]);
-  expect(ui.error).toBe('Overlaps the pause at 10.0–30.0 s');
+  expect(refusal()).toBe('Overlaps Pause 2 (10.0–30.0 s)');
   up();
 });
 
@@ -310,7 +318,7 @@ test("the end of an event that starts after a shorter video's end can't be pulle
   move(560);
   up();
   expect(span('pause-2')).toEqual([10, 3]);
-  expect(ui.error).toBe('Ends after the video (8 s)');
+  expect(host.querySelector('.tl-refusal')?.textContent).toBe('Ends after the video (8 s)');
 });
 
 test('pointercancel ends the gesture', () => {

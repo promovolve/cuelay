@@ -191,7 +191,7 @@ export function eventProblem(p: Project, e: PlayerEvent): string | undefined {
   const end = e.at + e.duration;
   for (const o of others) {
     if (o.type === e.type && e.at < o.at + o.duration && o.at < end) {
-      return `Overlaps the ${o.type} at ${o.at.toFixed(1)}–${(o.at + o.duration).toFixed(1)} s`;
+      return `Overlaps ${eventName(o)} (${o.at.toFixed(1)}–${(o.at + o.duration).toFixed(1)} s)`;
     }
   }
   return end > p.creative.duration + 1e-9 ? `Ends after the video (${p.creative.duration} s)` : undefined;

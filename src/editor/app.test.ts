@@ -783,7 +783,8 @@ test('add card, add marquee, add event at the playhead; an overlapping event sho
   const before = app.store.state;
   change('[data-field="add-event"]', 'pause');
   expect(app.store.state).toBe(before);
-  expect($('[role="alert"]').textContent).toMatch(/Overlaps the pause at 4\.0–7\.0 s/);
+  expect($('[role="alert"]').textContent).toMatch(/Overlaps Pause 1 \(4\.0–7\.0 s\)/);
+  expect($('[role="alert"]').parentElement).toBe($('.columns')); // floats over the work: nothing below it moves
   expect(add.value).toBe('');
   change('[data-field="add-event"]', 'shrink');
   expect(events().map(e => e.id)).toEqual(['pause-1', 'shrink-2']);
@@ -1057,8 +1058,7 @@ describe('tags', () => {
     mount({ snapshot: answering() });
     click('add-tag');
     change('[data-field="tag-url"]', 'javascript:alert(1)');
-    click('snapshot');
-    await vi.waitFor(() => expect(text('[role=alert]')).toContain('The VAST URL must be an http(s) URL.'));
+    expect($<HTMLButtonElement>('[data-action="snapshot"]').disabled).toBe(true); // not until the URL is one
     click('snapshot-xml');
     await vi.waitFor(() => expect(text('[role=alert]')).toContain('Paste the VAST XML first.'));
     expect(calls).toEqual([]);
@@ -1122,20 +1122,22 @@ describe('tags', () => {
     expect(app.ui().tag).toBe('tag-2');
     change('[data-field="tag-vars"]', 'price = ¥980 = cheap\n\nstore=Shibuya');
     expect(tags()[1].variables).toEqual({ price: '¥980 = cheap', store: 'Shibuya' });
+    const errorOf = (name: string) => $(`[data-field="${name}"]`).closest('label')!.dataset.error;
     change('[data-field="tag-vars"]', 'oops');
-    expect(text('[role=alert]').trim()).toBe('Line 1: write name = value ×');
+    expect(errorOf('tag-vars')).toBe('Line 1: write name = value');
+    expect($('[role=alert]')).toBeNull(); // on the field, not in a banner
     expect(tags()[1].variables).toEqual({ price: '¥980 = cheap', store: 'Shibuya' });
-    // A refused list keeps what was typed, so the line the banner names can still be fixed.
+    // A refused list keeps what was typed, so the line the reason names can still be fixed.
     expect($<HTMLTextAreaElement>('[data-field="tag-vars"]').value).toBe('oops');
     change('[data-field="tag-impressions"]', 'https://a.example/i\nfoo');
-    expect(text('[role=alert]')).toContain('Extra impression 2: must be an http(s) URL');
+    expect(errorOf('tag-impressions')).toBe('Extra impression 2: must be an http(s) URL');
     expect($<HTMLTextAreaElement>('[data-field="tag-impressions"]').value).toBe('https://a.example/i\nfoo');
     // A redraw from another edit leaves text still being typed alone.
     $<HTMLTextAreaElement>('[data-field="tag-vars"]').value = 'price = 1200\nsto';
     change('[data-field="tag-name"]', 'Site B');
     expect($<HTMLTextAreaElement>('[data-field="tag-vars"]').value).toBe('price = 1200\nsto');
     change('[data-field="tag-id"]', 'tag-1');
-    expect(text('[role=alert]')).toContain('Another tag already uses the file name vast/tag-1.xml');
+    expect(errorOf('tag-id')).toBe('Another tag already uses the file name vast/tag-1.xml');
     expect($<HTMLInputElement>('[data-field="tag-id"]').value).toBe('tag-2');
     const steps = app.store.version;
     change('[data-field="tag-id"]', 'news');

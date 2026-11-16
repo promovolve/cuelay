@@ -7,20 +7,21 @@ import { live } from 'lit-html/directives/live.js';
 import type { Project } from '../project/project';
 import { checkTag, type Tag } from '../vast/tag';
 import { verificationSummary } from '../vast/vast';
+import { isHttpUrl } from '../protocol/messages';
 import { deleteTag, updateTag } from './actions';
 import type { Ui } from './app';
 import { section } from './properties';
 
 export type Source = { url: string } | { xml: string };
 /** Where the snapshot being taken stands. `blocked` is the URL the browser could not fetch. */
-export type TagSetup = { busy: boolean; blocked?: string };
+export type TagSetup = { busy: boolean; blocked?: string; /** What is typed in the new tag's VAST URL field. */ url?: string };
 export type TagEvents = {
   /** '' is the new-tag form; undefined closes the panel. */
   select(tag: string | undefined): void;
   /** One undo step. */
   commit(f: (p: Project) => Project): void;
-  /** A value that was not taken: the reason, for the banner. The redraw puts the old value back. */
-  refuse(message: string): void;
+  /** The new tag's VAST URL field changed: Take snapshot waits for an http(s) URL. */
+  url(url: string): void;
   /** Take a snapshot for the selected tag (re-sync) or the new one. */
   snapshot(source: Source): void;
   /** The XML of the URL that could not be fetched: the same snapshot goes on from there. */
@@ -30,6 +31,20 @@ export type TagEvents = {
 
 type Control = HTMLInputElement | HTMLTextAreaElement;
 const control = (e: Event) => e.target as Control;
+/** A value not taken: the reason under the field (editor.css), until it is changed again. `old` puts a one-line field back. */
+function refuse(e: Event, message: string, old?: string): false {
+  const el = control(e);
+  if (old !== undefined) el.value = old;
+  el.closest('label')!.dataset.error = message;
+  el.setAttribute('aria-invalid', 'true');
+  return false;
+}
+/** A change clears the last reason; returns the event, to read the field from. */
+function accept(e: Event): Event {
+  delete control(e).closest('label')!.dataset.error;
+  control(e).removeAttribute('aria-invalid');
+  return e;
+}
 /** The value of another field of the panel the pressed button is in. */
 const fieldValue = (e: Event, name: string): string =>
   (e.currentTarget as HTMLElement).closest('.tag-panel')!.querySelector<Control>(`[data-field="${name}"]`)!.value;
@@ -68,12 +83,16 @@ const progress = (setup: TagSetup, on: TagEvents): TemplateResult => html`
     <button data-action="paste" ?disabled=${setup.busy} @click=${(e: Event) => on.paste(fieldValue(e, 'paste-xml'))}>Continue with this XML</button>`)}`;
 
 function newTag(setup: TagSetup, on: TagEvents): TemplateResult {
+  const ready = isHttpUrl((setup.url ?? '').trim());
+  const typed = (e: Event): void => on.url(control(e).value);
   return html`
     <div class="tag-panel">
       <h2 class="props-title"><span>New tag</span></h2>
       ${section('Agency VAST', html`
-        <label class="field stack"><span>VAST URL</span><input type="url" data-field="tag-url" placeholder="https://…" spellcheck="false"></label>
-        <button data-action="snapshot" ?disabled=${setup.busy} @click=${(e: Event) => on.snapshot({ url: fieldValue(e, 'tag-url').trim() })}>Take snapshot</button>
+        <label class="field stack"><span>VAST URL</span>
+          <input type="url" data-field="tag-url" placeholder="https://…" spellcheck="false" @input=${typed} @change=${typed}></label>
+        <button data-action="snapshot" ?disabled=${setup.busy || !ready} title=${ready ? '' : 'Enter the agency’s VAST URL (http or https)'}
+          @click=${(e: Event) => on.snapshot({ url: fieldValue(e, 'tag-url').trim() })}>Take snapshot</button>
         ${pasteXml('or paste the VAST XML', setup, on)}
         ${progress(setup, on)}
         <p class="note">The VAST is fetched once, now. Its video files and tracking URLs are copied into the export.</p>`)}
@@ -81,41 +100,44 @@ function newTag(setup: TagSetup, on: TagEvents): TemplateResult {
 }
 
 function existing(p: Project, tag: Tag, setup: TagSetup, on: TagEvents): TemplateResult {
-  /** Commits the change, or says why the tag can't be like that. */
-  const set = (f: (t: Tag) => Tag): boolean => {
+  /**
+   * Commits the change, or says on the field why the tag can't be like that. A one-line field goes back to
+   * `old`; a list (no `old`) keeps what was typed, to be fixed.
+   */
+  const set = (e: Event, f: (t: Tag) => Tag, old?: string): boolean => {
     const r = updateTag(p, tag.id, f);
-    if ('error' in r) { on.refuse(r.error); return false; }
+    if ('error' in r) return refuse(e, r.error, old);
     on.commit(() => r);
     return true;
   };
   const name = (e: Event): void => {
-    const v = control(e).value.trim();
-    if (v) set(t => ({ ...t, name: v })); else on.refuse('A tag needs a name');
+    const v = control(accept(e)).value.trim();
+    if (v) set(e, t => ({ ...t, name: v }), tag.name); else refuse(e, 'A tag needs a name', tag.name);
   };
   const id = (e: Event): void => {
-    const v = control(e).value.trim().replace(/^vast\//, '').replace(/\.xml$/, '');
+    const v = control(accept(e)).value.trim().replace(/^vast\//, '').replace(/\.xml$/, '');
     if (v === tag.id) control(e).value = v;
-    else if (set(t => ({ ...t, id: v }))) on.select(v);
+    else if (set(e, t => ({ ...t, id: v }), tag.id)) on.select(v);
   };
   const click = (e: Event): void => {
-    const v = control(e).value.trim();
-    set(t => { const { clickThrough: _, ...rest } = t; return v ? { ...rest, clickThrough: v } : rest; });
+    const v = control(accept(e)).value.trim();
+    set(e, t => { const { clickThrough: _, ...rest } = t; return v ? { ...rest, clickThrough: v } : rest; }, tag.clickThrough ?? '');
   };
   const impressions = (e: Event): void => {
-    const urls = control(e).value.split('\n').map(x => x.trim()).filter(Boolean);
-    set(t => ({ ...t, extraImpressions: urls }));
+    const urls = control(accept(e)).value.split('\n').map(x => x.trim()).filter(Boolean);
+    set(e, t => ({ ...t, extraImpressions: urls }));
   };
   // ponytail: one `name = value` per line, so a value can't hold a line break. A table of fields if one ever must.
   const variables = (e: Event): void => {
     const pairs: [string, string][] = [];
-    for (const [i, line] of control(e).value.split('\n').entries()) {
+    for (const [i, line] of control(accept(e)).value.split('\n').entries()) {
       if (!line.trim()) continue;
       const at = line.indexOf('=');
-      if (at < 0) return on.refuse(`Line ${i + 1}: write name = value`);
+      if (at < 0) { refuse(e, `Line ${i + 1}: write name = value`); return; }
       pairs.push([line.slice(0, at).trim(), line.slice(at + 1).trim()]);
     }
     // fromEntries defines own properties, so "__proto__" is a name like any other.
-    set(t => { const { variables: _, ...rest } = t; return pairs.length ? { ...rest, variables: Object.fromEntries(pairs) } : rest; });
+    set(e, t => { const { variables: _, ...rest } = t; return pairs.length ? { ...rest, variables: Object.fromEntries(pairs) } : rest; });
   };
 
   const s = tag.snapshot;

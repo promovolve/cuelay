@@ -446,7 +446,7 @@ test('event properties: at, duration, scale, corner, fallback; an overlap is ref
   expect($('.properties').textContent).toContain('Box 2'); // the layer bound to it
   expect($('.properties').textContent).not.toContain('Text 1');
   change('at', '5');
-  expect(errorOf('at')).toMatch(/Overlaps the pause at 4\.0–7\.0 s/);
+  expect(errorOf('at')).toMatch(/Overlaps Pause 1 \(4\.0–7\.0 s\)/);
   expect(field('at').value).toBe('10');
   expect(field('at').getAttribute('aria-invalid')).toBe('true');
   change('duration', '25');

@@ -12,7 +12,6 @@ let root: HTMLElement;
 let p: Project;
 let ui: Ui;
 let setup: TagSetup;
-let error: string | undefined;
 let sources: unknown[];
 let pastes: string[];
 let references: string[];
@@ -24,14 +23,13 @@ function mount(snapshots: Snapshot[] = [plainSnapshot(), plainSnapshot()], proje
   p = snapshots.reduce((q, s) => addTag(q, s).project, project);
   ui = { selection: [], time: 0, frame: 'design', tag: snapshots.length ? 'tag-1' : '' };
   setup = { busy: false };
-  error = undefined;
   sources = [];
   pastes = [];
   references = [];
   const on: TagEvents = {
     select: tag => { ui = { ...ui, tag }; draw(); },
-    commit: f => { p = f(p); error = undefined; draw(); },
-    refuse: message => { error = message; draw(); },
+    commit: f => { p = f(p); draw(); },
+    url: url => { setup = { ...setup, url }; draw(); },
     snapshot: source => { sources.push(source); },
     paste: xml => { pastes.push(xml); },
     useReference: url => { references.push(url); },
@@ -51,38 +49,43 @@ const button = (action: string) => $<HTMLButtonElement>(`[data-action="${action}
 const tag = (id = 'tag-1'): Tag => p.tags.find(t => t.id === id)!;
 const text = (sel: string) => $(sel).textContent!.replace(/\s+/g, ' ');
 
-test('tag fields commit, and refuse with the reason', () => {
+test('tag fields commit, and refuse with the reason, on the field', () => {
   mount();
+  /** The reason shown under the field, as the properties' fields show theirs. */
+  const errorOf = (name: string) => field(name).closest('label')!.dataset.error;
+  const invalid = (name: string) => field(name).getAttribute('aria-invalid');
   change('tag-vars', 'price = ¥980 = cheap\n\nstore=Shibuya');
   expect(tag().variables).toEqual({ price: '¥980 = cheap', store: 'Shibuya' });
   expect(field('tag-vars').value).toBe('price = ¥980 = cheap\nstore = Shibuya');
   change('tag-vars', 'oops');
-  expect(error).toBe('Line 1: write name = value');
+  expect(errorOf('tag-vars')).toBe('Line 1: write name = value');
+  expect(invalid('tag-vars')).toBe('true');
   expect(tag().variables).toEqual({ price: '¥980 = cheap', store: 'Shibuya' });
   expect(field('tag-vars').value).toBe('oops'); // kept, to be fixed
   change('tag-vars', 'price = 1\n\nno equals here');
-  expect(error).toBe('Line 3: write name = value');
+  expect(errorOf('tag-vars')).toBe('Line 3: write name = value');
   change('tag-vars', 'a b = x');
-  expect(error).toBe('"a b" is not a variable name');
+  expect(errorOf('tag-vars')).toBe('"a b" is not a variable name');
   change('tag-vars', '__proto__ = x\ntoString = y');
   expect(Object.keys(tag().variables!)).toEqual(['__proto__', 'toString']);
+  expect([errorOf('tag-vars'), invalid('tag-vars')]).toEqual([undefined, null]); // fixed: the reason goes
   change('tag-vars', '  ');
   expect(tag().variables).toBeUndefined();
 
   change('tag-id', 'tag-2');
-  expect(error).toBe('Another tag already uses the file name vast/tag-2.xml');
+  expect(errorOf('tag-id')).toBe('Another tag already uses the file name vast/tag-2.xml');
   expect(field('tag-id').value).toBe('tag-1');
   change('tag-id', 'Bad Id');
-  expect(error).toBe('must be lower-case letters, digits and dashes');
+  expect(errorOf('tag-id')).toBe('must be lower-case letters, digits and dashes');
   change('tag-name', 'News site');
   expect(tag().name).toBe('News site');
-  expect(error).toBeUndefined();
+  expect(errorOf('tag-name')).toBeUndefined();
   change('tag-name', '  ');
-  expect(error).toBe('A tag needs a name');
+  expect(errorOf('tag-name')).toBe('A tag needs a name');
   expect(field('tag-name').value).toBe('News site');
 
   change('tag-click', 'javascript:alert(1)');
-  expect(error).toBe('must be an http(s) URL');
+  expect(errorOf('tag-click')).toBe('must be an http(s) URL');
   expect(field('tag-click').value).toBe('');
   change('tag-click', ' https://brand.example/x ');
   expect(tag().clickThrough).toBe('https://brand.example/x');
@@ -176,6 +179,21 @@ test('the new-tag form takes a URL or pasted XML', () => {
   expect(sources).toEqual([{ url: 'https://agency.example/vast.xml?cb=[CACHEBUSTING]' }, { xml: '<VAST version="4.2"/>' }]);
 });
 
+test('Take snapshot waits for an http(s) URL', () => {
+  mount([]);
+  const input = (v: string) => { const f = field('tag-url'); f.value = v; f.dispatchEvent(new Event('input', { bubbles: true })); };
+  expect(button('snapshot').disabled).toBe(true); // empty
+  input('agency.example/vast.xml');
+  expect(button('snapshot').disabled).toBe(true);
+  input('javascript:alert(1)');
+  expect(button('snapshot').disabled).toBe(true);
+  input(' https://agency.example/vast.xml ');
+  expect(button('snapshot').disabled).toBe(false);
+  expect(button('snapshot').title).toBe('');
+  input('');
+  expect(button('snapshot').title).toBe('Enter the agency’s VAST URL (http or https)');
+});
+
 test('a tag from a URL re-syncs with one click; a pasted one by pasting again', () => {
   mount([plainSnapshot(), plainSnapshot({ source: { pasted: true } })]);
   expect(button('resync').disabled).toBe(false);
@@ -198,7 +216,7 @@ test('while a snapshot runs the buttons wait; a blocked fetch asks for that XML'
   draw();
   expect([button('snapshot').disabled, button('snapshot-xml').disabled]).toEqual([true, true]);
   expect(text('.properties')).toContain('Taking the snapshot…');
-  setup = { busy: false, blocked: 'https://agency.example/inline.xml' };
+  setup = { busy: false, blocked: 'https://agency.example/inline.xml', url: 'https://agency.example/vast.xml' };
   draw();
   expect(button('snapshot').disabled).toBe(false);
   expect(text('.properties')).toContain('The browser could not fetch https://agency.example/inline.xml (blocked or offline). Paste its XML:');

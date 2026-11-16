@@ -27,6 +27,8 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
   const el = host.appendChild(document.createElement('div'));
   el.className = 'timeline';
   let gesture: Gesture | null = null;
+  /** Why the event being dragged can't go where it was pulled. */
+  let refusal: { id: string; message: string } | undefined;
 
   /** Pixels per second. A host with no size yet (or in a test DOM) gets a 600 px track. */
   const scale = (): number => {
@@ -73,12 +75,19 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
     const event = (e: PlayerEvent) => {
       const beyond = e.type !== 'extend' && past(eventWindow(store.state, e));
       return html`
-        <div class="tl-event ${e.type === 'extend' ? 'tl-extend' : ''} ${ui.event === e.id ? 'selected' : ''}" data-event=${e.id} ?data-beyond=${beyond}
+        <div class="tl-event ${e.type === 'extend' ? 'tl-extend' : ''} ${ui.event === e.id ? 'selected' : ''}" data-event=${e.id} ?data-beyond=${beyond} ?data-refused=${refusal?.id === e.id}
           role="button" tabindex="0" title=${beyond ? `${eventName(e)}: past the end of the video` : eventName(e)} aria-label=${eventName(e)}
           style="${e.type === 'extend' ? 'right:0px' : span(eventWindow(store.state, e))};--lane:${laneOf.get(e.id)}"
           @keydown=${(key: KeyboardEvent) => { if (key.key === 'Enter') selectEvent(e.id); }}>${e.type === 'extend'
             ? `+${e.by} s` // its length is set in the properties, and it sits at the end
             : html`${eventName(e)}<i data-edge="in"></i><i data-edge="out"></i>`}</div>`;
+    };
+    /** Beside the refused event, in its lane: what stopped it. */
+    const refusalNote = () => {
+      const e = refusal && events.find(x => x.id === refusal!.id);
+      if (!e || !refusal) return nothing;
+      const i = events.indexOf(e);
+      return html`<span class="tl-refusal" role="status" style="left:${Math.round(Math.max(0, Math.min(drawn[i].right + 4, duration * k - 220)) * 100) / 100}px;--lane:${laneOf.get(e.id)}">${refusal.message}</span>`;
     };
     const row = (l: Layer) => {
       const t = l.timing;
@@ -86,7 +95,7 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
       const w = 'event' in t ? bound && eventWindow(store.state, bound) : t;
       return html`
         <div class="tl-row" data-row=${l.id}>
-          <span class="tl-label">${l.name}</span>
+          <span class="tl-label" title=${l.name}>${l.name}</span>
           <div class="tl-track">${w ? html`
             <div class="tl-bar ${ui.selection.includes(l.id) ? 'selected' : ''}" data-bar=${l.id} ?data-bound=${'event' in t} ?data-beyond=${past(w)} style=${span(w)}>
               ${'event' in t ? nothing : html`<i data-edge="in"></i><i data-edge="out"></i>`}
@@ -101,7 +110,7 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
       </div>
       <div class="tl-row" data-row="player" style="--lanes:${Math.max(1, ends.length)}">
         <span class="tl-label">Player</span>
-        <div class="tl-track">${events.map(event)}</div>
+        <div class="tl-track">${events.map(event)}${refusalNote()}</div>
       </div>
       ${[...layers].reverse().map(row)}
       <div class="tl-playhead" data-playhead style="left:${LABELS + Math.round(ui.time * k * 100) / 100}px"></div>
@@ -115,6 +124,7 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
 
   function onDown(e: PointerEvent): void {
     if (e.button !== 0 || gesture) return;
+    if (refusal) { refusal = undefined; update(); }
     const target = e.target instanceof Element ? e.target : null;
     const data = (name: string): string | undefined => target?.closest<HTMLElement>(`[data-${name}]`)?.dataset[name];
     const bar = data('bar');
@@ -175,9 +185,13 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
       next = updateEvent(g.base, old.id, x => (x.type === 'extend' ? x : { ...x, at, duration: length }));
     }
     // A refused place (an overlap, past the end) is not applied: the event stays at the last valid one, and
-    // the banner says why. A change to the project clears the banner.
-    if (next && 'error' in next) { if (o.ui().error !== next.error) o.setUi({ error: next.error }); return; }
+    // says why on itself, until the next press.
+    if (next && 'error' in next) {
+      if (refusal?.message !== next.error) { refusal = { id: g.id!, message: next.error }; update(); }
+      return;
+    }
     if (!next) return;
+    if (refusal) { refusal = undefined; update(); }
     const project = next;
     if (g.committed) store.replace(() => project); else store.commit(() => project);
     g.committed = true;

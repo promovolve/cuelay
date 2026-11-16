@@ -80,7 +80,7 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
     key: (e: KeyboardEvent) => { if (e.key === 'Enter' && e.target === e.currentTarget) select(e, ids); },
     body: html`
       ${kind}
-      <input class="row-name" readonly tabindex="-1" aria-label=${label} .value=${name}
+      <input class="row-name" readonly tabindex="-1" aria-label=${label} title=${name} .value=${name}
         @change=${(e: Event) => renamed(e, name, apply)} @keydown=${(e: KeyboardEvent) => nameKey(e, name)}
         @blur=${(e: Event) => { (e.target as HTMLInputElement).readOnly = true; }}>
       <span class="row-actions">${actions}</span>`,

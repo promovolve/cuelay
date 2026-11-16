@@ -20,6 +20,8 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 #app, .cuelay-editor { height: 100%; }
 .cuelay-editor { display: flex; flex-direction: column; min-width: 0; }
 
+/* --muted on --raised is 5.4:1; the browser's default grey was 3.1:1. */
+.cuelay-editor ::placeholder { color: var(--muted); opacity: 1; }
 .cuelay-editor button, .cuelay-editor input, .cuelay-editor select, .cuelay-editor textarea {
   font: inherit; color: inherit; background: var(--raised); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px;
   min-width: 0;
@@ -46,9 +48,12 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .toolbar .hint { color: var(--guide); }
 .toolbar .time { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
+/* A message floats over the top of the work, so nothing under it moves when it comes and goes. */
 .error {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 12px;
-  background: #3a1d22; color: var(--danger); border-bottom: 1px solid #5a2a31; overflow-wrap: anywhere;
+  position: absolute; z-index: 20; top: 8px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(640px, calc(100% - 32px));
+  box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 8px 6px 12px;
+  background: #3a1d22; color: var(--danger); border: 1px solid #5a2a31; border-radius: 6px; box-shadow: 0 6px 24px rgb(0 0 0 / .45);
+  overflow-wrap: anywhere;
 }
 .error button { background: none; border: 0; color: inherit; font-size: 16px; line-height: 1; }
 
@@ -70,7 +75,7 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .review .note { margin-top: 14px; }
 .review-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
-.columns { flex: 1; display: grid; grid-template-columns: 220px minmax(0, 1fr) 264px; min-height: 0; }
+.columns { position: relative; flex: 1; display: grid; grid-template-columns: 220px minmax(0, 1fr) 264px; min-height: 0; }
 .panel { background: var(--panel); overflow: auto; min-height: 0; }
 .panel.layers { border-right: 1px solid var(--line); }
 .panel.properties { border-left: 1px solid var(--line); }
@@ -159,7 +164,7 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .layers-list .row-actions button:hover:not(:disabled) { background: var(--bg); }
 
 .props-title { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 12px 12px 4px; font-size: 14px; overflow-wrap: anywhere; }
-.props-title small { color: var(--muted); font-weight: 400; }
+.props-title small { color: var(--muted); font-weight: 400; white-space: nowrap; }
 .props { padding: 8px 12px 12px; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
 .props h3 { margin: 0 0 2px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .props .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
@@ -214,6 +219,13 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 /* The Player row has a 24 px lane per stack of overlapping events. */
 .tl-row[data-row=player] { height: calc(24px * var(--lanes, 1)); }
 .tl-event { top: calc(3px + 24px * var(--lane, 0)); bottom: auto; height: 18px; }
+/* A drag the event refused: its edge in the danger colour, and why, beside it. */
+.tl-event[data-refused] { border-color: var(--danger); }
+.tl-refusal {
+  position: absolute; z-index: 2; top: calc(3px + 24px * var(--lane, 0)); height: 18px; padding: 0 6px; border-radius: 4px;
+  max-width: 216px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
+  background: #3a1d22; color: var(--danger); font-size: 11px; line-height: 18px;
+}
 .tl-bar[data-bound] { cursor: default; background: repeating-linear-gradient(135deg, #2f4f80 0 6px, #27406a 6px 12px); }
 .tl-bar [data-edge], .tl-event [data-edge] { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
 .tl-bar [data-edge=in], .tl-event [data-edge=in] { left: 0; }

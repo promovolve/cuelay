@@ -269,7 +269,7 @@ test('addEvent near the end moves back to fit', () => {
 
 test('addEvent refuses an overlap and a second extend', () => {
   let p = ok(addEvent(three(), 'pause', 4));
-  expect(error(addEvent(p, 'pause', 6))).toMatch(/Overlaps the pause at 4\.0–7\.0 s/);
+  expect(error(addEvent(p, 'pause', 6))).toMatch(/Overlaps Pause 1 \(4\.0–7\.0 s\)/);
   expect(ok(addEvent(p, 'pause', 7)).creative.events).toHaveLength(2); // touching is not overlapping
   expect(ok(addEvent(p, 'mute', 6)).creative.events).toHaveLength(2); // another type may overlap
   p = ok(addEvent(p, 'extend', 0));
@@ -279,7 +279,7 @@ test('addEvent refuses an overlap and a second extend', () => {
 test('updateEvent refuses an overlap and an end past the video', () => {
   const p = ok(addEvent(ok(addEvent(three(), 'pause', 4)), 'pause', 10));
   const move = (at: number) => updateEvent(p, 'pause-2', e => ({ ...e, at } as PlayerEvent));
-  expect(error(move(6.5))).toMatch(/Overlaps the pause at 4\.0–7\.0 s/);
+  expect(error(move(6.5))).toMatch(/Overlaps Pause 1 \(4\.0–7\.0 s\)/);
   expect(error(move(27.5))).toBe('Ends after the video (30 s)');
   expect(event(ok(move(27)), 'pause-2')).toMatchObject({ at: 27 });
   expect(event(ok(updateEvent(p, 'pause-1', e => ({ ...e, fallback: 'skip' }))), 'pause-1').fallback).toBe('skip');
