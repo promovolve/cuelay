@@ -447,6 +447,118 @@ describe('groups', () => {
   });
 });
 
+describe('dropped files', () => {
+  // A 1×1 transparent PNG, and a GIF's first bytes.
+  const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+  const png = (name = 'logo.png') => new File([PNG as BlobPart], name, { type: 'image/png' });
+  const imageSize = async () => ({ width: 200, height: 100 });
+  /** A drop of `files` at a point in the window; the frame sits at 0,0 at 1:1 in this DOM. */
+  function drop(files: File[], clientX = 0, clientY = 0): Event {
+    const e = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperties(e, { dataTransfer: { value: { types: ['Files'], files, dropEffect: 'none' } }, clientX: { value: clientX }, clientY: { value: clientY } });
+    $('.canvas').dispatchEvent(e);
+    return e;
+  }
+  const banner = () => vi.waitFor(() => { expect(app.ui().error).toBeTruthy(); return app.ui().error!; });
+
+  test('a dropped image becomes a layer where it lands, one undo step', async () => {
+    mount({ imageSize });
+    expect(drop([png()], 400, 200).defaultPrevented).toBe(true);
+    await vi.waitFor(() => expect(layers().length).toBe(1));
+    expect(layers()[0]).toMatchObject({ id: 'image-1', content: { kind: 'image' }, box: { x: 300, y: 150, width: 200, height: 100 } });
+    expect(Object.keys(app.store.state.assets)).toEqual([(layers()[0].content as { src: string }).src]);
+    expect(app.ui().selection).toEqual(['image-1']);
+    expect(app.store.version).toBe(1);
+    app.store.undo();
+    expect(layers()).toEqual([]);
+    expect(app.store.state.assets).toEqual({});
+  });
+
+  test('a dropped image near the edge stays inside the frame', async () => {
+    mount({ imageSize });
+    drop([png()], 630, 355);
+    await vi.waitFor(() => expect(layers().length).toBe(1));
+    expect(layers()[0].box).toMatchObject({ x: 440, y: 260 });
+    drop([png('b.png')], -50, -50);
+    await vi.waitFor(() => expect(layers().length).toBe(2));
+    expect(layers()[1].box).toMatchObject({ x: 0, y: 0 });
+  });
+
+  test('a dropped video becomes the reference', async () => {
+    mount({ probeVideo: async () => ({ width: 1280, height: 720, duration: 20 }) });
+    drop([new File(['x'], 'spot.mp4', { type: 'video/mp4' })]);
+    await vi.waitFor(() => expect(app.store.state.reference).toEqual({ name: 'spot.mp4', width: 1280, height: 720, duration: 20 }));
+  });
+
+  test('a dropped .cuelay saved by this browser opens; one from elsewhere is reviewed', async () => {
+    mount();
+    drop([fileOf(serializeProject(twoLayers()), 'two.cuelay')]);
+    await vi.waitFor(() => expect(app.store.state.name).toBe('Two'));
+    app.destroy(); root.remove();
+    mount({ known: knownStub() });
+    drop([fileOf(serializeProject(twoLayers()), 'two.cuelay')]);
+    await vi.waitFor(() => expect($('.review')).not.toBeNull());
+    expect($('.review').textContent).toContain('Open two.cuelay?');
+    expect(app.store.state.name).toBe('Untitled');
+    drop([png()]); // the page behind the review takes nothing
+    click('review-cancel');
+    await new Promise(r => setTimeout(r, 0));
+    expect(app.store.state.creative.layers).toEqual([]);
+    expect(app.ui().error).toBeUndefined();
+  });
+
+  test('a dropped file is checked like a picked one', async () => {
+    const gif = new File([new TextEncoder().encode('GIF89a') as BlobPart], 'logo.png', { type: 'image/png' });
+    const cases: [File, string][] = [[gif, 'add-image'], [fileOf('{', 'broken.cuelay'), 'open']];
+    for (const [file, button] of cases) {
+      mount({ imageSize, pickFile: async () => file });
+      click(button);
+      const picked = await banner();
+      setUiClear();
+      const state = app.store.state;
+      drop([file]);
+      expect(await banner()).toBe(picked);
+      expect(app.store.state).toBe(state);
+      app.destroy(); root.remove();
+    }
+    mount();
+    drop([new File(['%PDF-1.4'], 'brief.pdf', { type: 'application/pdf' })]);
+    expect(await banner()).toBe('brief.pdf: drop an image (PNG, JPEG, WebP or SVG), a video or a .cuelay file.');
+    expect(app.store.version).toBe(0);
+  });
+  /** Clears the banner the way a person would: an edit and its undo. */
+  function setUiClear(): void { click('add-box'); app.store.undo(); }
+
+  test('only the first file is used, and the banner says so', async () => {
+    mount({ imageSize });
+    drop([png(), png('second.png')]);
+    await vi.waitFor(() => expect(layers().length).toBe(1));
+    expect(await banner()).toBe('Only the first of the dropped files was used.');
+    app.destroy(); root.remove();
+    mount();
+    drop([new File(['%PDF'], 'a.pdf'), png()]);
+    expect(await banner()).toBe('a.pdf: drop an image (PNG, JPEG, WebP or SVG), a video or a .cuelay file. Only the first of the dropped files was used.');
+  });
+
+  test('nothing is dropped while the preview runs, or an image outside Design', async () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    mount({ imageSize, probeVideo: async () => ({ width: 640, height: 360, duration: 20 }) });
+    change('[data-field="frame"]', 'small');
+    drop([png()]);
+    expect(await banner()).toBe('Switch the frame to Design to drop an image.');
+    change('[data-field="frame"]', 'design');
+    change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
+    await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
+    click('preview');
+    expect(app.ui().preview).toBe(true);
+    drop([png()]);
+    expect(await banner()).toBe('Stop the preview to drop a file.');
+    expect(layers()).toEqual([]);
+    vi.restoreAllMocks();
+  });
+});
+
 test('warns before leaving with unsaved changes', () => {
   mount();
   const leave = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; };

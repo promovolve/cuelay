@@ -14,8 +14,9 @@ import { trustReport, type TrustReport } from '../project/trust';
 import type { Content, PlayerEvent } from '../creative/creative';
 import { FetchError, snapshot as takeSnapshot, type Snapshot } from '../vast/snapshot';
 import { tagAdParameters } from '../vast/write';
-import { addAsset, addEvent, addLayer, addTag, deleteEvent, deleteLayers, duplicateLayers, moveLayers, setBaseUrl, setReference, updateLayer, updateTag } from './actions';
+import { addAsset, addEvent, addLayer, addTag, deleteEvent, deleteLayers, duplicateLayers, moveLayers, setBaseUrl, setBox, setReference, updateLayer, updateTag } from './actions';
 import { FRAME_SIZES, mountCanvas, shownCreative } from './canvas';
+import { mountDrop } from './drop';
 import * as files from './files';
 import { groupLayers, pressSelection, ungroup } from './groups';
 import { fileHash, knownFiles } from './known';
@@ -157,7 +158,9 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   }
   async function open(): Promise<void> {
     const file = await pickFile('.cuelay,application/json');
-    if (!file) return;
+    if (file) await openFile(file);
+  }
+  async function openFile(file: File): Promise<void> {
     const text = await file.text();
     let parsed: Project;
     try {
@@ -237,9 +240,12 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   }
 
   /** An image from the file dialog, as an asset named by its content: the same image twice is one asset. */
-  async function pickImage(): Promise<{ path: string; bytes: Uint8Array; width: number; height: number; notice?: string } | null> {
+  async function pickImage(): Promise<Image | null> {
     const file = await pickFile(Object.keys(IMAGE_EXT).join(','));
-    if (!file) return null;
+    return file && imageFrom(file);
+  }
+  type Image = { path: string; bytes: Uint8Array; width: number; height: number; notice?: string };
+  async function imageFrom(file: File): Promise<Image> {
     const ext = IMAGE_EXT[file.type];
     if (!ext) throw new Error(`${file.name} is not a PNG, JPEG, WebP or SVG image.`);
     let size;
@@ -268,15 +274,49 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   const notify = (notice?: string): void => { if (notice) setUi({ error: notice }); };
   async function addImage(): Promise<void> {
     const image = await pickImage();
-    if (!image) return;
-    // Natural size, shrunk to fit the frame. An SVG without a size reports 0: addLayer's default then.
+    if (image) placeImage(image);
+  }
+  /** An image layer at natural size, shrunk to fit the frame, centred there or on `at` (in frame pixels) but inside it. */
+  function placeImage(image: Image, at?: { x: number; y: number }, notice = image.notice): void {
+    // An SVG without a size reports 0: addLayer's default then.
     const { frame } = store.state.creative;
     const k = Math.min(1, frame.width / image.width, frame.height / image.height);
     const sized = image.width > 0 && image.height > 0 ? { width: image.width * k, height: image.height * k } : {};
     const made = addLayer(addAsset(store.state, image.path, image.bytes), 'image', { src: image.path, ...sized });
-    store.commit(() => made.project);
+    let p = made.project;
+    if (at) {
+      const { width, height } = p.creative.layers.find(l => l.id === made.id)!.box;
+      const inside = (v: number, size: number, room: number) => Math.min(Math.max(0, v - size / 2), Math.max(0, room - size));
+      p = setBox(p, made.id, { x: inside(at.x, width, frame.width), y: inside(at.y, height, frame.height) });
+    }
+    store.commit(() => p);
     setUi({ selection: [made.id] });
-    notify(image.notice);
+    notify(notice);
+  }
+
+  /**
+   * A file dropped on the canvas does what its button does, through the same checks: an image becomes a
+   * layer where it lands, a video the reference, a .cuelay file opens (and a file from elsewhere is reviewed).
+   * ponytail: one file per drop; several images at once can come when designers ask, each needs a place.
+   */
+  async function dropFiles(files: File[], at: { clientX: number; clientY: number }): Promise<void> {
+    const [file] = files;
+    if (pendingReview || !file) return; // the page behind the review takes nothing
+    const more = files.length > 1 ? 'Only the first of the dropped files was used.' : '';
+    const say = (m?: string) => [m, more].filter(Boolean).join(' ') || undefined;
+    try {
+      if (ui.preview) throw new Error('Stop the preview to drop a file.');
+      if (/\.cuelay$/i.test(file.name)) await openFile(file);
+      else if (IMAGE_EXT[file.type]) {
+        if (ui.frame !== 'design') throw new Error('Switch the frame to Design to drop an image.');
+        const image = await imageFrom(file);
+        return placeImage(image, canvas?.toFrame(at.clientX, at.clientY), say(image.notice));
+      } else if (file.type.startsWith('video/')) await referenceFromFile(file);
+      else throw new Error(`${file.name}: drop an image (PNG, JPEG, WebP or SVG), a video or a .cuelay file.`);
+    } catch (e) {
+      throw new Error(say(e instanceof Error ? e.message : String(e)));
+    }
+    notify(say());
   }
   async function replaceImage(id: string): Promise<void> {
     const image = await pickImage();
@@ -293,7 +333,9 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   }
   async function referenceFile(): Promise<void> {
     const file = await pickFile('video/mp4,video/webm,video/*');
-    if (!file) return;
+    if (file) await referenceFromFile(file);
+  }
+  async function referenceFromFile(file: File): Promise<void> {
     const url = URL.createObjectURL(file);
     try {
       refer({ name: file.name, ...(await probeVideo(url)) });
@@ -537,6 +579,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   root.classList.add('cuelay-editor');
   draw();
   canvas = mountCanvas(root.querySelector<HTMLElement>('.canvas')!, { store, ui: () => ui, setUi, assetUrl, videoUrl });
+  const undrop = mountDrop(root.querySelector<HTMLElement>('.canvas')!, (files, at) => run(() => dropFiles(files, at))());
   timeline = mountTimeline(root.querySelector<HTMLElement>('.timeline-row')!, { store, ui: () => ui, setUi });
 
   return {
@@ -548,6 +591,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       window.removeEventListener('beforeunload', onLeave);
       stopPreview();
       canvas?.destroy();
+      undrop();
       timeline?.destroy();
       dropLocal();
       for (const a of shown.values()) URL.revokeObjectURL(a.url);
