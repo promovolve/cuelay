@@ -7,7 +7,7 @@ import { PRESETS, type Box, type BoxStyle, type Content, type Corner, type Fallb
 import { CURATED } from '../fonts/catalogue';
 import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
-import { bindLayer, deleteEvent, eventName, setBox, updateEvent, updateLayer } from './actions';
+import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, setBox, updateEvent, updateLayer } from './actions';
 import type { Ui } from './app';
 import { wholeGroup } from './groups';
 import type { PanelEvents } from './layers-panel';
@@ -250,10 +250,27 @@ export function properties(p: Project, ui: Ui, on: PanelEvents): TemplateResult 
   const event = p.creative.events.find(e => e.id === ui.event);
   if (event) return html`${keyed(event.id, eventPanel(p, event, on))}`;
   const selected = p.creative.layers.filter(l => ui.selection.includes(l.id));
-  if (selected.length !== 1) {
-    const group = wholeGroup(p, selected.map(l => l.id));
+  if (!selected.length) return html`<p class="empty">Select a layer to edit it.</p>`;
+  if (selected.length > 1) {
+    const ids = selected.map(l => l.id);
+    const group = wholeGroup(p, ids);
     const count = `${selected.length} layers`;
-    return html`<p class="empty">${group ? `${group.name} · ${count}` : selected.length ? `${count} selected` : 'Select a layer to edit it.'}</p>`;
+    const arrange = (action: string, label: string, glyph: string, f: (q: Project) => Project, disabled = false) => html`
+      <button data-action=${action} aria-label=${label} title=${label} ?disabled=${disabled} @click=${() => on.commit(f)}>${glyph}</button>`;
+    const few = selected.length < 3;
+    return html`
+      <h2 class="props-title"><span>${group ? `${group.name} · ${count}` : `${count} selected`}</span></h2>
+      ${section('Arrange', html`
+        <div class="arrange">
+          ${arrange('align-left', 'Align left edges', '⇤', q => alignLayers(q, ids, 'left'))}
+          ${arrange('align-center', 'Align centres', '↔', q => alignLayers(q, ids, 'center'))}
+          ${arrange('align-right', 'Align right edges', '⇥', q => alignLayers(q, ids, 'right'))}
+          ${arrange('align-top', 'Align top edges', '⤒', q => alignLayers(q, ids, 'top'))}
+          ${arrange('align-middle', 'Align middles', '↕', q => alignLayers(q, ids, 'middle'))}
+          ${arrange('align-bottom', 'Align bottom edges', '⤓', q => alignLayers(q, ids, 'bottom'))}
+          ${arrange('distribute-x', 'Space evenly across (3 or more)', '⋯', q => distributeLayers(q, ids, 'x'), few)}
+          ${arrange('distribute-y', 'Space evenly down (3 or more)', '⋮', q => distributeLayers(q, ids, 'y'), few)}
+        </div>`)}`;
   }
   // Keyed by layer: another layer gets fresh fields, so a refused value's message never follows the selection.
   return html`${keyed(selected[0].id, one(p, selected[0], ui, on))}`;

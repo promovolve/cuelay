@@ -161,10 +161,20 @@ test('up/down/duplicate/delete', () => {
   for (const b of row('text-1').querySelectorAll('button')) expect(b.getAttribute('aria-label') || b.textContent!.trim()).toBeTruthy();
 });
 
-test('several selected layers are counted, not edited', () => {
+test('several selected layers are counted, not edited, and can be lined up', () => {
   mount(three(), ['text-1', 'box-2']);
   expect($('.properties').textContent).toMatch(/2 layers selected/);
   expect(root.querySelector('.properties [data-field]')).toBeNull();
+  const arrange = [...root.querySelectorAll<HTMLButtonElement>('.properties [data-action^="align-"], .properties [data-action^="distribute-"]')];
+  expect(arrange.map(b => [b.dataset.action, b.getAttribute('aria-label'), b.disabled])).toEqual([
+    ['align-left', 'Align left edges', false], ['align-center', 'Align centres', false], ['align-right', 'Align right edges', false],
+    ['align-top', 'Align top edges', false], ['align-middle', 'Align middles', false], ['align-bottom', 'Align bottom edges', false],
+    ['distribute-x', 'Space evenly across (3 or more)', true], ['distribute-y', 'Space evenly down (3 or more)', true],
+  ]);
+  $('[data-action="align-top"]').click();
+  expect(store.version).toBe(1); // one undo step
+  const tops = store.state.creative.layers.filter(l => ['text-1', 'box-2'].includes(l.id)).map(l => l.box.y);
+  expect(new Set(tops).size).toBe(1);
 });
 
 test('X change commits one step', () => {
@@ -763,11 +773,12 @@ describe('groups', () => {
 
   test('a selected group is named in the properties', () => {
     mount(lockup(), ['b', 'c']);
-    expect($('.properties').textContent!.trim()).toBe('Logo lockup · 2 layers');
+    const title = () => $('.properties .props-title').textContent!.replace(/\s+/g, ' ').trim();
+    expect(title()).toBe('Logo lockup · 2 layers');
     show({ selection: ['a', 'b'] });
-    expect($('.properties').textContent!.trim()).toBe('2 layers selected');
+    expect(title()).toBe('2 layers selected');
     show({ selection: ['b', 'c', 'd'] });
-    expect($('.properties').textContent!.trim()).toBe('3 layers selected');
+    expect(title()).toBe('3 layers selected');
   });
 
   test('group names are text', () => {

@@ -1,8 +1,42 @@
 import {
   addAsset, addEvent, addLayer, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventProblem, eventWindow, moveLayers, reorder,
   setBox, setReference, setTiming, updateEvent, updateLayer,
-  addTag, deleteTag, setBaseUrl, updateTag, eventName,
+  addTag, deleteTag, setBaseUrl, updateTag, eventName, alignLayers, distributeLayers,
 } from './actions';
+
+describe('align and distribute', () => {
+  /** a 100×50 at 0,0; b 50×50 at 200,100; c 20×20 at 50,300 — the selection spans 0–250 by 0–320. */
+  function abc(): Project {
+    let p = emptyProject();
+    for (const kind of ['box', 'box', 'box'] as const) p = addLayer(p, kind).project;
+    p = setBox(p, 'box-1', { x: 0, y: 0, width: 100, height: 50 });
+    p = setBox(p, 'box-2', { x: 200, y: 100, width: 50, height: 50 });
+    return deepFreeze(setBox(p, 'box-3', { x: 50, y: 300, width: 20, height: 20 }));
+  }
+  const all = ['box-1', 'box-2', 'box-3'];
+  const xs = (p: Project) => all.map(id => box(p, id).x);
+  const ys = (p: Project) => all.map(id => box(p, id).y);
+
+  test('to an edge or the middle of the selection', () => {
+    expect(xs(alignLayers(abc(), all, 'left'))).toEqual([0, 0, 0]);
+    expect(xs(alignLayers(abc(), all, 'center'))).toEqual([75, 100, 115]);
+    expect(xs(alignLayers(abc(), all, 'right'))).toEqual([150, 200, 230]);
+    expect(ys(alignLayers(abc(), all, 'top'))).toEqual([0, 0, 0]);
+    expect(ys(alignLayers(abc(), all, 'middle'))).toEqual([135, 135, 150]);
+    expect(ys(alignLayers(abc(), all, 'bottom'))).toEqual([270, 270, 300]);
+    expect(ys(alignLayers(abc(), all, 'left'))).toEqual(ys(abc())); // one axis only
+    const one = abc();
+    expect(alignLayers(one, ['box-1'], 'right')).toBe(one); // one layer: nothing to line up with
+  });
+
+  test('distribute: equal gaps between the first and the last, which stay', () => {
+    const p = distributeLayers(abc(), all, 'x'); // by x: box-1 0–100, box-3 50–70, box-2 200–250; 80 px of gaps
+    expect(xs(p)).toEqual([0, 200, 140]);
+    expect(ys(distributeLayers(abc(), all, 'y'))).toEqual([0, 150, 300]); // 0–50, 100–150, 300–320
+    const two = abc();
+    expect(distributeLayers(two, ['box-1', 'box-2'], 'x')).toBe(two); // needs three
+  });
+});
 
 test('eventName: the type and its number, or the type and an id from elsewhere', () => {
   expect(eventName({ id: 'pause-2', type: 'pause', at: 1, duration: 3, fallback: 'skip' })).toBe('Pause 2');
