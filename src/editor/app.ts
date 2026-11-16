@@ -17,6 +17,7 @@ import { tagAdParameters } from '../vast/write';
 import { addAsset, addEvent, addLayer, addTag, deleteEvent, deleteLayers, duplicateLayers, moveLayers, setBaseUrl, setReference, updateLayer, updateTag } from './actions';
 import { FRAME_SIZES, mountCanvas, shownCreative } from './canvas';
 import * as files from './files';
+import { groupLayers, pressSelection, ungroup } from './groups';
 import { fileHash, knownFiles } from './known';
 import { layersPanel, type PanelEvents } from './layers-panel';
 import { mountPreview } from './preview';
@@ -380,7 +381,19 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     }
     const ids = ui.selection;
     if (!ids.length) return;
-    if (mod && k === 'd') {
+    if (mod && k === 'g') {
+      e.preventDefault(); // the browser's "find next"
+      if (e.shiftKey) {
+        // Every group the selection touches, in one step. The layers stay where they are.
+        const touched = store.state.groups.filter(g => g.layers.some(l => ids.includes(l)));
+        if (touched.length) store.commit(p => touched.reduce((q, g) => ungroup(q, g.id), p));
+        return;
+      }
+      const made = groupLayers(store.state, ids);
+      if ('error' in made) return setUi({ error: made.error });
+      store.commit(() => made.project);
+      setUi({ selection: pressSelection(made.project, made.project.groups.find(g => g.id === made.id)!.layers[0]) });
+    } else if (mod && k === 'd') {
       e.preventDefault(); // the browser's bookmark shortcut
       const made = duplicateLayers(store.state, ids);
       store.commit(() => made.project);

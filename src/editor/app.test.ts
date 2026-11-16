@@ -375,6 +375,65 @@ describe('groups', () => {
     expect($('[role="alert"]').textContent).toMatch(/groups don't nest/);
     expect(app.store.version).toBe(steps);
   });
+
+  test('Cmd+G groups the selection', () => {
+    three();
+    shiftClick(row('box-2'));
+    const steps = app.store.version;
+    expect(key('g', { metaKey: true })).toBe(false); // prevented: the browser's "find next"
+    expect(groups()).toEqual([{ id: 'group-1', name: 'Group 1', layers: ['box-2', 'box-3'] }]);
+    expect(app.ui().selection).toEqual(['box-3', 'box-2']);
+    expect(app.store.version).toBe(steps + 1);
+    expect($('.layers [data-group="group-1"]').getAttribute('aria-selected')).toBe('true');
+
+    key('z', { metaKey: true });
+    expect(groups()).toEqual([]);
+    expect(key('g', { ctrlKey: true })).toBe(false);
+    expect(groups().length).toBe(1);
+
+    row('text-1').click();
+    const v = app.store.version;
+    expect(key('g', { metaKey: true })).toBe(false);
+    expect($('[role="alert"]').textContent).toMatch(/Select two or more layers to group/);
+    expect(app.store.version).toBe(v);
+  });
+
+  test('Shift+Cmd+G ungroups every group the selection touches', () => {
+    three();
+    click('add-box'); // box-4
+    shiftClick(row('box-3'));
+    key('g', { metaKey: true });
+    row('text-1').click();
+    shiftClick(row('box-2'));
+    key('g', { ctrlKey: true });
+    expect(groups().map(g => g.layers)).toEqual([['box-3', 'box-4'], ['text-1', 'box-2']]);
+
+    row('box-2').click();
+    shiftClick(row('box-3'));
+    const steps = app.store.version;
+    expect(key('G', { metaKey: true, shiftKey: true })).toBe(false);
+    expect(groups()).toEqual([]);
+    expect(order()).toEqual(['text-1', 'box-2', 'box-3', 'box-4']);
+    expect(app.store.version).toBe(steps + 1);
+    key('G', { ctrlKey: true, shiftKey: true }); // no group left: no empty undo step
+    expect(app.store.version).toBe(steps + 1);
+    key('z', { metaKey: true });
+    expect(groups().length).toBe(2);
+  });
+
+  test('Delete with a group selected removes its layers and the group', () => {
+    three();
+    shiftClick(row('box-2'));
+    key('g', { metaKey: true });
+    row('text-1').click();
+    $('.layers [data-group="group-1"]').click();
+    expect(app.ui().selection).toEqual(['box-3', 'box-2']);
+    key('Delete');
+    expect(order()).toEqual(['text-1']);
+    expect(groups()).toEqual([]);
+    expect(root.querySelector('.layers [data-group]')).toBeNull();
+    expect(parseProject(serializeProject(app.store.state))).toEqual(app.store.state);
+  });
 });
 
 test('warns before leaving with unsaved changes', () => {
@@ -970,6 +1029,31 @@ describe('tags', () => {
       expect(new TextDecoder().decode(files.get('README.txt'))).toContain('Tag 1: https://cdn.example/c/vast/tag-1.xml');
       expect($('[role=alert]')).toBeNull();
       expect($('[data-action="save"]').className).toBe('primary'); // exporting is not saving
+    });
+
+    test('groups never reach the export', async () => {
+      mount({ snapshot: answering(plainSnapshot()) });
+      click('add-text'); click('add-box');
+      await addFromUrl();
+      change('[data-field="base-url"]', 'https://cdn.example/c/');
+      const overlay = async (): Promise<string> => {
+        downloads.length = 0;
+        click('export');
+        await vi.waitFor(() => expect(downloads.length).toBe(1));
+        return new TextDecoder().decode(readZip(downloads[0][1] as Uint8Array).get('overlay.html'));
+      };
+      const plain = await overlay();
+      $('.layers [data-layer="box-2"]').click();
+      $('.layers [data-layer="text-1"]').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+      key('g', { metaKey: true });
+      const name = $<HTMLInputElement>('.layers [data-group="group-1"] .row-name');
+      name.value = 'Logo lockup';
+      name.dispatchEvent(new Event('change', { bubbles: true }));
+      expect(app.store.state.groups).toEqual([{ id: 'group-1', name: 'Logo lockup', layers: ['text-1', 'box-2'] }]);
+      const withGroup = await overlay();
+      expect(withGroup).not.toContain('Logo lockup');
+      expect(withGroup).not.toContain('"groups"');
+      expect(withGroup).toBe(plain);
     });
 
     test('export waits for a tag and a base URL', async () => {

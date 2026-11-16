@@ -10,6 +10,7 @@ import { Stage } from '../runtime/stage';
 import { layerPhase, windowPhase, type Phase } from '../runtime/timing';
 import { eventWindow, MIN_SIZE, moveLayers, setBox } from './actions';
 import type { FrameSize, Ui } from './app';
+import { pressSelection, toggleSelection } from './groups';
 import { snap, type Guide, type Rect } from './snap';
 import type { Store } from './store';
 
@@ -174,10 +175,11 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): { update(): vo
     if (!hit) {
       if (!e.shiftKey && ui.selection.length) o.setUi({ selection: [] });
     } else if (e.shiftKey) {
-      o.setUi({ selection: ui.selection.includes(hit.id) ? ui.selection.filter(id => id !== hit.id) : [...ui.selection, hit.id] });
+      o.setUi({ selection: toggleSelection(ui.selection, pressSelection(p, hit.id)) });
     } else {
-      // Pressing an unselected layer selects it, and the same press can drag it.
-      const ids = ui.selection.includes(hit.id) ? ui.selection : [hit.id];
+      // Pressing an unselected layer selects it, with the rest of its group, and the same press can drag
+      // them. A selected layer keeps the selection: a group's member picked in the panel moves alone.
+      const ids = ui.selection.includes(hit.id) ? ui.selection : pressSelection(p, hit.id);
       if (ids !== ui.selection) o.setUi({ selection: ids });
       begin(ids);
     }

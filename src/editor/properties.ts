@@ -9,6 +9,7 @@ import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
 import { bindLayer, deleteEvent, setBox, updateEvent, updateLayer } from './actions';
 import type { Ui } from './app';
+import { wholeGroup } from './groups';
 import type { PanelEvents } from './layers-panel';
 
 type Options = readonly (readonly [value: string, label: string])[];
@@ -234,7 +235,11 @@ export function properties(p: Project, ui: Ui, on: PanelEvents): TemplateResult 
   const event = p.creative.events.find(e => e.id === ui.event);
   if (event) return html`${keyed(event.id, eventPanel(p, event, on))}`;
   const selected = p.creative.layers.filter(l => ui.selection.includes(l.id));
-  if (selected.length !== 1) return html`<p class="empty">${selected.length ? `${selected.length} layers selected` : 'Select a layer to edit it.'}</p>`;
+  if (selected.length !== 1) {
+    const group = wholeGroup(p, selected.map(l => l.id));
+    const count = `${selected.length} layers`;
+    return html`<p class="empty">${group ? `${group.name} · ${count}` : selected.length ? `${count} selected` : 'Select a layer to edit it.'}</p>`;
+  }
   // Keyed by layer: another layer gets fresh fields, so a refused value's message never follows the selection.
   return html`${keyed(selected[0].id, one(p, selected[0], on))}`;
 }

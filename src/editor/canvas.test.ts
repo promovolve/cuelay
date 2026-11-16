@@ -137,6 +137,53 @@ test('a drag moves every selected layer', () => {
   expect(box('text-2')).toMatchObject({ x: 300, y: 200 });
 });
 
+describe('groups', () => {
+  /** project() with box-3 at 500,300 50×30 on top, and box-1 and text-2 grouped. */
+  function grouped(): Project {
+    const p = setBox(addLayer(project(), 'box').project, 'box-3', { x: 500, y: 300, width: 50, height: 30 });
+    return { ...p, groups: [{ id: 'group-1', name: 'Group 1', layers: ['box-1', 'text-2'] }] };
+  }
+
+  test('pressing a grouped layer drags its group, one undo step', () => {
+    mount(grouped());
+    down(30, 30);
+    expect(ui.selection).toEqual(['text-2', 'box-1']);
+    move(40, 35);
+    move(50, 40);
+    up(50, 40);
+    expect(ui.selection).toEqual(['text-2', 'box-1']);
+    expect(box('box-1')).toMatchObject({ x: 40, y: 30 });
+    expect(box('text-2')).toMatchObject({ x: 320, y: 210 });
+    expect(box('box-3')).toMatchObject({ x: 500, y: 300 });
+    store.undo();
+    expect(box('box-1')).toMatchObject({ x: 20, y: 20 });
+    expect(box('text-2')).toMatchObject({ x: 300, y: 200 });
+    expect(store.canUndo).toBe(false);
+  });
+
+  test('a member picked in the panel drags alone', () => {
+    mount(grouped(), { selection: ['box-1'] });
+    down(30, 30);
+    move(50, 40);
+    up(50, 40);
+    expect(ui.selection).toEqual(['box-1']);
+    expect(box('box-1')).toMatchObject({ x: 40, y: 30 });
+    expect(box('text-2')).toMatchObject({ x: 300, y: 200 });
+  });
+
+  test('shift-pressing a grouped layer adds or removes its whole group', () => {
+    mount(grouped(), { selection: ['box-3'] });
+    click(30, 30, { shiftKey: true });
+    expect(ui.selection).toEqual(['box-3', 'text-2', 'box-1']);
+    click(310, 210, { shiftKey: true });
+    expect(ui.selection).toEqual(['box-3']);
+    ui = { ...ui, selection: ['box-1'] }; // one member, picked in the panel
+    click(310, 210, { shiftKey: true });
+    expect(ui.selection).toEqual(['box-1', 'text-2']);
+    expect(store.version).toBe(0);
+  });
+});
+
 test('drag snaps to the frame centre', () => {
   mount();
   down(30, 30);

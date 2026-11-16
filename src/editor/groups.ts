@@ -1,6 +1,8 @@
 // Groups (§6.1): layers that select, move and reorder together. Pure functions over the project, like
 // actions.ts, which keeps the groups whole when layers are deleted, duplicated or reordered.
 // ponytail: groups don't nest; give Group a `parent` if designers ask for nesting.
+// ponytail: the timeline has one bar per layer and none per group; add group rows there if designers
+// want to move a group in time.
 import type { Group, Project } from '../project/project';
 import { moveBlock, nextNumber } from './actions';
 
@@ -11,6 +13,10 @@ export function pressSelection(p: Project, layerId: string): string[] {
   const g = groupOf(p, layerId);
   return g ? p.creative.layers.filter(l => g.layers.includes(l.id)).map(l => l.id).reverse() : [layerId];
 }
+
+/** A Shift press or click on `ids` (a layer, or a group's layers): adds them, or removes them when all are selected already. */
+export const toggleSelection = (selection: string[], ids: string[]): string[] =>
+  ids.every(id => selection.includes(id)) ? selection.filter(id => !ids.includes(id)) : [...selection, ...ids.filter(id => !selection.includes(id))];
 
 /** The group whose layers are exactly `ids`, in any order. */
 export function wholeGroup(p: Project, ids: string[]): Group | undefined {

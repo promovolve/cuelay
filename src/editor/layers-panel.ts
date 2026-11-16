@@ -6,7 +6,7 @@ import type { Layer } from '../creative/creative';
 import type { Group, Project } from '../project/project';
 import { deleteLayers, duplicateLayers, reorder, updateLayer } from './actions';
 import type { Ui } from './app';
-import { groupLayers, groupOf, pressSelection, renameGroup, reorderGroup, ungroup, wholeGroup } from './groups';
+import { groupLayers, groupOf, pressSelection, renameGroup, reorderGroup, toggleSelection, ungroup, wholeGroup } from './groups';
 
 export type PanelEvents = {
   select(ids: string[]): void;
@@ -24,11 +24,8 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
   const layers = [...p.creative.layers].reverse();
   if (!layers.length) return html`<p class="empty">No layers yet. Add text, a box or an image.</p>`;
 
-  /** A click selects `ids`; with Shift it adds them, or removes them when all are selected already. */
   const select = (e: MouseEvent | KeyboardEvent, ids: string[]): void =>
-    on.select(!e.shiftKey ? ids
-      : ids.every(id => ui.selection.includes(id)) ? ui.selection.filter(x => !ids.includes(x))
-      : [...ui.selection, ...ids.filter(id => !ui.selection.includes(id))]);
+    on.select(e.shiftKey ? toggleSelection(ui.selection, ids) : ids);
   const button = (name: string, action: string, label: string, glyph: string, disabled: boolean, f: () => void) => html`
     <button data-action=${action} title=${label} aria-label=${`${label} ${name}`} ?disabled=${disabled}
       @click=${(e: Event) => { e.stopPropagation(); f(); }}>${glyph}</button>`;

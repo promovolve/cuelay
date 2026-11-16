@@ -701,9 +701,19 @@ describe('groups', () => {
     expect(ids()).toEqual(['c', 'b', 'a', 'd']);
   });
 
+  test('a selected group is named in the properties', () => {
+    mount(lockup(), ['b', 'c']);
+    expect($('.properties').textContent!.trim()).toBe('Logo lockup · 2 layers');
+    show({ selection: ['a', 'b'] });
+    expect($('.properties').textContent!.trim()).toBe('2 layers selected');
+    show({ selection: ['b', 'c', 'd'] });
+    expect($('.properties').textContent!.trim()).toBe('3 layers selected');
+  });
+
   test('group names are text', () => {
     mount(lockup('<b>x</b>'), ['b', 'c']);
     expect(groupName().value).toBe('<b>x</b>');
+    expect($('.properties').textContent).toContain('<b>x</b> · 2 layers');
     expect(root.querySelector('b')).toBeNull();
   });
 });
