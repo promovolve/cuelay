@@ -18,6 +18,7 @@
     "vitest": "4.1.12"
   },
   "dependencies": {
+    "harfbuzzjs": "1.6.3",
     "lit-html": "3.3.3"
   }
 }
