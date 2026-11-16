@@ -158,7 +158,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
   const card = (f: (c: Card) => Card): void => set(x => (x.content.kind === 'card' ? { ...x, content: f(x.content) } : x));
   const { timing: t, content: c, style: s } = l;
   const inBand = l.inBand ? p.creative.layers.find(x => x.id === l.inBand) : undefined;
-  const placer =l.band && 'event' in t ? p.creative.events.find(e => e.id === t.event) : undefined;
+  const placer = l.band && 'event' in t ? p.creative.events.find(e => e.id === t.event) : undefined;
 
   const clickUrl = (e: Event): void => {
     const el = control(e);

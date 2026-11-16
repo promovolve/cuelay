@@ -255,7 +255,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   /** What a press or the band can pick: shown now (or selected), and neither hidden nor locked. */
   const pressable = (l: Layer): boolean => {
     const p = store.state;
-    if (p.hidden?.includes(l.id) || p.locked?.includes(l.id)) return false;
+    if (p.hidden?.includes(l.id) || p.locked?.includes(l.id) || (l.inBand && p.hidden?.includes(l.inBand))) return false;
     return visible(l) || o.ui().selection.includes(l.id);
   };
   const seconds = (t: number): string => String(Math.round(t * 10) / 10);
@@ -346,7 +346,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     const y = (e.clientY - r.top) / scale;
     const inside = (l: Layer) => pressable(l) && x >= l.box.x && x < l.box.x + l.box.width && y >= l.box.y && y < l.box.y + l.box.height;
     const top = [...store.state.creative.layers].reverse();
-    return top.find(l => !l.band && inside(l)) ?? top.find(l => l.band && inside(l)); // what is in a band before the band
+    return top.find(l => l.inBand && inside(l)) ?? top.find(inside); // what is in a band before the band
   }
 
   function onDown(e: PointerEvent): void {
