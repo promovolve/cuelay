@@ -28,7 +28,8 @@ export type Layer = {
 export type Fallback = 'showAnyway' | 'skip';
 export type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 export type PlayerEvent =
-  | { id: string; type: 'shrink'; at: Seconds; duration: Seconds; scale: number; corner: Corner; fallback: Fallback }
+  /** `transition`: seconds the video takes to shrink, and again to grow back (0–2); absent jumps. */
+  | { id: string; type: 'shrink'; at: Seconds; duration: Seconds; scale: number; corner: Corner; transition?: Seconds; fallback: Fallback }
   | { id: string; type: 'pause' | 'mute' | 'fullscreen'; at: Seconds; duration: Seconds; fallback: Fallback }
   | { id: string; type: 'extend'; by: Seconds; fallback: Fallback };
 /** `duration` is the reference video's length; layers are bottom-to-top. */
@@ -162,6 +163,7 @@ function event(v: unknown, p: string): { id: string; type: string; span?: Span }
     const scale = num(e.scale, `${p}.scale`);
     if (scale <= 0 || scale >= 1) fail(`${p}.scale`, 'must be between 0 and 1 (exclusive)');
     oneOf(e.corner, CORNERS, `${p}.corner`);
+    optional(e, 'transition', (v, q) => { if (num(v, q, 'nonneg') > 2) fail(q, 'must be at most 2'); }, p);
   }
   return { id, type, span: { type, at, end } };
 }

@@ -164,7 +164,8 @@ PLAYBACK (every view)
   (presets only, no keyframe editor in v1).
 - **Player track**: events the **creative** triggers at authored times.
   The viewer never triggers these.
-  Event types: shrink video (size, corner, duration), pause, mute/unmute,
+  Event types: shrink video (size, corner, duration, and how long the shrink
+  takes, 0–2 s: eased resizes a frame apart), pause, mute/unmute,
   fullscreen, extend ad duration. Each event has a **fallback** chosen by
   the designer: "show layers anyway over full video" or "skip this part".
 - **Viewer interactions**: click-through (per-layer click param), and

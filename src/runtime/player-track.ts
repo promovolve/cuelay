@@ -9,7 +9,14 @@ import { windowPhase, type MediaClock, type Phase } from './timing';
 export type TrackDeps = { session: SimidSession; clock: MediaClock; now: () => number; videoDuration: () => number };
 
 type State = 'idle' | 'pending' | 'active' | 'refused' | 'done';
-type Entry = { e: PlayerEvent; state: State; ended?: boolean };
+/** A shrink's `step` is how far down it is (0 whole … its step count); `dir` is where it is stepping now. */
+type Entry = { e: PlayerEvent; state: State; ended?: boolean; step?: number; dir?: 1 | -1 };
+type Shrink = Extract<PlayerEvent, { type: 'shrink' }>;
+
+/** A shrink with a transition resizes this often; IMA on Chrome followed one resize a frame (docs/ima-capabilities.md). */
+const STEPS_PER_SECOND = 30;
+const steps = (e: Shrink): number => Math.max(1, Math.round((e.transition ?? 0) * STEPS_PER_SECOND));
+const ease = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 
 export class PlayerTrack {
   private readonly entries = new Map<string, Entry>();
@@ -103,19 +110,19 @@ export class PlayerTrack {
       return this.deps.session.log(`refused ${e.type} ${e.id}: not allowed by the player`);
     }
     entry.state = 'pending';
-    const start = this.startRequest(e);
-    void this.send(start[0], start[1], `${e.type} ${e.id}`).then(ok => {
+    const sent = e.type === 'shrink' ? this.walk(entry, 1) : this.send(...this.startRequest(e), `${e.type} ${e.id}`);
+    void sent.then(ok => {
       if (this.destroyed || entry.state !== 'pending') return;
       entry.state = ok ? 'active' : 'refused';
+      if (!ok) entry.dir = undefined;
       if (!ok || e.type !== 'pause') return;
       this.deps.clock.pause(this.deps.now());
       this.after(e.duration, () => this.resume(e.id));
     });
   }
 
-  private startRequest(e: PlayerEvent): [CreativeRequest, object] {
+  private startRequest(e: Exclude<PlayerEvent, Shrink>): [CreativeRequest, object] {
     switch (e.type) {
-      case 'shrink': return ['Creative:requestResize', { mediaDimensions: this.shrunk(e.scale, e.corner), creativeDimensions: this.env.creativeDimensions }];
       case 'pause': return ['Creative:requestPause', {}];
       case 'mute': return ['Creative:requestChangeVolume', { volume: this.env.volume, muted: true }];
       case 'fullscreen': return ['Creative:requestFullscreen', {}];
@@ -123,11 +130,11 @@ export class PlayerTrack {
     }
   }
 
-  private endRequest({ e }: Entry): void {
+  private endRequest(entry: Entry): void {
+    const { e } = entry;
     const label = `end ${e.type} ${e.id}`;
-    const c = this.env.creativeDimensions;
     switch (e.type) {
-      case 'shrink': void this.send('Creative:requestResize', { mediaDimensions: { ...c }, creativeDimensions: c }, label); break;
+      case 'shrink': void this.walk(entry, -1); break; // back from wherever it got to
       case 'pause':
         void this.send('Creative:requestPlay', {}, label).then(ok => { if (ok) this.deps.clock.play(this.deps.now()); });
         break;
@@ -135,6 +142,40 @@ export class PlayerTrack {
       case 'fullscreen': void this.send('Creative:requestExitFullscreen', {}, label); break;
       case 'extend': void this.send('Creative:requestStop', {}, label); break;
     }
+  }
+
+  /**
+   * Steps a shrink's size towards its scale (1) or back to whole (-1), one step now and the rest a frame apart
+   * (no step waits for the last one's reply: IMA kept up either way). Resolves with the first step's reply.
+   * A later step refused on the way down puts the video back and falls back, as a refused shrink does.
+   */
+  private walk(entry: Entry, dir: 1 | -1): Promise<boolean> {
+    const e = entry.e as Shrink;
+    const n = steps(e);
+    entry.dir = dir;
+    const step = (): Promise<boolean> => {
+      const k = (entry.step = (entry.step ?? 0) + dir);
+      const reply = this.request(e, k / n, `${dir < 0 ? 'end ' : ''}shrink ${e.id}`);
+      if (k === (dir > 0 ? n : 0)) entry.dir = undefined;
+      else this.after(e.transition! / n, () => { if (entry.dir === dir) void step().then(ok => { if (!ok) this.halt(entry, dir); }); });
+      return reply;
+    };
+    return step();
+  }
+
+  private halt(entry: Entry, dir: 1 | -1): void {
+    if (this.destroyed || entry.dir !== dir) return;
+    entry.dir = undefined;
+    if (dir < 0 || entry.state !== 'active') return;
+    entry.state = 'refused';
+    entry.step = 0;
+    void this.request(entry.e as Shrink, 0, `end shrink ${entry.e.id}`);
+  }
+
+  /** The video `k` of the way (eased) from whole to the shrink's scale. */
+  private request(e: Shrink, k: number, label: string): Promise<boolean> {
+    const mediaDimensions = this.shrunk(1 - (1 - e.scale) * ease(k), e.corner);
+    return this.send('Creative:requestResize', { mediaDimensions, creativeDimensions: this.env.creativeDimensions }, label);
   }
 
   /** Scale × the creative area, anchored in `corner`. */

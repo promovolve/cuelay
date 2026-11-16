@@ -45,6 +45,80 @@ test('shrink requests, shows, restores', async () => {
   expect(track.phase('s', 11)).toBe('after');
 });
 
+describe('a shrink with a transition', () => {
+  const paced = (transition: number, fallback: Fallback = 'showAnyway', duration = 6): PlayerEvent =>
+    ({ ...shrink(fallback), duration, transition } as PlayerEvent);
+  type Dims = { x: number; y: number; width: number; height: number };
+  const sizes = (sent: (t: CreativeRequest) => { args: Record<string, unknown> }[]) => sent('Creative:requestResize').map(m => m.args.mediaDimensions as Dims);
+
+  test('resizes in eased steps, about 30 a second, there and back', async () => {
+    const { track, sent } = await setup([paced(0.5)]);
+    track.tick(5);
+    await flush();
+    expect(sizes(sent)).toHaveLength(1); // the first step goes at once
+    expect(track.phase('s', 5)).toBe('on'); // and its grant shows the layers
+    await vi.advanceTimersByTimeAsync(500);
+    const there = sizes(sent);
+    expect(there).toHaveLength(15);
+    expect(there.at(-1)).toEqual({ x: 256, y: 0, width: 384, height: 216 });
+    const widths = there.map(d => d.width);
+    expect(widths.every((w, i) => i === 0 || w < widths[i - 1])).toBe(true);
+    expect(widths[0]).toBeGreaterThan(600); // eased: slow at the start
+    expect(there.every(d => d.y === 0 && d.x + d.width === 640)).toBe(true); // anchored in its corner
+
+    track.tick(11);
+    await flush();
+    expect(track.phase('s', 11)).toBe('after');
+    await vi.advanceTimersByTimeAsync(500);
+    const back = sizes(sent).slice(15);
+    expect(back).toHaveLength(15);
+    expect(back.at(-1)).toEqual({ x: 0, y: 0, width: 640, height: 360 });
+    expect(back.every((d, i) => i === 0 || d.width > back[i - 1].width)).toBe(true);
+  });
+
+  test('a step refused midway stops the steps, puts the video back and falls back', async () => {
+    for (const [fallback, at6] of [['showAnyway', 'on'], ['skip', 'after']] as const) {
+      const { track, sent, player } = await setup([paced(0.5, fallback)]);
+      track.tick(5);
+      await flush();
+      expect(track.phase('s', 5)).toBe('on');
+      await vi.advanceTimersByTimeAsync(100);
+      player.refuseAll = true;
+      await vi.advanceTimersByTimeAsync(100);
+      const n = sizes(sent).length;
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sizes(sent)).toHaveLength(n); // nothing after the restore
+      expect(sizes(sent).at(-1)).toEqual({ x: 0, y: 0, width: 640, height: 360 }); // the restore
+      expect(track.phase('s', 6)).toBe(at6);
+      expect(sent('Creative:log').map(m => m.args.message)).toContainEqual(expect.stringMatching(/refused shrink s/));
+    }
+  });
+
+  test('ending while it is still shrinking turns back from where it got to', async () => {
+    const { track, sent } = await setup([paced(1, 'showAnyway', 0.4)]);
+    track.tick(5);
+    await vi.advanceTimersByTimeAsync(300);
+    const reached = sizes(sent).at(-1)!;
+    expect(reached.width).toBeGreaterThan(384);
+    track.tick(5.4);
+    await vi.advanceTimersByTimeAsync(2000);
+    const all = sizes(sent);
+    const back = all.slice(all.findIndex(d => d === reached) + 1);
+    expect(back[0].width).toBeGreaterThan(reached.width); // no step further down after the end
+    expect(all.at(-1)).toEqual({ x: 0, y: 0, width: 640, height: 360 });
+    expect(all.length).toBeLessThan(60);
+  });
+
+  test('destroy stops the steps', async () => {
+    const { track, sent } = await setup([paced(0.5)]);
+    track.tick(5);
+    await flush();
+    track.destroy();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sizes(sent)).toHaveLength(1);
+  });
+});
+
 test('fires each event once', async () => {
   const { track, sent } = await setup([shrink()]);
   for (let i = 0; i < 5; i++) track.tick(5);

@@ -86,6 +86,17 @@ test('preview runs the creative through the runtime', async () => {
   expect(JSON.stringify(creative)).toBe(frozen); // the runtime got a copy
 });
 
+test('a shrink with a transition steps the video down; the log says it once', async () => {
+  await start(fixture({ events: [{ ...shrink('skip'), transition: 0.5 } as PlayerEvent], layers: [bound('s')] }));
+  await at(1);
+  const width = () => parseFloat(video().style.width);
+  expect(width()).toBeLessThan(640);
+  expect(width()).toBeGreaterThan(320); // on its way
+  await vi.advanceTimersByTimeAsync(600);
+  expect([video().style.left, video().style.width, video().style.height]).toEqual(['320px', '320px', '180px']);
+  expect(log).toEqual(['granted requestResize']);
+});
+
 test('a granted shrink shrinks the video', async () => {
   await start(fixture({ events: [shrink('skip')], layers: [bound('s')] }));
   await at(0.5);

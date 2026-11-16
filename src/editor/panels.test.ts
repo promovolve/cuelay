@@ -459,6 +459,20 @@ test('event properties: at, duration, scale, corner, fallback; an overlap is ref
   expect(() => parseCreative(store.state.creative)).not.toThrow();
 });
 
+test('shrink transition: 0 to 2 s, 0 leaves none in the file', () => {
+  mount(withEvents(), [], 'shrink-3');
+  expect([field('transition').value, field('transition').step]).toEqual(['0', '0.1']);
+  change('transition', '0.6');
+  expect(event('shrink-3')).toMatchObject({ transition: 0.6 });
+  change('transition', '2.5');
+  expect(errorOf('transition')).toMatch(/at most 2/);
+  change('transition', '0');
+  expect(event('shrink-3')).not.toHaveProperty('transition');
+  expect(store.version).toBe(2);
+  show({ event: 'pause-2' });
+  expect(has('transition')).toBe(false);
+});
+
 test('extend: adds', () => {
   mount(withEvents(), [], 'extend-4');
   expect(['at', 'duration', 'scale', 'corner'].map(has)).toEqual([false, false, false, false]);

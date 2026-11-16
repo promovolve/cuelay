@@ -56,13 +56,17 @@ export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on:
   };
 
   let session!: SimidSession;
+  let lastResize = -Infinity;
   const player = new FakePlayer({
     post: data => later(() => session.handle({ data })),
     env: { creativeDimensions: whole, videoDimensions: whole },
     onLog: log,
     onGranted: (type, args) => {
       const name = type.slice('Creative:'.length);
-      log(`granted ${name}`);
+      // A shrink with a transition is a resize a frame: one line for the run, not one per step.
+      const run = name === 'requestResize' && Date.now() - lastResize < 100;
+      if (name === 'requestResize') lastResize = Date.now();
+      if (!run) log(`granted ${name}`);
       switch (name) {
         case 'requestPause': video.pause(); break;
         case 'requestPlay': play(); break;

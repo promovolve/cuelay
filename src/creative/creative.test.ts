@@ -42,6 +42,9 @@ const cases: [string, (c: Creative) => void, RegExp][] = [
   ['unknown event binding', c => { c.layers[0].timing = { event: 'nope' }; }, /layers\[0\]\.timing/],
   ['shrink scale 0', c => { c.events = [{ ...shrink('s', 5, 6), scale: 0 }]; }, /events\[0\]\.scale/],
   ['shrink scale 1', c => { c.events = [{ ...shrink('s', 5, 6), scale: 1 }]; }, /events\[0\]\.scale/],
+  ['shrink transition below 0', c => { c.events = [{ ...shrink('s', 5, 6), transition: -0.5 } as PlayerEvent]; }, /events\[0\]\.transition/],
+  ['shrink transition over 2 s', c => { c.events = [{ ...shrink('s', 5, 6), transition: 2.5 } as PlayerEvent]; }, /events\[0\]\.transition/],
+  ['shrink transition not a number', c => { c.events = [{ ...shrink('s', 5, 6), transition: '1' } as unknown as PlayerEvent]; }, /events\[0\]\.transition/],
   ['overlapping shrinks', c => { c.events = [shrink('a', 5, 6), shrink('b', 10, 2)]; }, /events\[1\]/],
   ['two extends', c => {
     c.events = [{ id: 'a', type: 'extend', by: 5, fallback: 'skip' }, { id: 'b', type: 'extend', by: 5, fallback: 'skip' }];
@@ -73,6 +76,14 @@ test.each(cases)('rejects %s', (_name, mutate, path) => {
 
 test('rejects non-objects', () => {
   for (const v of [undefined, null, 'x', 1, []]) expect(() => parseCreative(v)).toThrow(CreativeError);
+});
+
+test('a shrink may carry a transition of 0 to 2 s; without one it jumps, as before', () => {
+  for (const transition of [0, 0.5, 2]) {
+    const c = fixture({ events: [{ ...shrink('s', 5, 6), transition } as PlayerEvent] });
+    expect(parseCreative(JSON.parse(JSON.stringify(c))).events[0]).toMatchObject({ transition });
+  }
+  expect(parseCreative(fixture({ events: [shrink('s', 5, 6)] })).events[0]).not.toHaveProperty('transition');
 });
 
 test('events of different types may overlap', () => {

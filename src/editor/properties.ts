@@ -122,7 +122,12 @@ function eventPanel(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResult
         </div>`}
       ${e.type !== 'shrink' ? nothing : html`
         ${number('scale', 'Scale %', Math.round(e.scale * 100), { min: 10, max: 90 }, n => set(x => (x.type === 'shrink' ? { ...x, scale: n / 100 } : x)))}
-        ${select('corner', 'Corner', e.corner, CORNERS, v => set(x => (x.type === 'shrink' ? { ...x, corner: v as Corner } : x)))}`}`)}
+        ${select('corner', 'Corner', e.corner, CORNERS, v => set(x => (x.type === 'shrink' ? { ...x, corner: v as Corner } : x)))}
+        ${number('transition', 'Takes (s)',e.transition ?? 0, { min: 0, max: 2, step: 0.1 }, n => set(x => {
+          if (x.type !== 'shrink') return x;
+          const { transition: _, ...rest } = x;
+          return n ? { ...rest, transition: n } : rest; // 0 jumps, as a shrink without one does
+        }))}`}`)}
     ${section('If the player refuses', select('fallback', 'Fallback', e.fallback, FALLBACKS, v => set(x => ({ ...x, fallback: v as Fallback }))))}
     ${section('Layers shown with it', bound.length
       ? html`<ul class="bound">${bound.map(l => html`<li>${l.name}</li>`)}</ul>`

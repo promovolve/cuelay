@@ -158,6 +158,14 @@ step needn't wait for the previous reply.
 **Not run yet.** Safari desktop, and iOS with `?iosplayback=own`. iOS under IMA's defaults refuses every
 resize anyway (1203), so a paced shrink there falls back like a refused one.
 
+**The runtime's own shrink, same day.** A shrink event's `transition` (the editor's "Takes (s)", 0–2 s)
+sends `round(transition × 30)` eased resizes, one now and the rest a frame apart without waiting for replies.
+On the way back it steps up again from wherever it got to. A step refused on the way down puts the video back
+and uses the event's fallback. `probe/index.html?vast=sample&probe=pace` runs the sample creative (`probe/overlay.html`,
+0.5 s): IMA showed 15 sizes over 482 ms, 638 → 384 wide, ending at exactly 384×216 top-right. The way back
+was 15 sizes over 483 ms, ending at 640×360. Nothing was refused. The editor preview shows the same 15 sizes,
+and it no longer adds a CSS ease of its own.
+
 ## Local testing: Chrome Local Network Access
 
 Chrome blocks IMA's iframe (`imasdk.googleapis.com`, a public origin) from fetching
