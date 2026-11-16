@@ -117,7 +117,8 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
       const li = rowOf(e);
       if (!li || pressed?.closest('button, input:not([readonly])')) { e.preventDefault(); return; }
       dragging = asRow(li);
-      e.dataTransfer?.setData('text/plain', li.dataset.layer ?? li.dataset.group!); // Firefox starts no drag without data
+      // Firefox starts no drag without data. Not text/plain, which a text field would take if the row is let go over it.
+      e.dataTransfer?.setData('application/x-cuelay-row', li.dataset.layer ?? li.dataset.group!);
       if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
     },
     dragover: (e: DragEvent) => {

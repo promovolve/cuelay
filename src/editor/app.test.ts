@@ -484,6 +484,19 @@ describe('dropped files', () => {
     expect(layers()[1].box).toMatchObject({ x: 0, y: 0 });
   });
 
+  test('an edit still in a field is committed before a drop', async () => {
+    mount({ imageSize });
+    click('add-text');
+    const text = $<HTMLTextAreaElement>('[data-field="text"]');
+    text.focus();
+    text.value = 'Typed, not blurred';
+    // Browsers fire change on blur after typing; the stand-in does that here. A drag from Finder takes no focus.
+    text.addEventListener('blur', () => text.dispatchEvent(new Event('change', { bubbles: true })), { once: true });
+    drop([png()], 400, 200);
+    await vi.waitFor(() => expect(layers().length).toBe(2));
+    expect(layers()[0].content).toMatchObject({ text: 'Typed, not blurred' });
+  });
+
   test('a dropped video becomes the reference', async () => {
     mount({ probeVideo: async () => ({ width: 1280, height: 720, duration: 20 }) });
     drop([new File(['x'], 'spot.mp4', { type: 'video/mp4' })]);

@@ -755,8 +755,10 @@ describe('row drag', () => {
     stubRects();
     const start = drag('dragstart', row('d'));
     expect(start.defaultPrevented).toBe(false);
-    expect((start as unknown as { dataTransfer: { effectAllowed: string; setData: ReturnType<typeof vi.fn> } }).dataTransfer)
-      .toMatchObject({ effectAllowed: 'move' });
+    const data = (start as unknown as { dataTransfer: { effectAllowed: string; setData: ReturnType<typeof vi.fn> } }).dataTransfer;
+    expect(data).toMatchObject({ effectAllowed: 'move' });
+    // Not text/plain: a row let go over a text field must not type its id into it.
+    expect(data.setData.mock.calls).toEqual([['application/x-cuelay-row', 'd']]);
     expect(drag('dragover', row('a'), 15).defaultPrevented).toBe(true);
     drag('drop', row('a'), 15);
     expect(ids()).toEqual(['d', 'a', 'b', 'c']);

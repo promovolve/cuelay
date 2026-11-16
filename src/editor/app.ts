@@ -302,6 +302,9 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   async function dropFiles(files: File[], at: { clientX: number; clientY: number }): Promise<void> {
     const [file] = files;
     if (pendingReview || !file) return; // the page behind the review takes nothing
+    // A value typed but not yet committed: a drag from outside takes no focus, so blur it to fire its change.
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && root.contains(active)) active.blur();
     const more = files.length > 1 ? 'Only the first of the dropped files was used.' : '';
     const say = (m?: string) => [m, more].filter(Boolean).join(' ') || undefined;
     try {
