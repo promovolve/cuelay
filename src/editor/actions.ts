@@ -89,20 +89,36 @@ export function deleteLayers(p: Project, ids: string[]): Project {
   return { ...withLayers(p, p.creative.layers.filter(l => !ids.includes(l.id))), groups };
 }
 
-/** Each copy sits right above its source, offset so it can be seen, and in its source's group. */
+/**
+ * Each copy sits right above its source, offset so it can be seen, and in its source's group. A group duplicated
+ * whole is copied as a new group, its block right above the original's.
+ */
 export function duplicateLayers(p: Project, ids: string[]): { project: Project; ids: string[] } {
   let n = nextNumber(p.creative.layers);
+  let g = nextNumber(p.groups);
   const made: string[] = [];
-  const copyOf = new Map<string, string>();
-  const layers = p.creative.layers.flatMap(l => {
-    if (!ids.includes(l.id)) return [l];
+  const copies = new Map<string, Layer>();
+  for (const l of p.creative.layers) {
+    if (!ids.includes(l.id)) continue;
     const id = `${l.content.kind}-${n++}`;
     made.push(id);
-    copyOf.set(l.id, id);
-    return [l, { ...l, id, name: `${l.name} copy`, box: { ...l.box, x: l.box.x + DUPLICATE_OFFSET, y: l.box.y + DUPLICATE_OFFSET } }];
+    copies.set(l.id, { ...l, id, name: `${l.name} copy`, box: { ...l.box, x: l.box.x + DUPLICATE_OFFSET, y: l.box.y + DUPLICATE_OFFSET } });
+  }
+  const whole = p.groups.filter(x => x.layers.every(l => copies.has(l)));
+  const wholeOf = (id: string) => whole.find(x => x.layers.includes(id));
+  const top = new Map(whole.map(x => [x, p.creative.layers.filter(l => x.layers.includes(l.id)).at(-1)!.id]));
+  const layers = p.creative.layers.flatMap(l => {
+    if (!copies.has(l.id)) return [l];
+    const w = wholeOf(l.id);
+    if (!w) return [l, copies.get(l.id)!];
+    // The whole group's copies come after its top member, in the group's own order.
+    return top.get(w) === l.id ? [l, ...p.creative.layers.filter(x => w.layers.includes(x.id)).map(x => copies.get(x.id)!)] : [l];
   });
-  const groups = p.groups.map(g =>
-    g.layers.some(l => copyOf.has(l)) ? { ...g, layers: g.layers.flatMap(l => (copyOf.has(l) ? [l, copyOf.get(l)!] : [l])) } : g);
+  const groups = [
+    ...p.groups.map(x => (whole.includes(x) || !x.layers.some(l => copies.has(l)) ? x
+      : { ...x, layers: x.layers.flatMap(l => (copies.has(l) ? [l, copies.get(l)!.id] : [l])) })),
+    ...whole.map(x => ({ id: `group-${g++}`, name: `${x.name} copy`, layers: p.creative.layers.filter(l => x.layers.includes(l.id)).map(l => copies.get(l.id)!.id) })),
+  ];
   return { project: { ...withLayers(p, layers), groups }, ids: made };
 }
 

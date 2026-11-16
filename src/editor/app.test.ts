@@ -421,6 +421,17 @@ describe('groups', () => {
     expect(groups().length).toBe(2);
   });
 
+  test('Cmd+D with a group selected makes a second group of the copies', () => {
+    three();
+    shiftClick(row('box-2'));
+    key('g', { metaKey: true });
+    $('.layers [data-group="group-1"]').click();
+    key('d', { metaKey: true });
+    expect(groups().map(g => g.name)).toEqual(['Group 1', 'Group 1 copy']);
+    expect([...app.ui().selection].sort()).toEqual([...groups()[1].layers].sort()); // the copies are selected
+    expect(root.querySelectorAll('.layers [data-group]')).toHaveLength(2);
+  });
+
   test('Delete with a group selected removes its layers and the group', () => {
     three();
     shiftClick(row('box-2'));

@@ -120,6 +120,23 @@ describe('groups', () => {
     expect(parseProject(serializeProject(d.project))).toEqual(d.project);
   });
 
+  test('duplicating a whole group makes a second group above it', () => {
+    const d = duplicateLayers(bc(), ['b', 'c']);
+    expect(d.ids).toEqual(['box-1', 'box-2']);
+    expect(order(d.project)).toBe('a b c box-1 box-2 d');
+    expect(d.project.groups).toEqual([
+      { id: 'group-1', name: 'Group 1', layers: ['b', 'c'] },
+      { id: 'group-2', name: 'Group 1 copy', layers: ['box-1', 'box-2'] },
+    ]);
+    expect(parseProject(serializeProject(d.project))).toEqual(d.project);
+  });
+
+  test('a whole group and a loose layer duplicated together: a new group, and the loose copy above its source', () => {
+    const d = duplicateLayers(bc(), ['d', 'c', 'b']);
+    expect(order(d.project)).toBe('a b c box-1 box-2 d box-3');
+    expect(d.project.groups.map(g => g.layers)).toEqual([['b', 'c'], ['box-1', 'box-2']]);
+  });
+
   test('deleting some members keeps the group with the rest', () => {
     expect(deleteLayers(bc(), ['c', 'd']).groups).toEqual([{ id: 'group-1', name: 'Group 1', layers: ['b'] }]);
     const p = bc();
