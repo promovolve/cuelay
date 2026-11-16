@@ -119,6 +119,19 @@ describe('click', () => {
     expect(r).toEqual({ opened: [], clicks: [] });
   });
 
+  test('a QR layer with no click sends the click-through; its own url wins', async () => {
+    const qr = (click?: { url: string }) => {
+      const c = fixture();
+      c.layers[0].content = { kind: 'qr', color: '#000000', background: '#ffffff' };
+      if (click) c.layers[0].click = click;
+      return c;
+    };
+    const a = await clickAt(qr(), 'playerHandles', 'https://brand.example/?c=osaka');
+    expect(a.clicks).toEqual([expect.objectContaining({ url: 'https://brand.example/?c=osaka' })]);
+    const b = await clickAt(qr({ url: 'https://layer.example/' }), 'playerHandles', 'https://brand.example/?c=osaka');
+    expect(b.clicks).toEqual([expect.objectContaining({ url: 'https://layer.example/' })]);
+  });
+
   test("a layer's own url wins", async () => {
     const r = await clickAt(clickable('https://layer.example/'), 'playerHandles', 'https://vast.example/');
     expect(r.clicks).toEqual([expect.objectContaining({ url: 'https://layer.example/' })]);

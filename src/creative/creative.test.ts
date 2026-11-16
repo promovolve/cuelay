@@ -181,3 +181,23 @@ test('rejects a marquee without a text style', () => {
   delete (c.layers[0].content as { style?: unknown }).style;
   expect(() => parseCreative(c)).toThrow(/content\.style/);
 });
+
+describe('a QR layer', () => {
+  const qr = (content: Record<string, unknown> = {}, over: Partial<Layer> = {}): Creative => {
+    const c = fixture();
+    c.layers = [{ ...fixture().layers[0], content: { kind: 'qr', color: '#000000', background: '#ffffff', ...content } as Layer['content'], ...over }];
+    return c;
+  };
+  test('parses, with or without its own click', () => {
+    expect(parseCreative(qr())).toEqual(qr());
+    expect(parseCreative(qr({}, { click: { url: 'https://brand.example/' } }))).toEqual(qr({}, { click: { url: 'https://brand.example/' } }));
+  });
+  test('needs a background', () => {
+    const c = qr();
+    delete (c.layers[0].content as { background?: unknown }).background;
+    expect(() => parseCreative(c)).toThrow('layers[0].content.background: must be a string');
+  });
+  test('its colours are colours, not images', () => {
+    expect(() => parseCreative(qr({ color: 'url(https://evil.example/x)' }))).toThrow('layers[0].content.color: must be a colour, not an image or a URL');
+  });
+});

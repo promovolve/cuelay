@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { Stage, STAGE_CSS } from './stage';
 import { boxCss } from './layout';
+import { encodeQr } from '../qr/qrcodegen';
 import { fixture } from '../creative/fixture';
 import { PRESETS, type Creative, type Layer } from '../creative/creative';
 
@@ -187,8 +188,64 @@ test('marquee text is never HTML', () => {
   expect(el('m1').querySelector('span')!.textContent).toBe(EVIL);
 });
 
+describe('QR layers', () => {
+  const g = globalThis as unknown as Record<string, unknown>;
+  beforeEach(() => { g.cuelayQr = encodeQr; });
+  afterEach(() => { delete g.cuelayQr; });
+  const qr = (id: string, over: Partial<Layer> = {}): Layer => ({
+    ...fixture().layers[0], id, timing: { in: 0, out: 10 },
+    content: { kind: 'qr', color: '#000000', background: '#ffffff' }, ...over,
+  });
+  const svgs = (id: string) => el(id).querySelectorAll('.cuelay-inner svg');
+  const CT = { clickThrough: 'https://brand.example/?c=tokyo' };
+
+  test('draws the click-through, and a press is a click', () => {
+    const clicked: string[] = [];
+    const s = new Stage(fixture({ layers: [qr('q')] }), root, { click: l => clicked.push(l.id) }, CT);
+    expect(svgs('q').length).toBe(1);
+    expect(el('q').hasAttribute('data-click')).toBe(true);
+    el('q').click();
+    expect(clicked).toEqual([]); // not on yet
+    s.update(1, never);
+    el('q').click();
+    expect(clicked).toEqual(['q']);
+  });
+
+  test('says why nothing is drawn, once', () => {
+    const lines: string[] = [];
+    new Stage(fixture({ layers: [qr('q')] }), root, { log: l => lines.push(l) });
+    expect(svgs('q').length).toBe(0);
+    expect(lines).toEqual(['qr q not drawn: no-url']);
+    delete g.cuelayQr;
+    new Stage(fixture({ layers: [qr('q')] }), root, { log: l => lines.push(l) }, CT);
+    expect(lines[1]).toBe('qr q not drawn: no-encoder');
+  });
+
+  test('keeps its shape and fills its box', () => {
+    const c = fixture({ layers: [qr('q', { box: { x: 0, y: 0, width: 400, height: 100, h: 'scale', v: 'scale' } })] });
+    new Stage(c, root, {}, CT);
+    const svg = svgs('q')[0];
+    expect(svg.getAttribute('preserveAspectRatio')).toBe('xMidYMid meet');
+    expect([svg.getAttribute('width'), svg.getAttribute('height')]).toEqual(['100%', '100%']);
+  });
+
+  test('each layer encodes its own URL', () => {
+    new Stage(fixture({ layers: [qr('a', { click: { url: 'https://other.example/' } }), qr('b')] }), root, {}, CT);
+    expect(svgs('a')[0].querySelector('path')!.getAttribute('d')).not.toBe(svgs('b')[0].querySelector('path')!.getAttribute('d'));
+  });
+
+  test('in a band, it is drawn inside the band', () => {
+    const c = fixture({ events: [{ id: 'shrink-1', type: 'shrink', at: 1, duration: 4, scale: 0.6, corner: 'top-left', layout: 'corner', fallback: 'skip' }] });
+    c.frame = { width: 1000, height: 500 };
+    c.layers = [qr('q', { inBand: 'v', timing: { event: 'shrink-1' } }), { ...fixture().layers[0], id: 'v', band: 'vertical', timing: { event: 'shrink-1' } }];
+    new Stage(c, root, {}, CT);
+    expect(el('q').parentElement).toBe(el('v').querySelector('.cuelay-inner'));
+    expect(svgs('q').length).toBe(1);
+  });
+});
+
 describe('bands', () => {
-  const band = (id: string, piece: 'vertical' | 'horizontal' | 'corner'): Layer => ({
+  const band =(id: string, piece: 'vertical' | 'horizontal' | 'corner'): Layer => ({
     ...fixture().layers[0], id, band: piece, timing: { event: 'shrink-1' }, style: { fill: '#123456' },
   });
   const make = () => {

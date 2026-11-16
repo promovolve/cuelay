@@ -14,6 +14,8 @@ export type Content =
   | { kind: 'box' }
   | { kind: 'text'; text: string; style: TextStyle }
   | { kind: 'image'; src: string; fit: 'contain' | 'cover' | 'fill' }
+  /** Draws, at play time, the URL a click on the layer opens: its own click URL, else the ad's click-through. */
+  | { kind: 'qr'; color: string; background: string }
   /** A band: the text crosses it once, right to left, from the layer's in to its out. */
   | { kind: 'marquee'; text: string; style: TextStyle }
   /** `skip` is the skip button's label; absent means the card has no skip. */
@@ -73,7 +75,7 @@ const optional = (o: Obj, k: string, check: (v: unknown, p: string) => unknown, 
 };
 
 const PINS: readonly Pin[] = ['start', 'end', 'both', 'center', 'scale'];
-const KINDS = ['box', 'text', 'image', 'card', 'marquee'] as const;
+const KINDS = ['box', 'text', 'image', 'card', 'marquee', 'qr'] as const;
 const EVENT_TYPES = ['shrink', 'pause', 'mute', 'fullscreen', 'extend'] as const;
 const CORNERS: readonly Corner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 const FALLBACKS: readonly Fallback[] = ['showAnyway', 'skip'];
@@ -100,6 +102,10 @@ function content(v: unknown, p: string): Obj {
     case 'image':
       if (!str(c.src, `${p}.src`)) fail(`${p}.src`, 'must not be empty');
       oneOf(c.fit, ['contain', 'cover', 'fill'], `${p}.fit`);
+      break;
+    case 'qr':
+      colour(c.color, `${p}.color`);
+      colour(c.background, `${p}.background`);
       break;
     case 'card': {
       str(c.question, `${p}.question`);

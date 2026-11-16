@@ -3,6 +3,7 @@
 import type { BandLayout, BandPiece, Creative, Layer, TextStyle } from '../creative/creative';
 import { bandRect } from '../creative/bands';
 import { boxCss } from './layout';
+import { clickUrl, drawQr, qrFor } from './qr';
 import { layerPhase, type Phase, type Shrink } from './timing';
 
 const POSES: Record<string, [enter: string, exit: string]> = {
@@ -48,6 +49,7 @@ export const STAGE_CSS = [
 export type StageHandlers = {
   click?: (layer: Layer, e: MouseEvent) => void;
   answer?: (layer: Layer, choice: number | 'skip') => void;
+  log?: (line: string) => void;
 };
 
 /** A fraction as a percentage number, without float dust (0.2 → 20, not 19.999999999999996). */
@@ -72,7 +74,7 @@ export class Stage {
   /** `p` is the last progress written (0 at in, 1 at out). */
   private readonly marquees: { span: HTMLElement; in: number; out: number; p: number }[] = [];
 
-  constructor(private readonly creative: Creative, root: HTMLElement, private readonly handlers: StageHandlers = {}) {
+  constructor(private readonly creative: Creative, root: HTMLElement, private readonly handlers: StageHandlers = {}, private readonly opts: { clickThrough?: string } = {}) {
     this.sheet = document.createElement('style');
     // JSON.stringify quotes and escapes, so a family or src can't break out of the CSS string.
     const faces = creative.fonts.map(f => `@font-face{font-family:${JSON.stringify(f.family)};src:url(${JSON.stringify(f.src)})${f.weights ? `;font-weight:${f.weights[0]} ${f.weights[1]}` : ''}}`);
@@ -169,7 +171,7 @@ export class Stage {
     } else Object.assign(outer.style, boxCss(layer.box, this.creative.frame));
     this.phases.set(layer.id, 'before');
     this.els.set(layer.id, outer);
-    if (layer.click) {
+    if (layer.click || layer.content.kind === 'qr') {
       outer.dataset.click = '';
       outer.setAttribute('role', 'link');
       outer.tabIndex = 0;
@@ -224,6 +226,12 @@ export class Stage {
         img.alt = layer.name;
         img.src = c.src;
         Object.assign(img.style, { width: '100%', height: '100%', objectFit: c.fit, display: 'block' });
+        break;
+      }
+      case 'qr': {
+        const q = qrFor(clickUrl(layer, this.opts.clickThrough));
+        if ('modules' in q) drawQr(inner, q.modules, c.color, c.background);
+        else this.handlers.log?.(`qr ${layer.id} not drawn: ${q.problem}`);
         break;
       }
       case 'card': {

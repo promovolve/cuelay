@@ -5,6 +5,7 @@ import { fillVariables } from '../creative/variables';
 import type { InitArgs } from '../protocol/messages';
 import type { SessionHandlers, SimidSession } from '../protocol/session';
 import { PlayerTrack } from './player-track';
+import { clickUrl } from './qr';
 import { Stage } from './stage';
 import { MediaClock } from './timing';
 
@@ -79,7 +80,7 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void } {
   };
 
   const click = (layer: Layer, e: MouseEvent) => {
-    const url = layer.click?.url ?? init?.creativeData.clickThruUrl;
+    const url = clickUrl(layer, init?.creativeData.clickThruUrl);
     const nav = session.env?.environmentData.navigationSupport;
     if (!url || !nav || nav === 'notSupported') return;
     if (nav === 'adHandles') openWindow(url); // synchronously, inside the viewer's gesture
@@ -113,7 +114,7 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void } {
       const c = fillVariables(parseCreative(opts.read()), params.vars ?? {});
       creative = c;
       init = args;
-      stage = new Stage(c, opts.root, { click, answer });
+      stage = new Stage(c, opts.root, { click, answer, log: line => session.log(line) }, { clickThrough: args.creativeData.clickThruUrl });
       const tr = new PlayerTrack(c.events, { session, clock, now, videoDuration: () => videoDuration ?? c.duration, onVideo: (id, s) => stage?.video(id, s) });
       track = tr;
       if (args.environmentData.skippableState === 'adHandles') {
