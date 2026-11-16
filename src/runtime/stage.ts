@@ -1,8 +1,9 @@
 // The one renderer, shared by the overlay and (plan 4) the editor canvas. Knows nothing about SIMID.
 // Every creative string goes through textContent or a style property; nothing is parsed as HTML.
-import type { Creative, Layer, TextStyle } from '../creative/creative';
+import type { BandLayout, BandPiece, Creative, Layer, TextStyle } from '../creative/creative';
+import { bandRect } from '../creative/bands';
 import { boxCss } from './layout';
-import { layerPhase, type Phase } from './timing';
+import { layerPhase, type Phase, type Shrink } from './timing';
 
 const POSES: Record<string, [enter: string, exit: string]> = {
   fade: ['opacity:0', 'opacity:0'],
@@ -17,7 +18,10 @@ const HIDDEN = `${L}[data-phase=before],${L}[data-phase=after]`;
 
 /** Layers are hidden in `before` (enter preset's pose) and `after` (exit preset's pose), 300 ms. */
 export const STAGE_CSS = [
-  '.cuelay-stage{position:absolute;inset:0;overflow:hidden;pointer-events:none}',
+  // ponytail: container units (the bands' content) need Chrome 105 / Safari 16; an older CTV browser squeezes the content to the band. Upgrade path: px from a ResizeObserver.
+  '.cuelay-stage{position:absolute;inset:0;overflow:hidden;pointer-events:none;container-type:size}',
+  `${L}[data-band]{overflow:hidden}`,
+  `${L}[data-band]>.cuelay-inner{position:absolute;width:auto;height:auto}`,
   `${L}{position:absolute;box-sizing:border-box;pointer-events:auto;transition:opacity .3s,transform .3s,visibility 0s}`,
   `${L}[data-click]{cursor:pointer}`,
   `${HIDDEN}{visibility:hidden;pointer-events:none;transition:opacity .3s,transform .3s,visibility 0s .3s}`,
@@ -46,6 +50,9 @@ export type StageHandlers = {
   answer?: (layer: Layer, choice: number | 'skip') => void;
 };
 
+/** A fraction as a percentage number, without float dust (0.2 → 20, not 19.999999999999996). */
+const pct = (f: number): number => Math.round(f * 1e6) / 1e4;
+
 function applyText(el: HTMLElement, s: TextStyle): void {
   Object.assign(el.style, {
     fontFamily: s.family, fontSize: `${s.size}px`, fontWeight: String(s.weight),
@@ -59,6 +66,9 @@ export class Stage {
   private readonly els = new Map<string, HTMLElement>();
   private readonly phases = new Map<string, Phase>();
   private readonly dismissed = new Set<string>();
+  /** The video's recorded scale per shrink id (absent = 1). */
+  private readonly scales = new Map<string, number>();
+  private readonly bands = new Map<string, { piece: BandPiece; layout: BandLayout; shrink: Shrink }>();
   /** `p` is the last progress written (0 at in, 1 at out). */
   private readonly marquees: { span: HTMLElement; in: number; out: number; p: number }[] = [];
 
@@ -74,6 +84,17 @@ export class Stage {
     root.appendChild(this.container);
   }
 
+  /** Records the video's scale for a shrink and restyles its bands at once; phases follow on the next `update`. */
+  video(shrinkId: string, scale: number): void {
+    this.scales.set(shrinkId, scale);
+    for (const l of this.creative.layers) {
+      const b = this.bands.get(l.id);
+      if (b?.shrink.id !== shrinkId) continue;
+      const r = bandRect(b.piece, b.layout, b.shrink.corner, scale);
+      Object.assign(this.els.get(l.id)!.style, { left: `${pct(r.x)}%`, top: `${pct(r.y)}%`, width: `${pct(r.w)}%`, height: `${pct(r.h)}%` });
+    }
+  }
+
   update(t: number, eventPhase: (id: string) => Phase): void {
     // A marquee's position is a function of t alone: percentages of the band and of the text, nothing measured.
     for (const m of this.marquees) {
@@ -84,7 +105,12 @@ export class Stage {
       m.span.style.transform = `translateX(${p ? -100 * p : 0}%)`;
     }
     for (const layer of this.creative.layers) {
-      const phase = this.dismissed.has(layer.id) ? 'after' : layerPhase(layer, t, eventPhase);
+      const b = this.bands.get(layer.id);
+      // A band is on while the video is shrunk; whole again (or never granted) it is before the shrink, after otherwise.
+      const phase = this.dismissed.has(layer.id) ? 'after'
+        : !b ? layerPhase(layer, t, eventPhase)
+        : (this.scales.get(b.shrink.id) ?? 1) < 1 ? 'on'
+        : eventPhase(b.shrink.id) === 'before' ? 'before' : 'after';
       if (this.phases.get(layer.id) === phase) continue;
       this.phases.set(layer.id, phase);
       this.els.get(layer.id)!.dataset.phase = phase;
@@ -115,7 +141,12 @@ export class Stage {
     const outer = document.createElement('div');
     outer.className = 'cuelay-layer';
     Object.assign(outer.dataset, { layer: layer.id, enter: layer.enter, exit: layer.exit, phase: 'before' });
-    Object.assign(outer.style, boxCss(layer.box, this.creative.frame));
+    const shrink = layer.band && 'event' in layer.timing
+      ? this.creative.events.find((e): e is Shrink => e.id === (layer.timing as { event: string }).event && e.type === 'shrink')
+      : undefined;
+    const band = shrink && layer.band ? { piece: layer.band, layout: shrink.layout ?? 'vertical', shrink } : undefined;
+    if (band) this.bands.set(layer.id, band);
+    else Object.assign(outer.style, boxCss(layer.box, this.creative.frame));
     this.phases.set(layer.id, 'before');
     this.els.set(layer.id, outer);
     if (layer.click) {
@@ -129,10 +160,26 @@ export class Stage {
     const inner = outer.appendChild(document.createElement('div'));
     inner.className = 'cuelay-inner';
     const s = layer.style;
-    if (s.fill !== undefined) inner.style.background = s.fill;
-    if (s.radius !== undefined) inner.style.borderRadius = `${s.radius}px`;
-    if (s.borderWidth !== undefined) inner.style.border = `${s.borderWidth}px solid ${s.borderColor ?? 'currentColor'}`;
-    if (s.opacity !== undefined) inner.style.opacity = String(s.opacity);
+    // A band's box style goes on the outer, so the whole band is filled while it grows.
+    const boxEl = band ? outer : inner;
+    if (s.fill !== undefined) boxEl.style.background = s.fill;
+    if (s.radius !== undefined) boxEl.style.borderRadius = `${s.radius}px`;
+    if (s.borderWidth !== undefined) boxEl.style.border = `${s.borderWidth}px solid ${s.borderColor ?? 'currentColor'}`;
+    if (s.opacity !== undefined) boxEl.style.opacity = String(s.opacity);
+    if (band) {
+      outer.dataset.band = band.piece;
+      this.video(band.shrink.id, 1);
+      // Laid out at the final size, pinned to the edge away from the video's corner on the axis the piece grows along.
+      const fin = bandRect(band.piece, band.layout, band.shrink.corner, band.shrink.scale);
+      const start = bandRect(band.piece, band.layout, 'top-left', band.shrink.scale);
+      const c = band.shrink.corner;
+      inner.style.cssText += `;width:${pct(fin.w)}cqw;height:${pct(fin.h)}cqh`;
+      const left = c.endsWith('left');
+      const top = c.startsWith('top');
+      // Far edge when the piece grows along the axis, else the video's corner side.
+      inner.style.setProperty((start.x > 0 ? !left : left) ? 'left' : 'right', '0px');
+      inner.style.setProperty((start.y > 0 ? !top : top) ? 'top' : 'bottom', '0px');
+    }
 
     const c = layer.content;
     switch (c.kind) {

@@ -186,3 +186,62 @@ test('marquee text is never HTML', () => {
   expect(root.querySelector('img')).toBeNull();
   expect(el('m1').querySelector('span')!.textContent).toBe(EVIL);
 });
+
+describe('bands', () => {
+  const band = (id: string, piece: 'vertical' | 'horizontal' | 'corner'): Layer => ({
+    ...fixture().layers[0], id, band: piece, timing: { event: 'shrink-1' }, style: { fill: '#123456' },
+  });
+  const make = () => {
+    const c = fixture({ events: [{ id: 'shrink-1', type: 'shrink', at: 1, duration: 4, scale: 0.6, corner: 'top-left', layout: 'corner', fallback: 'skip' }] });
+    c.frame = { width: 1000, height: 500 };
+    c.layers = [band('v', 'vertical'), band('h', 'horizontal'), band('c', 'corner')];
+    return new Stage(c, root);
+  };
+  const box = (id: string) => ({ left: el(id).style.left, top: el(id).style.top, width: el(id).style.width, height: el(id).style.height });
+  const inner = (id: string) => el(id).querySelector<HTMLElement>('.cuelay-inner')!;
+
+  test('a band is empty and before until its shrink is granted', () => {
+    const s = make();
+    s.update(5, () => 'before');
+    expect(el('v').dataset.phase).toBe('before');
+    expect(el('v').style.width).toBe('0%');
+  });
+  test('video() places the bands at the granted scale, in percentages', () => {
+    const s = make();
+    s.video('shrink-1', 0.8);
+    expect(box('v')).toEqual({ left: '80%', top: '0%', width: '20%', height: '80%' });
+    s.update(2, () => 'on');
+    expect(el('v').dataset.phase).toBe('on');
+  });
+  // The cqw/cqh sizes are asserted in stage-bands.test.ts: happy-dom drops container units.
+  test('a band is pinned to the far edge', () => {
+    make();
+    expect(inner('v').style.right).toBe('0px');
+    expect(inner('v').style.top).toBe('0px');
+    expect(inner('h').style.left).toBe('0px');
+    expect(inner('h').style.bottom).toBe('0px');
+    expect(inner('c').style.right).toBe('0px');
+    expect(inner('c').style.bottom).toBe('0px');
+  });
+  test("a band's fill is on the band, not its content", () => {
+    make();
+    expect(el('v').style.background).toContain('#123456');
+    expect(inner('v').style.background).toBe('');
+  });
+  test('back to whole: the bands go after', () => {
+    const s = make();
+    s.video('shrink-1', 0.8);
+    s.video('shrink-1', 1);
+    s.update(9, () => 'after');
+    expect(el('v').dataset.phase).toBe('after');
+  });
+  test('a refused shrink shows no bands even with showAnyway', () => {
+    const s = make();
+    s.update(6, () => 'on');
+    expect(el('v').dataset.phase).toBe('after');
+  });
+  test('the stage is a size container', () => {
+    make();
+    expect(STAGE_CSS).toContain('container-type:size');
+  });
+});
