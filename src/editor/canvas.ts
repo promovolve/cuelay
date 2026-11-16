@@ -143,7 +143,8 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     const src = o.videoUrl();
     if (src === null) video.removeAttribute('src');
     else if (video.getAttribute('src') !== src) video.setAttribute('src', src);
-    if (src !== null && Math.abs(video.currentTime - ui.time) > 0.01) video.currentTime = ui.time;
+    // While the preview plays, the hidden backdrop is not seeked along with it; it catches up when the preview stops.
+    if (src !== null && !ui.preview && Math.abs(video.currentTime - ui.time) > 0.01) video.currentTime = ui.time;
 
     // ponytail: the Stage is rebuilt on every project change (each move of a drag). Stage has no
     // per-layer update; add one there if a creative with many images makes dragging stutter.

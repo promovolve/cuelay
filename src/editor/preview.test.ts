@@ -53,6 +53,20 @@ const card = (): Layer => ({
   },
 });
 
+test('the time the player is given is reported, and none after the preview is gone', async () => {
+  const times: number[] = [];
+  preview = mountPreview(host, { creative: fixture(), videoUrl: 'https://cdn.example/v.mp4', log: () => {}, time: t => { times.push(t); } });
+  await flush();
+  await at(1.25);
+  await at(2.5);
+  expect(times).toEqual([1.25, 2.5]);
+  const v = video();
+  preview.destroy();
+  v.currentTime = 3;
+  v.dispatchEvent(new Event('timeupdate'));
+  expect(times).toEqual([1.25, 2.5]);
+});
+
 test('preview runs the creative through the runtime', async () => {
   const creative = fixture();
   creative.layers[0].timing = { in: 0, out: 5 };

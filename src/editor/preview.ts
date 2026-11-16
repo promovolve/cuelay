@@ -16,6 +16,8 @@ export type PreviewOptions = {
   log: (line: string) => void;
   /** The tag config the VAST would carry (its skip offset and text variables). Default `'{}'`: no tag. */
   adParameters?: string;
+  /** Each time the player tells the creative (Media:timeupdate), the same number, for the editor's playhead. */
+  time?: (t: number) => void;
 };
 
 export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on: boolean): void; destroy(): void } {
@@ -67,7 +69,11 @@ export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on:
   });
 
   const notify = (type: 'Media:play' | 'Media:pause' | 'Media:ended') => (): void => player.notify(type);
-  video.addEventListener('timeupdate', () => player.timeupdate(video.currentTime));
+  video.addEventListener('timeupdate', () => {
+    if (dead) return;
+    player.timeupdate(video.currentTime);
+    o.time?.(video.currentTime);
+  });
   video.addEventListener('play', notify('Media:play'));
   video.addEventListener('pause', notify('Media:pause'));
   video.addEventListener('ended', notify('Media:ended'));

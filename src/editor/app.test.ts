@@ -839,6 +839,35 @@ test('preview needs a reference video, locks editing while on, and ends on exit'
   mount();
 });
 
+test('during the preview the playhead follows the video, and stays where it stopped', async () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }) });
+  change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
+  await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
+  click('preview');
+  const v = $<HTMLVideoElement>('.canvas .cuelay-preview video');
+  const backdrop = $<HTMLVideoElement>('.canvas .cuelay-backdrop');
+  const shown = () => [$<HTMLInputElement>('[data-field="playhead"]').value, $('.time').textContent, $<HTMLElement>('[data-playhead]').style.left];
+  const before = shown();
+  v.currentTime = 12.34;
+  v.dispatchEvent(new Event('timeupdate'));
+  expect(app.ui().time).toBe(12.34);
+  const during = shown();
+  expect(during[0]).toBe('12.34');
+  expect(during[1]).toBe('12.3 / 20.0 s');
+  expect(during[2]).not.toBe(before[2]);
+  expect(backdrop.currentTime).toBe(0); // the hidden canvas video isn't seeked while the preview plays
+  expect(app.store.version).toBe(1); // the playhead is not an edit
+
+  click('preview'); // stop
+  expect(app.ui().preview).toBe(false);
+  expect(app.ui().time).toBe(12.34);
+  expect(shown()).toEqual(during);
+  expect(backdrop.currentTime).toBe(12.34); // the canvas shows the moment the preview stopped at
+  vi.restoreAllMocks();
+});
+
 test('the refusing-player switch reaches the preview, and the log shows what the player did', async () => {
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
