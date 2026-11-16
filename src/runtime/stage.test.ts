@@ -200,6 +200,42 @@ describe('bands', () => {
   const box = (id: string) => ({ left: el(id).style.left, top: el(id).style.top, width: el(id).style.width, height: el(id).style.height });
   const inner = (id: string) => el(id).querySelector<HTMLElement>('.cuelay-inner')!;
 
+  const kid = (box: Partial<Layer['box']> = {}): Layer => ({
+    ...fixture().layers[0], id: 'k', inBand: 'v', timing: { event: 'shrink-1' }, enter: 'fade',
+    box: { x: 700, y: 60, width: 200, height: 90, h: 'scale', v: 'scale', ...box },
+  });
+  const withKid = () => {
+    const c = fixture({ events: [{ id: 'shrink-1', type: 'shrink', at: 1, duration: 4, scale: 0.6, corner: 'top-left', layout: 'corner', fallback: 'showAnyway' }] });
+    c.frame = { width: 1000, height: 500 };
+    c.layers = [kid(), band('v', 'vertical')]; // listed before its band: still drawn inside it
+    return new Stage(c, root);
+  };
+  test('a layer in a band is drawn inside it, placed in % of the band at its final size', () => {
+    withKid();
+    expect(el('k').parentElement).toBe(inner('v'));
+    expect([el('k').style.left, el('k').style.top, el('k').style.width, el('k').style.height]).toEqual(['25%', '20%', '50%', '30%']);
+  });
+  test('a layer in a band has its band\'s phase, and never shows when the player refuses', () => {
+    const s = withKid();
+    s.update(2, () => 'on'); // refused: the event is on (showAnyway) but the video was never shrunk
+    expect(el('k').dataset.phase).toBe('after');
+    s.video('shrink-1', 0.8);
+    s.update(2, () => 'on');
+    expect(el('k').dataset.phase).toBe('on');
+    s.video('shrink-1', 1);
+    s.update(9, () => 'after');
+    expect(el('k').dataset.phase).toBe('after');
+  });
+  test('a layer whose band is not in the creative is not drawn', () => {
+    const c = fixture({ events: [{ id: 'shrink-1', type: 'shrink', at: 1, duration: 4, scale: 0.6, corner: 'top-left', layout: 'corner', fallback: 'skip' }] });
+    c.layers = [kid()];
+    const s = new Stage(c, root);
+    s.update(2, () => 'on');
+    s.dismiss('k');
+    s.thank('k');
+    expect(root.querySelector('[data-layer=k]')).toBeNull();
+  });
+
   test('a band is empty and before until its shrink is granted', () => {
     const s = make();
     s.update(5, () => 'before');

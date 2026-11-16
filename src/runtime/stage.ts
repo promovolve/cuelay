@@ -80,7 +80,11 @@ export class Stage {
     document.head.appendChild(this.sheet);
     this.container = document.createElement('div');
     this.container.className = 'cuelay-stage';
-    for (const layer of creative.layers) this.container.appendChild(this.renderLayer(layer));
+    // What is in a band goes inside it (after the bands exist, whatever the array order); one whose band is not in this creative is not drawn.
+    for (const layer of creative.layers) if (!layer.inBand) this.container.appendChild(this.renderLayer(layer));
+    for (const layer of creative.layers) {
+      if (layer.inBand && this.bands.has(layer.inBand)) this.els.get(layer.inBand)!.querySelector('.cuelay-inner')!.appendChild(this.renderLayer(layer));
+    }
     root.appendChild(this.container);
   }
 
@@ -105,7 +109,8 @@ export class Stage {
       m.span.style.transform = `translateX(${p ? -100 * p : 0}%)`;
     }
     for (const layer of this.creative.layers) {
-      const b = this.bands.get(layer.id);
+      if (!this.els.has(layer.id)) continue;
+      const b = this.bands.get(layer.inBand ?? layer.id);
       // A band is on while the video is shrunk; whole again (or never granted) it is before the shrink, after otherwise.
       const phase = this.dismissed.has(layer.id) ? 'after'
         : !b ? layerPhase(layer, t, eventPhase)
@@ -145,8 +150,13 @@ export class Stage {
       ? this.creative.events.find((e): e is Shrink => e.id === (layer.timing as { event: string }).event && e.type === 'shrink')
       : undefined;
     const band = shrink && layer.band ? { piece: layer.band, layout: shrink.layout ?? 'vertical', shrink } : undefined;
+    const host = layer.inBand ? this.bands.get(layer.inBand) : undefined;
     if (band) this.bands.set(layer.id, band);
-    else Object.assign(outer.style, boxCss(layer.box, this.creative.frame));
+    else if (host) {
+      // In a band: % of the band's final rect (a frame-px size), from the band's corner, so it moves with the band.
+      const f = bandRect(host.piece, host.layout, host.shrink.corner, host.shrink.scale), fr = this.creative.frame;
+      Object.assign(outer.style, boxCss({ ...layer.box, x: layer.box.x - f.x * fr.width, y: layer.box.y - f.y * fr.height }, { width: f.w * fr.width, height: f.h * fr.height }));
+    } else Object.assign(outer.style, boxCss(layer.box, this.creative.frame));
     this.phases.set(layer.id, 'before');
     this.els.set(layer.id, outer);
     if (layer.click) {
