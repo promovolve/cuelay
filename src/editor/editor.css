@@ -202,6 +202,11 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 
 /* Preview: takes the canvas column; the editing frame is hidden under it. */
 .canvas[data-previewing] > .cuelay-frame { display: none; }
+.canvas[data-dropping]::after {
+  content: 'Drop an image, a video or a .cuelay file'; position: absolute; inset: 8px; z-index: 10; pointer-events: none;
+  display: flex; align-items: center; justify-content: center; border: 2px dashed var(--accent); border-radius: 8px;
+  background: rgb(11 18 32 / 0.7); color: var(--accent); font-weight: 600;
+}
 .cuelay-preview { position: absolute; transform-origin: 0 0; background: #000; overflow: hidden; box-shadow: 0 12px 40px rgb(0 0 0 / .5); }
 .cuelay-preview video { position: absolute; object-fit: contain; background: #000; transition: left .3s, top .3s, width .3s, height .3s; }
 .cuelay-preview-overlay { position: absolute; inset: 0; }

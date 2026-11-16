@@ -378,3 +378,12 @@ test('a layer bound to a Player event shows, and can be pressed, only during the
   canvas.update();
   expect(phase()).toBe('after');
 });
+
+test('toFrame maps a client point to frame coordinates', () => {
+  mount();
+  // A host that fits the 640×360 frame at twice its size, inside the 24px margin.
+  Object.defineProperties(host, { clientWidth: { value: 640 * 2 + 48 }, clientHeight: { value: 360 * 2 + 48 } });
+  canvas.update();
+  frame().getBoundingClientRect = () => ({ left: 100, top: 50, width: 1280, height: 720, right: 1380, bottom: 770, x: 100, y: 50, toJSON: () => ({}) });
+  expect(canvas.toFrame(300, 250)).toEqual({ x: 100, y: 100 });
+});

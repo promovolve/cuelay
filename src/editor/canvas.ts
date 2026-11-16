@@ -89,7 +89,12 @@ function resized(b: Box, handle: Handle, dx: number, dy: number): Partial<Box> {
   return out;
 }
 
-export function mountCanvas(host: HTMLElement, o: CanvasOptions): { update(): void; destroy(): void } {
+export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
+  update(): void;
+  /** A point in the window, in the frame's own pixels. */
+  toFrame(clientX: number, clientY: number): { x: number; y: number };
+  destroy(): void;
+} {
   const { store } = o;
   const frame = host.appendChild(document.createElement('div'));
   frame.className = 'cuelay-frame';
@@ -230,6 +235,10 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): { update(): vo
 
   return {
     update,
+    toFrame(clientX, clientY) {
+      const r = frame.getBoundingClientRect();
+      return { x: (clientX - r.left) / scale, y: (clientY - r.top) / scale };
+    },
     destroy() {
       resize?.disconnect();
       host.removeEventListener('pointerdown', onDown);
