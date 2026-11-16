@@ -30,7 +30,7 @@ const runtimeBundle = (): Plugin => ({
   },
 });
 
-const TYPES: Record<string, string> = { '.xml': 'application/xml', '.html': 'text/html', '.txt': 'text/plain', '.png': 'image/png', '.woff2': 'font/woff2' };
+const TYPES: Record<string, string> = { '.xml': 'application/xml', '.html': 'text/html', '.txt': 'text/plain', '.png': 'image/png', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 
 // The credentialed CORS IMA's tag fetch needs (from imasdk.googleapis.com): echo the Origin.
 function cors(req: IncomingMessage, res: ServerResponse): void {

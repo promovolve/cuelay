@@ -3,6 +3,7 @@ import { baseUrlProblem, exportBundle, ExportError, type ExportInput } from './e
 import { snapshotFixture } from '../vast/fixtures';
 import { fixture } from '../creative/fixture';
 import type { Tag } from '../vast/tag';
+import type { ExportFont } from '../fonts/export-fonts';
 
 const BASE = 'https://cdn.example/c/';
 const LOGO = new Uint8Array([137, 80, 78, 71]);
@@ -56,6 +57,50 @@ test('baseUrlProblem says why, without the field name', () => {
   expect(baseUrlProblem('http://cdn.example/c/')).toBe('must be https (http only for localhost)');
   expect(baseUrlProblem('https://cdn.example/c')).toBe('must end with "/" and have no query or hash');
   expect(() => exportBundle(input({ baseUrl: 'nope' }), 'js')).toThrow('baseUrl: not a URL');
+});
+
+describe('fonts', () => {
+  const inter = (bytes: Uint8Array): ExportFont => ({ id: 'inter', family: 'Inter', weights: [100, 900], bytes, licence: 'OFL text' });
+  const name = (b: Map<string, unknown>) => [...b.keys()].find(k => k.endsWith('.ttf'))!;
+  const inlined = (b: Map<string, string | Uint8Array>) => {
+    const doc = new DOMParser().parseFromString(b.get('overlay.html') as string, 'text/html');
+    return JSON.parse(doc.getElementById('cuelay-creative')!.textContent!);
+  };
+
+  test('exportBundle writes the subset, its licence and its face', () => {
+    const bytes = new Uint8Array([7, 7, 7]);
+    const i = input({ fonts: [inter(bytes)] });
+    const b = exportBundle(i, 'js');
+    const file = name(b);
+    expect(file).toMatch(/^assets\/font-inter-[0-9a-f]{8}\.ttf$/);
+    expect(b.get(file)).toBe(bytes);
+    expect(b.get('assets/font-inter.OFL.txt')).toBe('OFL text');
+    expect(inlined(b).fonts).toEqual([
+      { family: 'Brand', src: 'https://fonts.example/brand.woff2' },
+      { family: 'Inter', src: file, weights: [100, 900] },
+    ]);
+    expect(i.creative.fonts).toEqual([{ family: 'Brand', src: 'https://fonts.example/brand.woff2' }]);
+    const readme = b.get('README.txt') as string;
+    expect(readme).toContain(`Fonts (SIL Open Font License 1.1, each licence is next to its font):\n- Inter: ${file}\nServe .ttf as font/ttf.`);
+  });
+
+  test("the file name follows the subset's bytes", () => {
+    const of = (bytes: number[]) => name(exportBundle(input({ fonts: [inter(new Uint8Array(bytes))] }), 'js'));
+    expect(of([1, 2, 3])).toBe(of([1, 2, 3]));
+    expect(of([1, 2, 3])).not.toBe(of([1, 2, 4]));
+  });
+
+  test('without fonts the README says nothing about them', () => {
+    for (const fonts of [undefined, []]) {
+      const b = exportBundle(input({ fonts }), 'js');
+      expect(b.get('README.txt')).not.toMatch(/font/i);
+      expect([...b.keys()].filter(k => /font/.test(k))).toEqual([]);
+    }
+  });
+
+  test('a font id that is not file-safe is refused', () => {
+    expect(() => exportBundle(input({ fonts: [{ ...inter(new Uint8Array([1])), id: '../x' }] }), 'js')).toThrow(/fonts\[0\]\.id/);
+  });
 });
 
 test('http localhost is allowed', () => {

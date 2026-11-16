@@ -5,9 +5,12 @@ import { CreativeError, parseCreative, type Creative } from '../creative/creativ
 import { isHttpUrl } from '../protocol/messages';
 import type { Tag } from '../vast/tag';
 import { writeVast } from '../vast/write';
+import type { ExportFont } from '../fonts/export-fonts';
 import { overlayHtml } from './overlay-html';
+import { crc32 } from './zip';
 
-export type ExportInput = { baseUrl: string; creative: Creative; tags: Tag[]; assets: Map<string, Uint8Array> };
+/** `fonts` are the curated fonts the creative uses, already subset (src/fonts/export-fonts.ts). */
+export type ExportInput = { baseUrl: string; creative: Creative; tags: Tag[]; assets: Map<string, Uint8Array>; fonts?: ExportFont[] };
 export class ExportError extends Error {
   override name = 'ExportError';
 }
@@ -65,6 +68,16 @@ export function exportBundle(i: ExportInput, runtimeJs: string = runtime): Map<s
     out.set(src, bytes);
   }
 
+  // The file is named by its bytes: a CDN that cached an older subset can't serve it to an overlay that needs new glyphs.
+  const fonts = (i.fonts ?? []).map((f, n) => {
+    if (!TAG_ID.test(f.id)) throw new ExportError(`fonts[${n}].id: lowercase letters, digits and "-" only`);
+    const src = `assets/font-${f.id}-${crc32(f.bytes).toString(16).padStart(8, '0')}.ttf`;
+    out.set(src, f.bytes);
+    out.set(`assets/font-${f.id}.OFL.txt`, f.licence);
+    return { family: f.family, src, weights: [...f.weights] as [number, number] };
+  });
+  if (fonts.length) creative = { ...creative, fonts: [...creative.fonts, ...fonts] };
+
   out.set('overlay.html', overlayHtml(creative, runtimeJs));
   const overlayUrl = `${i.baseUrl}overlay.html`;
   for (const t of i.tags) out.set(`vast/${t.id}.xml`, writeVast(t, { overlayUrl, creative }));
@@ -75,6 +88,12 @@ export function exportBundle(i: ExportInput, runtimeJs: string = runtime): Map<s
     ...i.tags.map(t => `${t.name}: ${i.baseUrl}vast/${t.id}.xml`),
     '',
     `Upload every file at the base URL, keeping paths. Serve .xml as application/xml and .html as text/html. The player fetches vast/*.xml from another origin: allow CORS from ${ORIGIN_RULE}.`,
+    ...(fonts.length ? [
+      '',
+      'Fonts (SIL Open Font License 1.1, each licence is next to its font):',
+      ...fonts.map(f => `- ${f.family}: ${f.src}`),
+      'Serve .ttf as font/ttf.',
+    ] : []),
     '',
   ].join('\n'));
   return out;
