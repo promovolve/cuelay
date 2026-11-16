@@ -385,7 +385,8 @@ No browser dialog was raised, and the console showed no errors.
 
 ## Not checked
 
-- A real file dragged from Finder (no tool here can do that). A one-minute check by hand: drag an image onto
-  the canvas, then one onto the layers panel; the second must leave the tab on the editor.
+- A real file dragged from Finder could not be driven by any tool here. The owner checked it by hand on
+  2026-11-16: an image dragged from Finder onto the canvas, then one onto the layers panel. Both worked: the
+  first became a layer, and the second left the tab on the editor.
 - A dropped video in the browser (covered by `app.test.ts`, "a dropped video becomes the reference").
 - Drops refused during preview or outside the Design frame (covered by `app.test.ts`).
