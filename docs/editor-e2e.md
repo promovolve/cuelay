@@ -353,3 +353,39 @@ buttons still shortens a long name to make room.
 - Shift+Cmd+G with layers selected but no group among them: the reviewer found it blocks the browser's "find
   previous" silently (a deferred minor).
 - A group row's ↑/↓ keeping keyboard focus (a deferred minor: it does not).
+
+---
+
+# 8. File drop and row drag end-to-end in Chrome
+
+Plan `docs/superpowers/plans/2026-11-16-cuelay-drop-and-row-drag.md`, Task 5. Run on 2026-11-16 on branch
+`feat/drop` at `4d30439`, with the dev server `HTTP=1 ./node_modules/.bin/vite --host 127.0.0.1 --port 5173
+--strictPort` and page `http://127.0.0.1:5173/editor/`, in a fresh tab.
+
+**How it was driven.**
+- **Row drag** used the extension's real `left_click_drag`. Chrome started a native HTML5 drag from it: a
+  capture listener saw `dragstart`, `dragover`, `drop` and `dragend`.
+- **Files from the computer can't be dropped by the extension,** so those drops were stood in for. A 200×100
+  red PNG was made with a canvas `toBlob`, put in a page-built `DataTransfer`, and real `DragEvent`s
+  (`dragenter`, `dragover`, `drop`) were dispatched at points on the page. The project file was the exact
+  text a real click on Save wrote, captured by wrapping `URL.createObjectURL`.
+- Add text, Add box, Shift-click, Cmd+G, Cmd+Z, Save and the review's Cancel were real clicks and keys.
+
+No browser dialog was raised, and the console showed no errors.
+
+## Results
+
+| # | Step | | What was seen |
+|---|---|---|---|
+| 1 | The outline | ⚠️ | A file `dragenter` on the canvas set `data-dropping`. The screenshot shows the dashed accent outline and the label "Drop an image, a video or a .cuelay file". A `dragleave` removed it. ⚠️ because the drag was page-built. |
+| 2 | Drop an image | ⚠️ | Dropped at frame point 400, 200 (the frame was shown at 1.53×, so the client point was scaled). `Image 1` appeared, selected, at X 300, Y 150, W 200, H 100: centred on the drop point. One real Cmd+Z removed it and disabled Undo. |
+| 3 | Drop beside the canvas | ⚠️ | A file dropped on the layers panel, the timeline, the toolbar and the properties panel: each `dragover` and `drop` had its default prevented. No layer was added, no banner shown, the outline stayed off, and the URL stayed `/editor/`. A page-built event can't make Chrome open a file, so the evidence is the prevented default, which is what stops a real drop opening the file. |
+| 4 | Drop a project file | ⚠️ | Save (a real click) wrote the project, with `group-1` = `text-1, box-2`. Dropping that exact text as `dropped.cuelay` opened it with no review: same rows, and Undo disabled (a fresh history). Dropping a copy with the name changed showed the review "Open changed.cuelay? This file was not saved in this browser…". Cancel (a real click) left the project as it was. |
+| 5 | Drag rows | ✅ | A group `{Box 2, Text 1}`, then a dropped image `Image 3` (loose, on top). Results of the real drags: <ul><li>`Image 3` onto the lower half of the group row: it joined the group at its top (`Group 1 › Image 3, Box 2, Text 1`).</li><li>`Image 3` onto the upper half of the group row: it left (`Image 3`, then `Group 1 › Box 2, Text 1`).</li><li>The group row onto the lower half of `Image 3`: no change, since it was already there.</li><li>The group row onto the upper half of `Image 3`: the whole group moved above it.</li></ul> The indicator was checked with page-built events, because a real drag can't be paused halfway. Held over the lower half of `Image 3`, only that row had `drop-below`, with box-shadow `rgb(91,157,255) 0 -2px 0 0 inset`, and `dragend` cleared it. |
+
+## Not checked
+
+- A real file dragged from Finder (no tool here can do that). A one-minute check by hand: drag an image onto
+  the canvas, then one onto the layers panel; the second must leave the tab on the editor.
+- A dropped video in the browser (covered by `app.test.ts`, "a dropped video becomes the reference").
+- Drops refused during preview or outside the Design frame (covered by `app.test.ts`).
