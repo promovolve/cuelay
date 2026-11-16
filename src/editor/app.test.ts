@@ -1316,6 +1316,29 @@ describe('tags', () => {
       expect(withGroup).toBe(plain);
     });
 
+    test('a hidden layer is not in the export, and the Export menu says so; a locked one is', async () => {
+      mount({ snapshot: answering(plainSnapshot()) });
+      click('add-text'); click('add-box');
+      await addFromUrl();
+      change('[data-field="base-url"]', 'https://cdn.example/c/');
+      const overlay = async (): Promise<string> => {
+        downloads.length = 0;
+        click('export');
+        await vi.waitFor(() => expect(downloads.length).toBe(1));
+        return new TextDecoder().decode(readZip(downloads[0][1] as Uint8Array).get('overlay.html'));
+      };
+      const note = () => root.querySelector('#menu-export .hidden-note')?.textContent!.replace(/\s+/g, ' ').trim();
+      expect(note()).toBeUndefined();
+      $('.layers [data-layer="text-1"] [data-action="lock"]').click();
+      $('.layers [data-layer="box-2"] [data-action="hide"]').click();
+      expect(note()).toBe('1 hidden layer won’t be in the ad: Box 2');
+      const html = await overlay();
+      expect(html).not.toContain('"box-2"');
+      expect(html).toContain('"text-1"');
+      $('.layers [data-layer="text-1"] [data-action="hide"]').click();
+      expect(note()).toBe('2 hidden layers won’t be in the ad: Text 1, Box 2');
+    });
+
     test('export waits for a tag and a base URL', async () => {
       mount({ snapshot: answering(plainSnapshot()) });
       expect(baseUrl().getAttribute('placeholder')).toBe('https://cdn.example/campaign/');

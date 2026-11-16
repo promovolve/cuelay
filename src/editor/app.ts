@@ -14,7 +14,7 @@ import { trustReport, type TrustReport } from '../project/trust';
 import type { Content, PlayerEvent } from '../creative/creative';
 import { FetchError, snapshot as takeSnapshot, type Snapshot } from '../vast/snapshot';
 import { tagAdParameters } from '../vast/write';
-import { addAsset, addEvent, addLayer, addTag, deleteEvent, deleteLayers, duplicateLayers, moveLayers, setBaseUrl, setBox, setReference, updateLayer, updateTag } from './actions';
+import { addAsset, addEvent, addLayer, addTag, deleteEvent, deleteLayers, duplicateLayers, moveLayers, setBaseUrl, setBox, setReference, shippedCreative, updateLayer, updateTag } from './actions';
 import { FRAME_SIZES, mountCanvas, shownCreative } from './canvas';
 import { mountDrop } from './drop';
 import * as files from './files';
@@ -134,6 +134,12 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     timelineHeight = Math.round(Math.max(48, Math.min(h, window.innerHeight * 0.7)));
     draw();
   };
+  /** In the Export menu: the hidden layers, by name, so a layer hidden and forgotten is not shipped without it being said. */
+  const hiddenNote = (p: Project) => {
+    const names = p.creative.layers.filter(l => p.hidden?.includes(l.id)).map(l => l.name);
+    if (!names.length) return nothing;
+    return html`<p class="menu-note hidden-note">${names.length === 1 ? '1 hidden layer' : `${names.length} hidden layers`} won’t be in the ad: ${names.join(', ')}</p>`;
+  };
   /** A toolbar button and the popover it opens under itself (light-dismissed). A button pressed inside closes it. */
   const menu = (name: string, label: string, body: TemplateResult) => html`
     <button data-menu=${name} popovertarget="menu-${name}" aria-haspopup="true">${label}</button>
@@ -179,7 +185,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     // With a tag selected, the preview runs as that tag's VAST would: its text variables and skip offset.
     const tag = store.state.tags.find(t => t.id === ui.tag);
     preview = mountPreview(root.querySelector<HTMLElement>('.canvas')!, {
-      creative: shownCreative(store.state.creative, assetUrl), videoUrl: url, adParameters: tag && JSON.stringify(tagAdParameters(tag)),
+      creative: shownCreative(shippedCreative(store.state), assetUrl), // as it ships: without the hidden layers
+      videoUrl: url, adParameters: tag && JSON.stringify(tagAdParameters(tag)),
       log: line => { previewLog = [...previewLog.slice(-199), line]; draw(); },
       // The playhead follows the player's time, and stays where the preview stops.
       time: t => setUi({ time: Math.min(t, store.state.creative.duration) }),
@@ -248,12 +255,13 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     exporting = true;
     try {
       // Curated fonts are subset here and only here. Without one, nothing is awaited or loaded.
+      const creative = shippedCreative(p); // the hidden layers are not in the ad
       let fonts: ExportFont[] = [];
-      if (usedFonts(p.creative).length) {
+      if (usedFonts(creative).length) {
         draw(); // the button reads "Exporting…"
-        fonts = await prepareFonts(p.creative, p.tags, { load: loadFont, subset: await subsetter() });
+        fonts = await prepareFonts(creative, p.tags, { load: loadFont, subset: await subsetter() });
       }
-      const bytes = zip(exportBundle({ baseUrl: p.baseUrl, creative: p.creative, tags: p.tags, assets: new Map(Object.entries(p.assets)), fonts }));
+      const bytes = zip(exportBundle({ baseUrl: p.baseUrl, creative, tags: p.tags, assets: new Map(Object.entries(p.assets)), fonts }));
       exporting = false;
       draw();
       download(`${p.name || 'Untitled'}.zip`, bytes, 'application/zip');
@@ -575,6 +583,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
               <input class="url" type="url" data-field="base-url" aria-label="Base URL"
                 placeholder="https://cdn.example/campaign/" .value=${live(p.baseUrl)} @change=${changeBaseUrl}></label>
             ${!p.tags.length ? html`<p class="menu-note">Add a tag first: a tag is one place the ad runs.</p>` : nothing}
+            ${hiddenNote(p)}
             <button data-action="export" class="primary" ?disabled=${!p.tags.length || !p.baseUrl || exporting}
               title=${!p.tags.length ? 'Add a tag to export' : !p.baseUrl ? 'Set the base URL to export' : ''} @click=${exportZip}>${exporting ? 'Exporting…' : 'Export'}</button>`)}
         </div>

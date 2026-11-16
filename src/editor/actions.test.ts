@@ -1,8 +1,38 @@
 import {
   addAsset, addEvent, addLayer, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventProblem, eventWindow, moveLayers, reorder,
   setBox, setReference, setTiming, updateEvent, updateLayer,
-  addTag, deleteTag, setBaseUrl, updateTag, eventName, alignLayers, distributeLayers,
+  addTag, deleteTag, setBaseUrl, updateTag, eventName, alignLayers, distributeLayers, toggleHidden, toggleLocked, shippedCreative,
 } from './actions';
+
+describe('hide and lock', () => {
+  test('toggle on and off; the list goes when it is empty', () => {
+    const p = three();
+    const h = toggleHidden(p, 'box-2');
+    expect(h.hidden).toEqual(['box-2']);
+    expect(toggleHidden(toggleHidden(h, 'text-1'), 'box-2').hidden).toEqual(['text-1']);
+    expect('hidden' in toggleHidden(h, 'box-2')).toBe(false);
+    const l = toggleLocked(p, 'box-3');
+    expect(l.locked).toEqual(['box-3']);
+    expect('locked' in toggleLocked(l, 'box-3')).toBe(false);
+    expect(toggleHidden(p, 'nope')).toBe(p);
+  });
+
+  test('a deleted layer leaves both lists', () => {
+    const p = toggleLocked(toggleHidden(toggleHidden(three(), 'box-2'), 'text-1'), 'box-2');
+    const q = deleteLayers(p, ['box-2']);
+    expect([q.hidden, q.locked]).toEqual([['text-1'], undefined]);
+    expect('locked' in q).toBe(false);
+  });
+
+  test('what ships leaves the hidden layers out; the copy of a hidden layer is not hidden', () => {
+    const p = toggleHidden(three(), 'box-2');
+    expect(shippedCreative(p).layers.map(l => l.id)).toEqual(['text-1', 'box-3']);
+    const q = three();
+    expect(shippedCreative(q)).toBe(q.creative); // nothing hidden: the creative itself
+    const d = duplicateLayers(p, ['box-2']);
+    expect(d.project.hidden).toEqual(['box-2']);
+  });
+});
 
 describe('align and distribute', () => {
   /** a 100×50 at 0,0; b 50×50 at 200,100; c 20×20 at 50,300 — the selection spans 0–250 by 0–320. */

@@ -18,6 +18,10 @@ export type Group = { id: string; name: string; layers: string[] };
 export type Project = {
   version: 1; name: string; baseUrl: string; reference: ReferenceVideo | null;
   creative: Creative; tags: Tag[]; assets: Record<string, Uint8Array>; groups: Group[];
+  /** Layer ids not drawn in the editor and left out of the export (and the preview). Absent when none. */
+  hidden?: string[];
+  /** Layer ids the canvas does not pick or move; still exported. Absent when none. */
+  locked?: string[];
 };
 
 /** The message is `<path>: <problem>`. */
@@ -83,6 +87,20 @@ function groups(v: unknown, creative: Creative): Group[] {
   });
 }
 
+/** `hidden` or `locked`: layer ids, each once. A file from before them has neither. */
+function layerList(v: unknown, at: 'hidden' | 'locked', creative: Creative): string[] | undefined {
+  if (v === undefined) return undefined;
+  if (!Array.isArray(v)) fail(at, 'must be an array');
+  const seen = new Set<string>();
+  return (v as unknown[]).map((raw, i) => {
+    const id = str(raw, `${at}[${i}]`);
+    if (!creative.layers.some(l => l.id === id)) fail(`${at}[${i}]`, `no layer "${id}"`);
+    if (seen.has(id)) fail(`${at}[${i}]`, `duplicate "${id}"`);
+    seen.add(id);
+    return id;
+  });
+}
+
 function reference(v: unknown): ReferenceVideo | null {
   if (v === null) return null;
   const r = obj(v, 'reference');
@@ -124,7 +142,12 @@ export function parseProject(text: string): Project {
     const problem = assetProblem(key, assets[key]);
     if (problem) fail(path, problem);
   }
-  return { version: 1, name, baseUrl, reference: ref, creative, tags, assets, groups: groups(p.groups, creative) };
+  const out: Project = { version: 1, name, baseUrl, reference: ref, creative, tags, assets, groups: groups(p.groups, creative) };
+  const hidden = layerList(p.hidden, 'hidden', creative);
+  const locked = layerList(p.locked, 'locked', creative);
+  if (hidden) out.hidden = hidden;
+  if (locked) out.locked = locked;
+  return out;
 }
 
 /** The file text: JSON with the assets as base64. `parseProject(serializeProject(p))` deep-equals `p`. */

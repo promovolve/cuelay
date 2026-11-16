@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { FRAME_SIZES, mountCanvas, shownCreative } from './canvas';
 import { CURATED, fontFile } from '../fonts/catalogue';
-import { addEvent, addLayer, bindLayer, setBox, updateLayer } from './actions';
+import { addEvent, addLayer, bindLayer, setBox, toggleHidden, toggleLocked, updateLayer } from './actions';
 import { Store } from './store';
 import type { Ui } from './app';
 import { emptyProject, type Project } from '../project/project';
@@ -120,6 +120,28 @@ test('a drag from empty space draws a band and selects every layer it touches; S
   move(10, 10); // up and left, over box-1
   expect(ui.selection).toEqual(['text-2', 'box-1']);
   up(10, 10);
+});
+
+test('a hidden layer is not drawn and not picked; a locked one is drawn but not picked, dragged or banded', () => {
+  mount(toggleLocked(toggleHidden(project(), 'text-2'), 'box-1'));
+  expect(host.querySelector('.cuelay-stage [data-layer="text-2"]')).toBeNull();
+  expect(host.querySelector('.cuelay-stage [data-layer="box-1"]')).not.toBeNull();
+  click(310, 210); // where text-2 is
+  click(30, 30); // box-1
+  expect(ui.selection).toEqual([]);
+  down(5, 5);
+  move(600, 340); // over both
+  expect(ui.selection).toEqual([]);
+  up(600, 340);
+  ui = { ...ui, selection: ['box-1'] }; // picked in the panel: still not moved on the canvas
+  canvas.update();
+  expect(host.querySelectorAll('[data-handle]').length).toBe(0); // no handles to resize it by
+  expect(host.querySelector('.cuelay-outline')!.hasAttribute('data-locked')).toBe(true);
+  down(30, 30);
+  move(80, 80);
+  up(80, 80);
+  expect(box('box-1')).toMatchObject({ x: 20, y: 20 });
+  expect(store.version).toBe(0);
 });
 
 test('double-click a text layer to edit its words in place: blur commits, Esc cancels', () => {

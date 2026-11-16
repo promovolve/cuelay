@@ -106,6 +106,26 @@ test('arrow keys go through the rows, selecting each; Enter on the selected row 
   expect(store.version).toBe(0);
 });
 
+test("each row hides and locks its layer, one undo step each, and says when it is", () => {
+  mount();
+  const btn = (id: string, action: string) => row(id).querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!;
+  expect([btn('box-2', 'hide').getAttribute('aria-pressed'), btn('box-2', 'hide').getAttribute('aria-label')]).toEqual(['false', 'Hide Box 2']);
+  btn('box-2', 'hide').click();
+  expect(store.state.hidden).toEqual(['box-2']);
+  expect(store.version).toBe(1);
+  expect(row('box-2').hasAttribute('data-hidden')).toBe(true);
+  expect([btn('box-2', 'hide').getAttribute('aria-pressed'), btn('box-2', 'hide').getAttribute('aria-label')]).toEqual(['true', 'Show Box 2']);
+  expect(btn('box-2', 'hide').title).toBe('Hidden: not in the ad. Show');
+  expect(ui.selection).toEqual([]); // a press on the button is not a press on the row
+  btn('text-1', 'lock').click();
+  expect(store.state.locked).toEqual(['text-1']);
+  expect(row('text-1').hasAttribute('data-locked')).toBe(true);
+  expect(btn('text-1', 'lock').getAttribute('aria-label')).toBe('Unlock Text 1');
+  btn('box-2', 'hide').click();
+  expect('hidden' in store.state).toBe(false);
+  expect(store.version).toBe(3);
+});
+
 test('an empty project says so', () => {
   mount(emptyProject());
   expect(rows().length).toBe(0);

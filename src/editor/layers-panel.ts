@@ -1,10 +1,10 @@
 // The layers panel (§6.1): the top layer first, and a group as a row with its layers under it. A
 // template of the project and the Ui; every change goes out through PanelEvents. Names are bound as
 // values and text, never as HTML.
-import { html, type TemplateResult } from 'lit-html';
+import { html, svg, type TemplateResult } from 'lit-html';
 import type { Layer } from '../creative/creative';
 import type { Group, Project } from '../project/project';
-import { deleteLayers, duplicateLayers, reorder, updateLayer } from './actions';
+import { deleteLayers, duplicateLayers, reorder, toggleHidden, toggleLocked, updateLayer } from './actions';
 import type { Ui } from './app';
 import { groupLayers, groupOf, moveRow, pressSelection, renameGroup, reorderGroup, toggleSelection, ungroup, wholeGroup, type Row } from './groups';
 
@@ -21,6 +21,10 @@ export type PanelEvents = {
 };
 
 const KIND: Record<Layer['content']['kind'], string> = { text: 'T', box: 'B', image: 'I', card: 'Q', marquee: 'M' };
+const icon = (body: TemplateResult) => html`<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const EYE = icon(svg`<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>`);
+const EYE_OFF = icon(svg`<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z"/><path d="M2.5 13.5l11-11"/>`);
+const LOCK = icon(svg`<rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2"/>`);
 
 // Row drag, after Promovolve's wireRowDrag. One drag at a time, so the source lives here from dragstart
 // to dragend, and an aborted drag leaves nothing behind.
@@ -124,9 +128,20 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
           on.select(made);
         })}
         ${button(l.name, 'delete', 'Delete', '×', false, () => on.commit(q => deleteLayers(q, [l.id])))}`);
+    const hidden = !!p.hidden?.includes(l.id);
+    const locked = !!p.locked?.includes(l.id);
+    // Always there when on, so a hidden or locked layer can be told at a glance; on hover otherwise.
+    const toggle = (action: string, on_: boolean, label: string, title: string, icon: TemplateResult, f: (q: Project) => Project) => html`
+      <button class="row-toggle" data-action=${action} aria-pressed=${String(on_)} aria-label=${`${label} ${l.name}`} title=${title}
+        @click=${(e: Event) => { e.stopPropagation(); on.commit(f); }}>${icon}</button>`;
     return html`
       <li data-layer=${l.id} class=${grouped ? 'in-group' : ''} role="option" tabindex="0" draggable="true" aria-selected=${String(ui.selection.includes(l.id))}
-        @click=${r.click} @dblclick=${rename} @keydown=${r.key}>${r.body}</li>`;
+        ?data-hidden=${hidden} ?data-locked=${locked}
+        @click=${r.click} @dblclick=${rename} @keydown=${r.key}>${r.body}
+        <span class="row-toggles">
+          ${toggle('hide', hidden, hidden ? 'Show' : 'Hide', hidden ? 'Hidden: not in the ad. Show' : 'Hide: leave it out of the ad', hidden ? EYE_OFF : EYE, q => toggleHidden(q, l.id))}
+          ${toggle('lock', locked, locked ? 'Unlock' : 'Lock', locked ? 'Locked on the canvas. Unlock' : 'Lock on the canvas', LOCK, q => toggleLocked(q, l.id))}
+        </span></li>`;
   };
 
   const drag = {

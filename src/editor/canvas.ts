@@ -8,7 +8,7 @@ import { usedFonts } from '../fonts/export-fonts';
 import type { Project } from '../project/project';
 import { Stage } from '../runtime/stage';
 import { layerPhase, windowPhase, type Phase } from '../runtime/timing';
-import { eventName, eventWindow, MIN_SIZE, moveLayers, setBox, updateLayer } from './actions';
+import { eventName, eventWindow, MIN_SIZE, moveLayers, setBox, shippedCreative, updateLayer } from './actions';
 import type { FrameSize, Ui } from './app';
 import { pressSelection, toggleSelection } from './groups';
 import { snap, type Guide, type Rect } from './snap';
@@ -131,6 +131,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
 
   let stage: Stage | undefined;
   let drawn: Creative | undefined;
+  let drawnHidden: string[] | undefined;
   let scale = 1;
   let gesture: Gesture | null = null;
   let guides: Guide[] = [];
@@ -172,7 +173,12 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   };
   const visible = (l: Layer): boolean => layerPhase(l, o.ui().time, eventPhase) === 'on';
   /** A selected layer is found and moved even outside its time: it shows dimmed, saying when it is shown. */
-  const pressable = (l: Layer): boolean => visible(l) || o.ui().selection.includes(l.id);
+  /** What a press or the band can pick: shown now (or selected), and neither hidden nor locked. */
+  const pressable = (l: Layer): boolean => {
+    const p = store.state;
+    if (p.hidden?.includes(l.id) || p.locked?.includes(l.id)) return false;
+    return visible(l) || o.ui().selection.includes(l.id);
+  };
   const seconds = (t: number): string => String(Math.round(t * 10) / 10);
   function shownWhen(l: Layer): string {
     const t = l.timing;
@@ -196,10 +202,11 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
 
     // ponytail: the Stage is rebuilt on every project change (each move of a drag). Stage has no
     // per-layer update; add one there if a creative with many images makes dragging stutter.
-    if (drawn !== p.creative) {
+    if (drawn !== p.creative || drawnHidden !== p.hidden) {
       stage?.destroy();
-      stage = new Stage(shownCreative(p.creative, o.assetUrl), stageRoot);
+      stage = new Stage(shownCreative(shippedCreative(p), o.assetUrl), stageRoot); // hidden layers are not drawn
       drawn = p.creative;
+      drawnHidden = p.hidden;
     }
     stage!.update(ui.time, eventPhase);
 
@@ -222,9 +229,9 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     video.toggleAttribute('data-shrunk', !!r);
     render(html`
       ${selected.map(l => html`
-        <div class="cuelay-outline" data-selected=${l.id} ?data-ghost=${ghosts.has(l.id)}
+        <div class="cuelay-outline" data-selected=${l.id} ?data-ghost=${ghosts.has(l.id)} ?data-locked=${!!p.locked?.includes(l.id)}
           style="left:${l.box.x}px;top:${l.box.y}px;width:${l.box.width}px;height:${l.box.height}px">
-          ${selected.length === 1 ? HANDLES.map(h => html`<i data-handle=${h}></i>`) : nothing}
+          ${selected.length === 1 && pressable(l) ? HANDLES.map(h => html`<i data-handle=${h}></i>`) : nothing}
           ${ghosts.has(l.id) ? html`<span class="cuelay-when">${shownWhen(l)}</span>` : nothing}
         </div>`)}
       ${guides.map(g => html`<div class="cuelay-guide" data-axis=${g.axis} data-at=${g.at} style="${g.axis === 'x' ? 'left' : 'top'}:${g.at}px"></div>`)}

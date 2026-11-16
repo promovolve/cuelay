@@ -153,6 +153,12 @@ PLAYBACK (every view)
 - **Canvas** = the player frame with the reference video frame at the
   playhead as backdrop. Layers, groups, numeric X/Y/W/H, guides, snapping,
   multi-select, undo.
+- **Hide and lock** (owner, 2026-11-16: "go ahead with B", as in Figma and
+  Photoshop). A hidden layer is not drawn and is left out of the preview
+  and the export; the Export menu names the hidden layers. A locked layer
+  is not picked or moved on the canvas, and is still exported. Both are
+  saved in the project file (`hidden`, `locked`: layer ids), not in the
+  creative.
 - **Constraints, not plain percentages** (a change from the Promovolve
   Designer). Each layer pins to left/right/top/bottom, centre, or scales
   with the frame, like Figma. Player size is unknown until runtime and

@@ -32,6 +32,17 @@ test('groups survive save and open', () => {
   expect(parseProject(serializeProject(p))).toEqual(p);
 });
 
+test('hidden and locked layers survive save and open; a file without them has none', () => {
+  const p = { ...project(), hidden: ['b'], locked: ['a', 'c'] };
+  expect(parseProject(serializeProject(p))).toEqual(p);
+  const plain = parseProject(serializeProject(project()));
+  expect('hidden' in plain || 'locked' in plain).toBe(false); // nothing added to a file that had none
+  expect(() => parseProject(file(o => { o.hidden = 'b'; }))).toThrow(new ProjectError('hidden: must be an array'));
+  expect(() => parseProject(file(o => { o.hidden = ['zz']; }))).toThrow(new ProjectError('hidden[0]: no layer "zz"'));
+  expect(() => parseProject(file(o => { o.locked = ['a', 'a']; }))).toThrow(new ProjectError('locked[1]: duplicate "a"'));
+  expect(() => parseProject(file(o => { o.locked = [1]; }))).toThrow(new ProjectError('locked[0]: must be a string'));
+});
+
 test('a layer listed twice in one group is refused', () => {
   expect(() => parseProject(file(o => { o.groups = [{ id: 'g', name: 'G', layers: ['a', 'a'] }]; })))
     .toThrow(new ProjectError('groups[0].layers[1]: duplicate "a"'));

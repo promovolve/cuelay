@@ -192,6 +192,16 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .layers-list li:hover .row-actions, .layers-list li[aria-selected=true] .row-actions, .layers-list li:focus-within .row-actions { display: flex; }
 .layers-list .row-actions button { padding: 0; width: 22px; height: 22px; line-height: 1; background: none; border-color: transparent; }
 .layers-list .row-actions button:hover:not(:disabled) { background: var(--bg); }
+/* Hide and lock: shown while on, so the state reads at a glance; on hover, focus or selection otherwise. */
+.layers-list .row-toggles { display: flex; gap: 0; flex: none; }
+.layers-list .row-toggle {
+  display: grid; place-items: center; padding: 0; width: 20px; height: 22px; background: none; border-color: transparent; color: var(--muted);
+}
+.layers-list .row-toggle:hover { background: var(--bg); color: var(--text); }
+.layers-list .row-toggle[aria-pressed=false] { visibility: hidden; }
+.layers-list li:hover .row-toggle, .layers-list li[aria-selected=true] .row-toggle, .layers-list li:focus-within .row-toggle { visibility: visible; }
+.layers-list .row-toggle[aria-pressed=true] { color: var(--text); }
+.layers-list li[data-hidden] .row-name, .layers-list li[data-hidden] .row-kind { opacity: .45; }
 
 .props-title { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 12px 12px 4px; font-size: 14px; overflow-wrap: anywhere; }
 .props-title small { color: var(--muted); font-weight: 400; white-space: nowrap; }

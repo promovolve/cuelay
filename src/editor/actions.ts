@@ -1,6 +1,6 @@
 // Every change the editor makes to a project: pure functions that return a new project and share
 // what did not change (undo keeps the old one).
-import type { Box, Content, Layer, PlayerEvent, TextStyle } from '../creative/creative';
+import type { Box, Content, Creative, Layer, PlayerEvent, TextStyle } from '../creative/creative';
 import { baseUrlProblem } from '../export/export';
 import type { Group, Project, ReferenceVideo } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
@@ -121,7 +121,29 @@ export function deleteLayers(p: Project, ids: string[]): Project {
   const groups = p.groups.some(g => g.layers.some(l => ids.includes(l)))
     ? p.groups.map(g => ({ ...g, layers: g.layers.filter(l => !ids.includes(l)) })).filter(g => g.layers.length)
     : p.groups;
-  return { ...withLayers(p, p.creative.layers.filter(l => !ids.includes(l.id))), groups };
+  let out: Project = { ...withLayers(p, p.creative.layers.filter(l => !ids.includes(l.id))), groups };
+  for (const list of ['hidden', 'locked'] as const) out = setList(out, list, (p[list] ?? []).filter(id => !ids.includes(id)));
+  return out;
+}
+
+/** `hidden` or `locked`, as given; the key goes when the list is empty, so a file never holds an empty one. */
+function setList(p: Project, key: 'hidden' | 'locked', ids: string[]): Project {
+  const { [key]: _, ...rest } = p;
+  return ids.length ? { ...rest, [key]: ids } : rest;
+}
+const toggle = (p: Project, key: 'hidden' | 'locked', id: string): Project => {
+  if (!p.creative.layers.some(l => l.id === id)) return p;
+  const now = p[key] ?? [];
+  return setList(p, key, now.includes(id) ? now.filter(x => x !== id) : [...now, id]);
+};
+/** Hidden: not drawn in the editor, and left out of the preview and the export. */
+export const toggleHidden = (p: Project, id: string): Project => toggle(p, 'hidden', id);
+/** Locked: the canvas does not pick or move it. Still exported. */
+export const toggleLocked = (p: Project, id: string): Project => toggle(p, 'locked', id);
+/** The creative the preview plays and the export ships: without the hidden layers. */
+export function shippedCreative(p: Project): Creative {
+  const hidden = p.hidden ?? [];
+  return hidden.length ? { ...p.creative, layers: p.creative.layers.filter(l => !hidden.includes(l.id)) } : p.creative;
 }
 
 /**
