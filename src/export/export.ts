@@ -3,7 +3,10 @@
 import runtime from 'virtual:cuelay-runtime';
 import { CreativeError, parseCreative, type Creative } from '../creative/creative';
 import { isHttpUrl } from '../protocol/messages';
-import type { Tag } from '../vast/tag';
+import qrJs from 'virtual:cuelay-qr';
+import { clickUrl } from '../runtime/qr';
+import { encodeQr } from '../qr/qrcodegen';
+import { tagClickThrough, type Tag } from '../vast/tag';
 import { writeVast } from '../vast/write';
 import type { ExportFont } from '../fonts/export-fonts';
 import { overlayHtml } from './overlay-html';
@@ -37,7 +40,7 @@ function checkBase(s: string): void {
   if (problem) throw new ExportError(`baseUrl: ${problem}`);
 }
 
-export function exportBundle(i: ExportInput, runtimeJs: string = runtime): Map<string, string | Uint8Array> {
+export function exportBundle(i: ExportInput, runtimeJs: string = runtime, qrScript: string = qrJs): Map<string, string | Uint8Array> {
   checkBase(i.baseUrl);
   let creative: Creative;
   try {
@@ -53,6 +56,17 @@ export function exportBundle(i: ExportInput, runtimeJs: string = runtime): Map<s
     ids.add(t.id);
     if (t.clickThrough !== undefined && !isHttpUrl(t.clickThrough)) throw new ExportError(`tags[${n}].clickThrough: must be an http(s) URL`);
     t.extraImpressions.forEach((u, k) => { if (!isHttpUrl(u)) throw new ExportError(`tags[${n}].extraImpressions[${k}]: must be an http(s) URL`); });
+  });
+
+  // A QR layer draws the URL a click opens, so every tag it runs on must give it one the encoder can hold.
+  const qrLayers = creative.layers.filter(l => l.content.kind === 'qr');
+  i.tags.forEach((t, n) => {
+    for (const l of qrLayers) {
+      const where = `tags[${n}] "${t.name}": QR "${l.name}"`;
+      const url = clickUrl(l, tagClickThrough(t));
+      if (!url) throw new ExportError(`${where} has no URL: give the layer a click URL or the tag a click-through`);
+      if (!encodeQr(url)) throw new ExportError(`${where} URL is too long for a QR code`);
+    }
   });
 
   const out = new Map<string, string | Uint8Array>();
@@ -78,7 +92,7 @@ export function exportBundle(i: ExportInput, runtimeJs: string = runtime): Map<s
   });
   if (fonts.length) creative = { ...creative, fonts: [...creative.fonts, ...fonts] };
 
-  out.set('overlay.html', overlayHtml(creative, runtimeJs));
+  out.set('overlay.html', overlayHtml(creative, runtimeJs, qrLayers.length ? qrScript : undefined));
   const overlayUrl = `${i.baseUrl}overlay.html`;
   for (const t of i.tags) out.set(`vast/${t.id}.xml`, writeVast(t, { overlayUrl, creative }));
   out.set('README.txt', [

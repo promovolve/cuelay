@@ -18,6 +18,9 @@ export type Tag = {
   variables?: Record<string, string>;
 };
 
+/** The click-through a tag's VAST carries: the designer's override, else the agency's. */
+export const tagClickThrough = (tag: Tag): string | undefined => tag.clickThrough ?? tag.snapshot.linear.clickThrough;
+
 export type Check = { code: 'duration' | 'aspect' | 'beyond-end' | 'variable' | 'note'; message: string };
 
 const DURATION_TOLERANCE = 1; // s: VAST durations are often whole seconds

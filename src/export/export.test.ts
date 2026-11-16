@@ -59,6 +59,39 @@ test('baseUrlProblem says why, without the field name', () => {
   expect(() => exportBundle(input({ baseUrl: 'nope' }), 'js')).toThrow('baseUrl: not a URL');
 });
 
+describe('QR layers', () => {
+  const NAYUKI = 'Project Nayuki';
+  const withQr = (click?: { url?: string }) => {
+    const i = input({ tags: [tag('a', { name: 'Spring – Osaka' })] });
+    i.tags[0].snapshot.linear.clickThrough = undefined;
+    i.creative.layers.push({ ...i.creative.layers[0], id: 'qr', name: 'Offer code', content: { kind: 'qr', color: '#000000', background: '#ffffff' }, ...(click ? { click } : {}) });
+    return i;
+  };
+  const html = (i: ExportInput) => exportBundle(i, 'RUNTIME', '/*Project Nayuki*/').get('overlay.html') as string;
+
+  test('no QR layer: no encoder', () => {
+    expect(html(input())).not.toContain(NAYUKI);
+  });
+  test('a QR layer brings the encoder, before the runtime', () => {
+    const h = html(withQr({ url: 'https://x.example/' }));
+    expect(h).toContain(NAYUKI);
+    expect(h.indexOf(NAYUKI)).toBeLessThan(h.indexOf('RUNTIME'));
+  });
+  test('no URL anywhere is refused', () => {
+    expect(() => exportBundle(withQr(), 'js')).toThrow(new ExportError('tags[0] "Spring – Osaka": QR "Offer code" has no URL: give the layer a click URL or the tag a click-through'));
+    expect(() => exportBundle(withQr({}), 'js')).toThrow(/has no URL/);
+  });
+  test('the tag click-through is enough', () => {
+    const i = withQr();
+    i.tags[0].clickThrough = 'https://t.example/';
+    expect(() => exportBundle(i, 'js')).not.toThrow();
+  });
+  test('a URL too long for a code is refused', () => {
+    const i = withQr({ url: `https://x.example/${'a'.repeat(2400)}` });
+    expect(() => exportBundle(i, 'js')).toThrow(new ExportError('tags[0] "Spring – Osaka": QR "Offer code" URL is too long for a QR code'));
+  });
+});
+
 describe('fonts', () => {
   const inter = (bytes: Uint8Array): ExportFont => ({ id: 'inter', family: 'Inter', weights: [100, 900], bytes, licence: 'OFL text' });
   const name = (b: Map<string, unknown>) => [...b.keys()].find(k => k.endsWith('.ttf'))!;

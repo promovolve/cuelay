@@ -2,7 +2,7 @@
 // snapshot, verbatim, plus our SIMID file with the tag config in AdParameters.
 import type { Creative } from '../creative/creative';
 import type { AdParameters } from '../creative/ad-parameters';
-import type { Tag } from './tag';
+import { tagClickThrough, type Tag } from './tag';
 
 /** CDATA section that survives `]]>` in the text. */
 export const cdata = (s: string) => `<![CDATA[${s.replaceAll(']]>', ']]]]><![CDATA[>')}]]>`;
@@ -28,7 +28,7 @@ export function tagAdParameters(tag: Tag): AdParameters {
 export function writeVast(tag: Tag, o: { overlayUrl: string; creative: Creative }): string {
   const { linear: l, m } = tag.snapshot;
   const variable = o.creative.events.some(e => e.type === 'extend');
-  const clickThrough = tag.clickThrough ?? l.clickThrough;
+  const clickThrough = tagClickThrough(tag);
   const v = m.viewable;
   const viewable = v.viewable.length + v.notViewable.length + v.undetermined.length
     ? `<ViewableImpression>${all('Viewable', v.viewable)}${all('NotViewable', v.notViewable)}${all('ViewUndetermined', v.undetermined)}</ViewableImpression>`

@@ -3,9 +3,11 @@
 // comment out the JSON block; "</script" in the runtime is written as "<\/script" (same JS meaning).
 import type { Creative } from '../creative/creative';
 
-export function overlayHtml(creative: Creative, runtimeJs: string): string {
+export function overlayHtml(creative: Creative, runtimeJs: string, qrJs?: string): string {
   const json = JSON.stringify(creative).replaceAll('<', '\\u003c');
-  const js = runtimeJs.replace(/<\/(script)/gi, '<\\/$1');
+  const esc = (s: string) => s.replace(/<\/(script)/gi, '<\\/$1');
+  const js = esc(runtimeJs);
+  const qr = qrJs === undefined ? '' : `<script>${esc(qrJs)}</script>\n`;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -16,7 +18,7 @@ export function overlayHtml(creative: Creative, runtimeJs: string): string {
 </head>
 <body>
 <script type="application/json" id="cuelay-creative">${json}</script>
-<script>${js}</script>
+${qr}<script>${js}</script>
 </body>
 </html>
 `;
