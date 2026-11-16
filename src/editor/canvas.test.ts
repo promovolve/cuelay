@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { FRAME_SIZES, mountCanvas } from './canvas';
+import { FRAME_SIZES, mountCanvas, shownCreative } from './canvas';
+import { CURATED, fontFile } from '../fonts/catalogue';
 import { addEvent, addLayer, bindLayer, setBox, updateLayer } from './actions';
 import { Store } from './store';
 import type { Ui } from './app';
@@ -295,6 +296,22 @@ test('destroy removes the canvas and its stage styles', () => {
   expect(host.children.length).toBe(0);
   expect(document.head.querySelectorAll('style').length).toBe(sheets - 1);
   mount(); // afterEach destroys this one
+});
+
+test("the canvas shows a curated font from the editor's files", () => {
+  const inter = CURATED.find(f => f.id === 'inter')!;
+  const p = updateLayer(project(), 'text-2', l => (l.content.kind === 'text' ? { ...l, content: { ...l.content, style: { ...l.content.style, family: inter.stack } } } : l));
+  const face = { family: 'Inter', src: fontFile(inter).href, weights: [100, 900] };
+  expect(shownCreative(p.creative, x => x).fonts).toEqual([face]);
+  expect(shownCreative(p.creative, x => x, f => `fonts/${f.id}`).fonts).toEqual([{ ...face, src: 'fonts/inter' }]);
+  expect(shownCreative(project().creative, x => x).fonts).toEqual([]);
+  // A family the creative already declares is the user's: no second face.
+  const own = { ...p.creative, fonts: [{ family: 'Inter', src: 'assets/own.woff2' }] };
+  expect(shownCreative(own, x => `blob:${x}`).fonts).toEqual([{ family: 'Inter', src: 'blob:assets/own.woff2' }]);
+  // And it reaches the canvas's stylesheet.
+  mount(p);
+  const css = [...document.head.querySelectorAll('style')].map(s => s.textContent).join('');
+  expect(css).toContain(`@font-face{font-family:"Inter";src:url(${JSON.stringify(fontFile(inter).href)});font-weight:100 900}`);
 });
 
 test('a layer bound to a Player event shows, and can be pressed, only during the event', () => {

@@ -7,6 +7,7 @@ import { mountApp } from './app';
 import { Store } from './store';
 import type { Ui } from './app';
 import { parseCreative, type Layer, type PlayerEvent } from '../creative/creative';
+import { CURATED } from '../fonts/catalogue';
 import { emptyProject, serializeProject, type Project } from '../project/project';
 
 const EVIL = '<img src=x onerror=alert(1)>';
@@ -236,7 +237,7 @@ test('box style', () => {
 test('text', () => {
   mount(three(), ['text-1']);
   expect(field<HTMLTextAreaElement>('text').tagName).toBe('TEXTAREA');
-  expect([...field<HTMLSelectElement>('family').options].map(o => o.value)).toEqual(['system-ui, sans-serif', 'Georgia, serif', 'ui-monospace, monospace']);
+  expect([...field<HTMLSelectElement>('family').options].map(o => o.value)).toEqual(['system-ui, sans-serif', 'Georgia, serif', 'ui-monospace, monospace', ...CURATED.map(f => f.stack)]);
   change('text', 'Hello\nworld');
   change('family', 'Georgia, serif');
   change('size', '48');
@@ -260,7 +261,7 @@ test('a font the editor does not offer is kept, not replaced', () => {
   // select's own value can't be asserted here; the option marked selected can. (Checked in Chrome: docs/editor-e2e.md.)
   const marked = [...field<HTMLSelectElement>('family').options].filter(o => o.hasAttribute('selected')).map(o => o.value);
   expect(marked).toEqual(['Brand Sans']);
-  expect(field<HTMLSelectElement>('family').options.length).toBe(4);
+  expect(field<HTMLSelectElement>('family').options.length).toBe(4 + CURATED.length);
   change('size', '20');
   expect(layer('text-1').content).toMatchObject({ style: { family: 'Brand Sans', size: 20 } });
 });

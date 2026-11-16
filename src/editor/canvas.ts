@@ -3,6 +3,8 @@
 // pointer gestures. A gesture is one undo step: the first move commits, the rest replace.
 import { html, nothing, render } from 'lit-html';
 import type { Box, Creative, Layer } from '../creative/creative';
+import { fontFile, type CuratedFont } from '../fonts/catalogue';
+import { usedFonts } from '../fonts/export-fonts';
 import type { Project } from '../project/project';
 import { Stage } from '../runtime/stage';
 import { layerPhase, windowPhase, type Phase } from '../runtime/timing';
@@ -40,12 +42,19 @@ type Gesture = {
 
 const ASSET = /^assets\//;
 
-/** Asset paths become the app's object URLs for display; the project keeps the paths. */
-export function shownCreative(c: Creative, assetUrl: (path: string) => string): Creative {
+/**
+ * The creative as the editor shows it; the project keeps what it has. Asset paths become the app's object URLs,
+ * and each curated font in use gets a face from the editor's own full file (only the export subsets).
+ */
+export function shownCreative(c: Creative, assetUrl: (path: string) => string, fontUrl: (f: CuratedFont) => string = f => fontFile(f).href): Creative {
   const url = (src: string) => (ASSET.test(src) ? assetUrl(src) : src);
+  const curated = usedFonts(c).filter(f => !c.fonts.some(own => own.family === f.family));
   return {
     ...c,
-    fonts: c.fonts.map(f => ({ ...f, src: url(f.src) })),
+    fonts: [
+      ...c.fonts.map(f => ({ ...f, src: url(f.src) })),
+      ...curated.map(f => ({ family: f.family, src: fontUrl(f), weights: [...f.weights] as [number, number] })),
+    ],
     layers: c.layers.map(l => (l.content.kind === 'image' ? { ...l, content: { ...l.content, src: url(l.content.src) } } : l)),
   };
 }

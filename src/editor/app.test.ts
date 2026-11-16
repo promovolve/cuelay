@@ -2,6 +2,7 @@
 import { mountApp, type AppDeps } from './app';
 import { addLayer, addTag } from './actions';
 import { readZip } from '../export/zip-fixture';
+import type { Subset } from '../fonts/subset';
 import { emptyProject, parseProject, serializeProject, type Project } from '../project/project';
 import { plainSnapshot } from '../vast/fixtures';
 import { FetchError, type snapshot, type Snapshot } from '../vast/snapshot';
@@ -45,6 +46,15 @@ test('renders the shell', () => {
   expect(root.querySelectorAll('.columns > *').length).toBe(3);
   expect($<HTMLButtonElement>('[data-action="undo"]').disabled).toBe(true);
   expect(app.ui()).toEqual({ selection: [], time: 0, frame: 'design' });
+});
+
+test('the font menu offers the curated fonts', () => {
+  mount();
+  click('add-text');
+  const labels = [...$<HTMLSelectElement>('[data-field="family"]').options].map(o => o.textContent!.trim());
+  expect(labels).toEqual(['Sans', 'Serif', 'Mono', 'Inter', 'Montserrat', 'Oswald', 'JetBrains Mono', 'Noto Sans JP']);
+  change('[data-field="family"]', '"Noto Sans JP", "Hiragino Sans", sans-serif');
+  expect(layers()[0].content).toMatchObject({ style: { family: '"Noto Sans JP", "Hiragino Sans", sans-serif' } });
 });
 
 test('save downloads the project', () => {
@@ -799,6 +809,88 @@ describe('tags', () => {
       click('export');
       expect(text('[role=alert]').trim()).toMatch(/^Export failed: .*is not in the project's assets/);
       expect(downloads).toEqual([]);
+    });
+
+    describe('curated fonts', () => {
+      const INTER = '"Inter", system-ui, sans-serif';
+      const licence = async () => new TextEncoder().encode('licence');
+      /** An Inter text layer, a tag and a base URL: ready to export. */
+      async function interProject(deps: AppDeps): Promise<void> {
+        mount({ snapshot: answering(plainSnapshot()), ...deps });
+        click('add-text');
+        change('[data-field="family"]', INTER);
+        await addFromUrl();
+        change('[data-field="base-url"]', 'https://cdn.example/c/');
+      }
+
+      test('export subsets the fonts the creative uses', async () => {
+        const asked: [number, string][] = [];
+        await interProject({ loadFont: licence, subset: async () => (font, s) => { asked.push([font.length, s]); return new Uint8Array([7, 7, 7]); } });
+        change('[data-field="tag-vars"]', 'store = 渋谷');
+        click('export');
+        await vi.waitFor(() => expect(downloads).toHaveLength(1));
+        const files = readZip(downloads[0][1] as Uint8Array);
+        const font = [...files.keys()].find(k => /^assets\/font-inter-[0-9a-f]{8}\.ttf$/.test(k))!;
+        expect([...files.get(font)!]).toEqual([7, 7, 7]);
+        expect(new TextDecoder().decode(files.get('assets/font-inter.OFL.txt'))).toBe('licence');
+        expect(new TextDecoder().decode(files.get('overlay.html'))).toContain(`"src":"${font}","weights":[100,900]`);
+        expect(asked).toHaveLength(1);
+        expect(asked[0][0]).toBe(7); // the bytes loadFont gave
+        expect(asked[0][1]).toContain('渋谷');
+        expect($('[role=alert]')).toBeNull();
+        expect([exportButton().disabled, exportButton().textContent]).toEqual([false, 'Export']);
+        expect(app.store.state.creative.fonts).toEqual([]); // the project stores no font
+      });
+
+      test("a font that can't be loaded fails the export", async () => {
+        await interProject({ loadFont: () => Promise.reject(new Error('HTTP 404')), subset: async () => () => new Uint8Array([7]) });
+        click('export');
+        await vi.waitFor(() => expect($('[role=alert]')).not.toBeNull());
+        expect(text('[role=alert]').trim()).toBe('Export failed: font Inter: HTTP 404 ×');
+        expect(downloads).toEqual([]);
+        expect([exportButton().disabled, exportButton().textContent]).toEqual([false, 'Export']);
+      });
+
+      test('export runs once at a time', async () => {
+        let ready!: (s: Subset) => void;
+        const subset = vi.fn(() => new Promise<Subset>(r => { ready = r; }));
+        await interProject({ loadFont: licence, subset });
+        click('export');
+        click('export');
+        exportButton().dispatchEvent(new Event('click')); // even past the disabled button
+        expect([exportButton().disabled, exportButton().textContent]).toEqual([true, 'Exporting…']);
+        ready(() => new Uint8Array([7]));
+        await vi.waitFor(() => expect(exportButton().disabled).toBe(false));
+        await new Promise(r => setTimeout(r));
+        expect(downloads).toHaveLength(1);
+        expect(subset).toHaveBeenCalledTimes(1);
+        expect(exportButton().textContent).toBe('Export');
+      });
+
+      test('the subsetter is loaded once, and a failed load is tried again', async () => {
+        const subset = vi.fn<() => Promise<Subset>>().mockRejectedValueOnce(new Error('HTTP 503')).mockResolvedValue(() => new Uint8Array([7]));
+        await interProject({ loadFont: licence, subset });
+        click('export');
+        await vi.waitFor(() => expect(text('[role=alert]').trim()).toBe('Export failed: HTTP 503 ×'));
+        for (const n of [1, 2]) {
+          click('export');
+          await vi.waitFor(() => expect(downloads).toHaveLength(n));
+        }
+        expect(subset).toHaveBeenCalledTimes(2);
+      });
+
+      test('no curated font, no subsetter', async () => {
+        const subset = vi.fn(), loadFont = vi.fn();
+        mount({ snapshot: answering(plainSnapshot()), subset, loadFont });
+        click('add-text');
+        await addFromUrl();
+        change('[data-field="base-url"]', 'https://cdn.example/c/');
+        click('export');
+        await vi.waitFor(() => expect(downloads).toHaveLength(1));
+        expect([...readZip(downloads[0][1] as Uint8Array).keys()].sort()).toEqual(['README.txt', 'overlay.html', 'vast/tag-1.xml']);
+        expect(subset).not.toHaveBeenCalled();
+        expect(loadFont).not.toHaveBeenCalled();
+      });
     });
 
     test('checks never stop an export', async () => {

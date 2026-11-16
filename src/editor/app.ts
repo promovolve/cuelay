@@ -4,6 +4,9 @@ import { html, nothing, render } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import { exportBundle } from '../export/export';
 import { zip } from '../export/zip';
+import wasmUrl from 'harfbuzzjs/dist/harfbuzz-subset.wasm?url';
+import { prepareFonts, usedFonts, type ExportFont } from '../fonts/export-fonts';
+import { createSubset, type Subset } from '../fonts/subset';
 import { isHttpUrl } from '../protocol/messages';
 import { emptyProject, parseProject, serializeProject, type Project, type ReferenceVideo } from '../project/project';
 import type { Content, PlayerEvent } from '../creative/creative';
@@ -33,10 +36,20 @@ export type AppDeps = {
   probeVideo?: (src: string) => Promise<{ width: number; height: number; duration: number }>;
   imageSize?: (file: File) => Promise<{ width: number; height: number }>;
   snapshot?: typeof takeSnapshot;
+  /** Reads a curated font or its licence from the editor's own files. */
+  loadFont?: (url: URL) => Promise<Uint8Array>;
+  /** Loads the font subsetter (HarfBuzz as wasm). */
+  subset?: () => Promise<Subset>;
 };
 
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', woff2: 'font/woff2' };
 const IMAGE_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/svg+xml': 'svg' };
+
+async function fetchBytes(url: URL | string): Promise<Uint8Array> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return new Uint8Array(await r.arrayBuffer());
+}
 
 const ARROWS: Record<string, [dx: number, dy: number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
@@ -47,6 +60,14 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   const probeVideo = deps.probeVideo ?? files.probeVideo;
   const imageSize = deps.imageSize ?? files.imageSize;
   const snapshot = deps.snapshot ?? takeSnapshot;
+  const loadFont = deps.loadFont ?? fetchBytes;
+  /** HarfBuzz, loaded on the first export that needs it and kept. A failed load is forgotten, so the next export tries again. */
+  let subsetting: Promise<Subset> | undefined;
+  function subsetter(): Promise<Subset> {
+    const mine = (subsetting ??= (deps.subset ?? (async () => createSubset(await fetchBytes(wasmUrl) as BufferSource)))());
+    mine.catch(() => { if (subsetting === mine) subsetting = undefined; });
+    return mine;
+  }
 
   const store = new Store<Project>(emptyProject());
   let ui: Ui = { selection: [], time: 0, frame: 'design' };
@@ -142,15 +163,26 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   }
 
   /** The static bundle as one zip (§5.1). Not a save, and the tags' checks never stop it. */
-  function exportZip(): void {
+  let exporting = false;
+  async function exportZip(): Promise<void> {
+    if (exporting) return;
     const p = store.state;
-    let bytes: Uint8Array;
+    exporting = true;
     try {
-      bytes = zip(exportBundle({ baseUrl: p.baseUrl, creative: p.creative, tags: p.tags, assets: new Map(Object.entries(p.assets)) }));
+      // Curated fonts are subset here and only here. Without one, nothing is awaited or loaded.
+      let fonts: ExportFont[] = [];
+      if (usedFonts(p.creative).length) {
+        draw(); // the button reads "Exporting…"
+        fonts = await prepareFonts(p.creative, p.tags, { load: loadFont, subset: await subsetter() });
+      }
+      const bytes = zip(exportBundle({ baseUrl: p.baseUrl, creative: p.creative, tags: p.tags, assets: new Map(Object.entries(p.assets)), fonts }));
+      exporting = false;
+      draw();
+      download(`${p.name || 'Untitled'}.zip`, bytes, 'application/zip');
     } catch (e) {
-      return setUi({ error: `Export failed: ${e instanceof Error ? e.message : e}` });
+      exporting = false;
+      setUi({ error: `Export failed: ${e instanceof Error ? e.message : e}` });
     }
-    download(`${p.name || 'Untitled'}.zip`, bytes, 'application/zip');
   }
   function changeBaseUrl(e: Event): void {
     const r = setBaseUrl(store.state, value(e).trim());
@@ -390,8 +422,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
         <div class="group">
           <input class="url" type="url" data-field="base-url" aria-label="Base URL" title="Base URL: where the exported files will be hosted"
             placeholder="https://cdn.example/campaign/" .value=${live(p.baseUrl)} @change=${changeBaseUrl}>
-          <button data-action="export" ?disabled=${!p.tags.length || !p.baseUrl}
-            title=${!p.tags.length ? 'Add a tag to export' : !p.baseUrl ? 'Set the base URL to export' : ''} @click=${exportZip}>Export</button>
+          <button data-action="export" ?disabled=${!p.tags.length || !p.baseUrl || exporting}
+            title=${!p.tags.length ? 'Add a tag to export' : !p.baseUrl ? 'Set the base URL to export' : ''} @click=${exportZip}>${exporting ? 'Exporting…' : 'Export'}</button>
         </div>
         <div class="group grow">
           <input type="range" data-field="playhead" aria-label="Playhead" min="0" max=${p.creative.duration} step="0.1"
