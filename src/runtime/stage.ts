@@ -163,7 +163,8 @@ export class Stage {
       outer.dataset.click = '';
       outer.setAttribute('role', 'link');
       outer.tabIndex = 0;
-      outer.addEventListener('keydown', e => { if (e.key === 'Enter') outer.click(); });
+      // Only Enter on this layer itself: one bubbling up from a layer or button inside a band is theirs.
+      outer.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target === outer) outer.click(); });
       // A layer in this band bubbles its clicks here: one owned by a clickable layer or a button is not ours.
       outer.addEventListener('click', e => {
         if ((e.target as Element).closest('.cuelay-layer[data-click], button') === outer && this.on(layer)) this.handlers.click?.(layer, e);

@@ -246,6 +246,14 @@ describe('bands', () => {
     expect(clicked).toEqual(['k']);
     inner('v').click(); // the band itself still clicks through
     expect(clicked).toEqual(['k', 'v']);
+    // Enter (a TV remote's OK) on the inner layer or a card button: the band's own Enter handler stays out.
+    const enter = (t: Element) => t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    enter(el('k'));
+    expect(clicked).toEqual(['k', 'v', 'k']);
+    enter(el('q').querySelector('button')!);
+    expect(clicked).toEqual(['k', 'v', 'k']);
+    enter(el('v'));
+    expect(clicked).toEqual(['k', 'v', 'k', 'v']);
   });
   test('a layer whose band is not in the creative is not drawn', () => {
     const c = fixture({ events: [{ id: 'shrink-1', type: 'shrink', at: 1, duration: 4, scale: 0.6, corner: 'top-left', layout: 'corner', fallback: 'skip' }] });
