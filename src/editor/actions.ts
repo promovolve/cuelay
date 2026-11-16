@@ -1,6 +1,6 @@
 // Every change the editor makes to a project: pure functions that return a new project and share
 // what did not change (undo keeps the old one).
-import type { Box, Content, Creative, Layer, PlayerEvent, TextStyle } from '../creative/creative';
+import type { Box, Content, Corner, Creative, Layer, PlayerEvent, TextStyle } from '../creative/creative';
 import { baseUrlProblem } from '../export/export';
 import type { Group, Project, ReferenceVideo } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
@@ -280,6 +280,41 @@ export function addEvent(p: Project, type: PlayerEvent['type'], at: number): { p
     : { id, type, ...span, fallback };
   const error = eventProblem(p, e);
   return error ? { error } : { project: withEvents(p, [...events, e]), id };
+}
+
+/** Where a shrink puts the video in a frame of `size`, as the runtime asks the player to (player-track.ts). */
+export function shrunk(size: { width: number; height: number }, scale: number, corner: Corner): { x: number; y: number; width: number; height: number } {
+  const width = Math.round(size.width * scale);
+  const height = Math.round(size.height * scale);
+  return { x: corner.endsWith('right') ? size.width - width : 0, y: corner.startsWith('bottom') ? size.height - height : 0, width, height };
+}
+
+/**
+ * An L-shaped ad: a shrink at `at` and two boxes bound to it, filling the side and the bottom (or top) the
+ * video leaves. Skipped where the player refuses the shrink, since the bands would cover the video.
+ * ponytail: the bands are placed once; a later change to the shrink's size or corner leaves them where
+ * they are (the canvas snaps to the shrunk video's edges to put them right).
+ */
+export function addLShape(p: Project, at: number): { project: Project; id: string; layers: string[] } | { error: string } {
+  const made = addEvent(p, 'shrink', at);
+  if ('error' in made) return made;
+  const e = made.project.creative.events.find(x => x.id === made.id) as Extract<PlayerEvent, { type: 'shrink' }>;
+  const shrink = { ...e, fallback: 'skip' as const };
+  let q = withEvents(made.project, made.project.creative.events.map(x => (x === e ? shrink : x)));
+  const { frame } = q.creative;
+  const v = shrunk(frame, shrink.scale, shrink.corner);
+  const bands = [
+    { name: 'Side band', box: { x: v.x ? 0 : v.width, y: 0, width: frame.width - v.width, height: frame.height } },
+    { name: `${shrink.corner.startsWith('bottom') ? 'Top' : 'Bottom'} band`, box: { x: v.x, y: v.y ? 0 : v.height, width: v.width, height: frame.height - v.height } },
+  ];
+  const ids: string[] = [];
+  for (const b of bands) {
+    const l = addLayer(q, 'box');
+    const n = /-(\d+)$/.exec(l.id)![1];
+    q = updateLayer(l.project, l.id, x => ({ ...x, name: `${b.name} ${n}`, box: { ...b.box, h: 'scale', v: 'scale' }, timing: { event: shrink.id }, style: { fill: '#111827' } }));
+    ids.push(l.id);
+  }
+  return { project: q, id: shrink.id, layers: ids };
 }
 
 export function updateEvent(p: Project, id: string, f: (e: PlayerEvent) => PlayerEvent): Project | { error: string } {

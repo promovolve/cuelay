@@ -514,6 +514,20 @@ describe('player events at the playhead', () => {
     expect(note()).toBe('Pause 2: the video paused');
   });
 
+  test('inside a shrink a drag snaps to the shrunk video’s edges, to lay out the L around it', () => {
+    mount(withEvents());
+    at(6); // the video at x 256..640, y 0..216
+    down(30, 30);
+    move(30 + 134, 30); // right edge 120 → 254: within 4 of the video's left edge
+    expect(box('box-1').x).toBe(156);
+    expect(guides()).toEqual(['x@256']);
+    up(164, 30);
+    at(0);
+    down(170, 30); // the box, now at x 156
+    move(170 + 101, 30); // left edge 257: 1 from where the shrunk video was, but no shrink here
+    expect([box('box-1').x, guides()]).toEqual([257, []]);
+  });
+
   test('a frame size shrinks the video within that frame; the preview leaves the canvas alone', () => {
     mount(withEvents(), { frame: 'vertical' });
     at(6);

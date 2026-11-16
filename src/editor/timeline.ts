@@ -9,12 +9,14 @@ import type { Store } from './store';
 
 export type TimelineOptions = {
   store: Store<Project>; ui: () => Ui; setUi: (u: Partial<Ui>) => void;
-  /** The Player row's +: an event of this type at the playhead. */
-  addEvent?: (type: PlayerEvent['type']) => void;
+  /** The Player row's +: an event of this type at the playhead, or an L-shape (a shrink and its two bands). */
+  addEvent?: (type: PlayerEvent['type'] | 'l-shape') => void;
   /** The playhead placed by hand: `done` false while a press on the ruler is still down, true when it is let go or a key placed it. */
   seek?: (done: boolean) => void;
 };
-const EVENT_TYPES: readonly (readonly [PlayerEvent['type'], string])[] = [['shrink', 'Shrink'], ['pause', 'Pause'], ['mute', 'Mute'], ['fullscreen', 'Fullscreen'], ['extend', 'Extend']];
+const EVENT_TYPES: readonly (readonly [PlayerEvent['type'] | 'l-shape', string])[] = [
+  ['shrink', 'Shrink'], ['pause', 'Pause'], ['mute', 'Mute'], ['fullscreen', 'Fullscreen'], ['extend', 'Extend'], ['l-shape', 'L-shape: shrink + 2 bands'],
+];
 
 const LABELS = 120; // px, the column of row names
 const DRAG = 3; // screen px before a press becomes a drag
@@ -122,7 +124,7 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
           <select class="tl-add" data-field="add-event" aria-label="Add a Player event at the playhead" title="Add a Player event at the playhead"
             @change=${(e: Event) => {
               const select = e.target as HTMLSelectElement;
-              const type = select.value as PlayerEvent['type'];
+              const type = select.value as PlayerEvent['type'] | 'l-shape';
               select.value = '';
               if (type) o.addEvent?.(type);
             }}>

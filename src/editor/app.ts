@@ -14,7 +14,7 @@ import { trustReport, type TrustReport } from '../project/trust';
 import type { Content, PlayerEvent } from '../creative/creative';
 import { FetchError, snapshot as takeSnapshot, type Snapshot } from '../vast/snapshot';
 import { tagAdParameters } from '../vast/write';
-import { addAsset, addEvent, addLayer, addTag, deleteEvent, deleteLayers, duplicateLayers, moveLayers, setBaseUrl, setBox, setReference, shippedCreative, updateLayer, updateTag } from './actions';
+import { addAsset, addEvent, addLayer, addLShape, addTag, deleteEvent, deleteLayers, duplicateLayers, moveLayers, setBaseUrl, setBox, setReference, shippedCreative, updateLayer, updateTag } from './actions';
 import { FRAME_SIZES, MOD, mountCanvas, shownCreative } from './canvas';
 import { BOX, IMAGE, MARQUEE, QUESTION, REDO, TEXT, UNDO } from './icons';
 import { mountDrop } from './drop';
@@ -298,8 +298,14 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     store.commit(() => made.project);
     setUi({ selection: [made.id] });
   }
-  /** A Player event at the playhead, selected. One that can't be there is refused with the reason. */
-  function addPlayerEvent(type: PlayerEvent['type']): void {
+  /** A Player event at the playhead, selected (an L-shape: its bands). One that can't be there is refused with the reason. */
+  function addPlayerEvent(type: PlayerEvent['type'] | 'l-shape'): void {
+    if (type === 'l-shape') {
+      const made = addLShape(store.state, ui.time);
+      if ('error' in made) return setUi({ error: made.error });
+      store.commit(() => made.project);
+      return setUi({ selection: made.layers });
+    }
     const made = addEvent(store.state, type, ui.time);
     if ('error' in made) return setUi({ error: made.error });
     store.commit(() => made.project);

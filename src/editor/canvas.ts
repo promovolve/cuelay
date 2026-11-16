@@ -8,7 +8,7 @@ import { usedFonts } from '../fonts/export-fonts';
 import type { Project } from '../project/project';
 import { Stage } from '../runtime/stage';
 import { layerPhase, windowPhase, type Phase } from '../runtime/timing';
-import { eventName, eventWindow, MIN_SIZE, moveLayers, setBox, shippedCreative, updateLayer } from './actions';
+import { eventName, eventWindow, MIN_SIZE, moveLayers, setBox, shippedCreative, shrunk, updateLayer } from './actions';
 import type { FrameSize, Ui } from './app';
 import { pressSelection, toggleSelection } from './groups';
 import { snap, type Guide, type Rect } from './snap';
@@ -62,13 +62,6 @@ export function shownCreative(c: Creative, assetUrl: (path: string) => string, f
     ],
     layers: c.layers.map(l => (l.content.kind === 'image' ? { ...l, content: { ...l.content, src: url(l.content.src) } } : l)),
   };
-}
-
-/** Where a shrink puts the video in a frame of `size`, as the runtime asks the player to (player-track.ts). */
-function shrunk(size: { width: number; height: number }, scale: number, corner: Corner): Rect {
-  const width = Math.round(size.width * scale);
-  const height = Math.round(size.height * scale);
-  return { x: corner.endsWith('right') ? size.width - width : 0, y: corner.startsWith('bottom') ? size.height - height : 0, width, height };
 }
 
 /** One line on what a Player event does while the playhead is inside it. */
@@ -200,6 +193,8 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   const offSpace = (): void => { spaceHeld = false; host.removeAttribute('data-pan'); };
   let gesture: Gesture | null = null;
   let guides: Guide[] = [];
+  /** The shrink at the playhead: a drag snaps to the shrunk video's edges, to lay out an L around it. */
+  let shrinkOn: Extract<PlayerEvent, { type: 'shrink' }> | undefined;
   /** The selection band being dragged, in frame units. */
   let band: Rect | undefined;
   /** The text layer whose words are being typed on the canvas; Esc drops what was typed. */
@@ -294,7 +289,8 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     // What the player is doing at the playhead (granted, as in the editor): a shrink moves the video.
     const playing = ui.preview ? [] : p.creative.events.filter(e => e.type !== 'extend' && eventPhase(e.id) === 'on');
     const shrink = playing.find(e => e.type === 'shrink');
-    const r = shrink?.type === 'shrink' ? shrunk(size, shrink.scale, shrink.corner) : undefined;
+    shrinkOn = shrink?.type === 'shrink' ? shrink : undefined;
+    const r = shrinkOn && shrunk(size, shrinkOn.scale, shrinkOn.corner);
     Object.assign(video.style, r ? { left: `${r.x}px`, top: `${r.y}px`, width: `${r.width}px`, height: `${r.height}px` } : { left: '', top: '', width: '', height: '' });
     video.toggleAttribute('data-shrunk', !!r);
     render(html`
@@ -403,7 +399,9 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
       const moving = layers.filter(l => g.ids.includes(l.id) && !g.base.locked?.includes(l.id)); // a locked layer stays put
       if (!moving.length) return end();
       const rect = union(moving.map(l => l.box));
-      const s = snap({ ...rect, x: rect.x + dx, y: rect.y + dy }, layers.filter(l => !g.ids.includes(l.id) && visible(l)).map(l => l.box), g.base.creative.frame, 4 / scale); // 4 screen px
+      const { frame: designed } = g.base.creative;
+      const others = [...layers.filter(l => !g.ids.includes(l.id) && visible(l)).map(l => l.box), ...(shrinkOn ? [shrunk(designed, shrinkOn.scale, shrinkOn.corner)] : [])];
+      const s = snap({ ...rect, x: rect.x + dx, y: rect.y + dy }, others, designed, 4 / scale); // 4 screen px
       dx += s.dx;
       dy += s.dy;
       guides = s.guides;

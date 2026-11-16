@@ -846,7 +846,7 @@ test('add card, add marquee, add event at the playhead; an overlapping event sho
   expect(layers().map(l => l.content.kind)).toEqual(['card', 'marquee']);
 
   const add = $<HTMLSelectElement>('[data-field="add-event"]');
-  expect([...add.options].map(o => o.value)).toEqual(['', 'shrink', 'pause', 'mute', 'fullscreen', 'extend']);
+  expect([...add.options].map(o => o.value)).toEqual(['', 'shrink', 'pause', 'mute', 'fullscreen', 'extend', 'l-shape']);
   seek(4);
   change('[data-field="add-event"]', 'pause');
   expect(events()).toEqual([{ id: 'pause-1', type: 'pause', at: 4, duration: 3, fallback: 'showAnyway' }]);
@@ -863,6 +863,19 @@ test('add card, add marquee, add event at the playhead; an overlapping event sho
   change('[data-field="add-event"]', 'shrink');
   expect(events().map(e => e.id)).toEqual(['pause-1', 'shrink-2']);
   expect(app.ui().error).toBeUndefined();
+});
+
+test('L-shape from the Player +: a shrink at the playhead with its two bands, the bands selected; an overlap refused', () => {
+  mount();
+  seek(4);
+  change('[data-field="add-event"]', 'l-shape');
+  expect(events().map(e => [e.id, e.type, 'at' in e && e.at])).toEqual([['shrink-1', 'shrink', 4]]);
+  expect(layers().map(l => [l.name, l.timing])).toEqual([['Side band 1', { event: 'shrink-1' }], ['Bottom band 2', { event: 'shrink-1' }]]);
+  expect(app.ui().selection).toEqual(['box-1', 'box-2']);
+  const before = app.store.state;
+  change('[data-field="add-event"]', 'l-shape');
+  expect(app.store.state).toBe(before);
+  expect($('[role="alert"]').textContent).toMatch(/Overlaps Shrink 1/);
 });
 
 test('the timeline is resized by dragging its top edge, or with the arrow keys there', () => {

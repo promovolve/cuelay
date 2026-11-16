@@ -177,6 +177,11 @@ PLAYBACK (every view)
   takes, 0–2 s: eased resizes a frame apart), pause, mute/unmute,
   fullscreen, extend ad duration. Each event has a **fallback** chosen by
   the designer: "show layers anyway over full video" or "skip this part".
+  **L-shape** (owner, 2026-11-16): one choice in the Player track's + adds
+  a shrink at the playhead and two boxes bound to it, filling the side and
+  the bottom (top) the video leaves, set to skip if the player refuses
+  (bands over the full video would cover it). While a shrink is at the
+  playhead, a drag snaps to the shrunk video's edges.
 - **Viewer interactions**: click-through (per-layer click param), and
   **question cards** for brand lift (question + choices + skip), styled
   freely. A question card can pair with a Player-track pause. A card may

@@ -1,5 +1,5 @@
 import {
-  addAsset, addEvent, addLayer, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventProblem, eventWindow, moveLayers, reorder,
+  addAsset, addEvent, addLayer, addLShape, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventProblem, eventWindow, moveLayers, reorder,
   setBox, setReference, setTiming, updateEvent, updateLayer,
   addTag, deleteTag, setBaseUrl, updateTag, eventName, alignLayers, distributeLayers, toggleHidden, toggleLocked, shippedCreative,
 } from './actions';
@@ -342,6 +342,23 @@ test('addEvent at the playhead', () => {
   expect(event(ok(addEvent(r.project, 'extend', 4.3)), 'extend-2')).toEqual({ id: 'extend-2', type: 'extend', by: 5, fallback: 'showAnyway' });
   const deleted = deleteEvent(ok(addEvent(r.project, 'pause', 10)), 'shrink-1');
   expect(ok(addEvent(deleted, 'mute', 0)).creative.events.map(e => e.id)).toEqual(['pause-2', 'mute-3']);
+});
+
+test('addLShape: a shrink and two bands filling the L the video leaves, shown with it', () => {
+  const p = setReference(emptyProject(), { name: 'v', width: 1000, height: 500, duration: 30 });
+  const r = addLShape(p, 4.26);
+  if ('error' in r) throw new Error(r.error);
+  // Skipped if refused: bands shown over the full video would cover it.
+  expect(event(r.project, r.id)).toEqual({ id: 'shrink-1', type: 'shrink', at: 4.3, duration: 3, scale: 0.6, corner: 'top-left', fallback: 'skip' });
+  const bands = r.project.creative.layers;
+  expect(r.layers).toEqual(bands.map(l => l.id));
+  expect(bands.map(l => [l.name, l.box, l.timing])).toEqual([
+    ['Side band 1', { x: 600, y: 0, width: 400, height: 500, h: 'scale', v: 'scale' }, { event: 'shrink-1' }],
+    ['Bottom band 2', { x: 0, y: 300, width: 600, height: 200, h: 'scale', v: 'scale' }, { event: 'shrink-1' }],
+  ]);
+  expect(bands.map(l => l.content.kind)).toEqual(['box', 'box']);
+  expect(() => parseCreative(r.project.creative)).not.toThrow();
+  expect(addLShape(r.project, 5)).toMatchObject({ error: expect.stringMatching(/^Overlaps Shrink 1/) });
 });
 
 test('addEvent near the end moves back to fit', () => {
