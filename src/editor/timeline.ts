@@ -11,6 +11,8 @@ export type TimelineOptions = {
   store: Store<Project>; ui: () => Ui; setUi: (u: Partial<Ui>) => void;
   /** The Player row's +: an event of this type at the playhead. */
   addEvent?: (type: PlayerEvent['type']) => void;
+  /** The playhead placed by hand: `done` false while a press on the ruler is still down, true when it is let go or a key placed it. */
+  seek?: (done: boolean) => void;
 };
 const EVENT_TYPES: readonly (readonly [PlayerEvent['type'], string])[] = [['shrink', 'Shrink'], ['pause', 'Pause'], ['mute', 'Mute'], ['fullscreen', 'Fullscreen'], ['extend', 'Extend']];
 
@@ -99,7 +101,7 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
       const bound = 'event' in t ? events.find(e => e.id === t.event) : undefined;
       const w = 'event' in t ? bound && eventWindow(store.state, bound) : t;
       return html`
-        <div class="tl-row" data-row=${l.id}>
+        <div class="tl-row" data-row=${l.id} ?inert=${!!ui.preview}>
           <span class="tl-label" title=${l.name}>${l.name}</span>
           <div class="tl-track">${w ? html`
             <div class="tl-bar ${ui.selection.includes(l.id) ? 'selected' : ''}" data-bar=${l.id} ?data-bound=${'event' in t} ?data-beyond=${past(w)} style=${span(w)}>
@@ -115,7 +117,7 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
           aria-valuemin="0" aria-valuemax=${duration} aria-valuenow=${ui.time} aria-valuetext="${ui.time.toFixed(1)} of ${duration.toFixed(1)} s"
           @keydown=${seekKey}>${Array.from({ length: Math.floor(duration) + 1 }, (_, s) => html`<i style="left:${px(s)}">${s % 5 ? nothing : s}</i>`)}</div>
       </div>
-      <div class="tl-row" data-row="player" style="--lanes:${Math.max(1, ends.length)}">
+      <div class="tl-row" data-row="player" style="--lanes:${Math.max(1, ends.length)}" ?inert=${!!ui.preview}>
         <span class="tl-label">Player
           <select class="tl-add" data-field="add-event" aria-label="Add a Player event at the playhead" title="Add a Player event at the playhead"
             @change=${(e: Event) => {
@@ -146,6 +148,7 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
     e.preventDefault();
     e.stopPropagation(); // not a nudge of the selection
     o.setUi({ time: Math.max(0, Math.min(tenth(to), duration)) });
+    o.seek?.(true);
   }
 
   function scrub(e: PointerEvent): void {
@@ -157,6 +160,7 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
     if (e.button !== 0 || gesture) return;
     const target = e.target instanceof Element ? e.target : null;
     if (target?.closest('select, input, button')) return; // the Player row's +: its own control, not a gesture
+    if (o.ui().preview && !target?.closest('[data-ruler]')) return; // while the preview plays, only the playhead moves
     if (refusal) { refusal = undefined; update(); }
     const data = (name: string): string | undefined => target?.closest<HTMLElement>(`[data-${name}]`)?.dataset[name];
     const bar = data('bar');
@@ -168,7 +172,7 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
     };
     // A captured pointer keeps reporting outside the timeline and the window. Synthetic pointers can't be captured.
     try { el.setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
-    if (gesture.on === 'ruler') scrub(e);
+    if (gesture.on === 'ruler') { o.seek?.(false); scrub(e); }
   }
 
   function onMove(e: PointerEvent): void {
@@ -235,6 +239,7 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
     if (!g || e.pointerId !== g.pointer) return;
     gesture = null;
     try { el.releasePointerCapture(g.pointer); } catch { /* already released */ }
+    if (g.on === 'ruler') o.seek?.(true); // a cancelled press too: the playhead is where it was dragged to
     if (e.type !== 'pointerup' || g.dragged || g.on === 'ruler') return;
     if (g.on === 'bar') selectLayer(g.id!, g.shift);
     else if (g.on === 'event') selectEvent(g.id!);

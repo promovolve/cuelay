@@ -329,7 +329,7 @@ details.props[open] { padding-bottom: 12px; }
 /* "Preview" and "Stop preview" take the same room, so the toolbar does not shift. */
 .toolbar [data-action=preview] { min-width: 8.5em; }
 /* The panels take nothing while the preview plays; they look it. */
-.panel[inert] { opacity: .5; }
+.panel[inert], .timeline-row[data-previewing] .tl-row[inert] { opacity: .5; }
 .preview-log {
   flex: none; margin: 0; padding: 4px 12px 4px 32px; max-height: 64px; overflow-y: auto; background: var(--bg);
   border-bottom: 1px solid var(--line); color: var(--muted); font: 12px/1.5 system-ui, sans-serif;

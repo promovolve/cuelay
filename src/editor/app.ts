@@ -178,10 +178,26 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   }
   function togglePreview(): void {
     if (ui.preview) { stopPreview(); return draw(); }
+    if (videoUrl() === null) return;
+    setUi({ preview: true }); // drawn first: the canvas column is the preview's now
+    // From the playhead; from the start when it is at the end (where the last preview left it).
+    playPreview(ui.time < store.state.creative.duration - 0.5 ? ui.time : 0);
+  }
+  /**
+   * The playhead placed on the ruler while the preview runs: the player stops following the video while a press
+   * is down (or the playhead would be pulled back), and the preview plays again from the playhead when it is let go.
+   */
+  function seekPreview(done: boolean): void {
+    if (!ui.preview) return;
+    preview?.destroy();
+    preview = undefined;
+    if (done) playPreview(ui.time);
+  }
+  /** A fresh player and log, from `start` seconds. */
+  function playPreview(start: number): void {
     const url = videoUrl();
     if (url === null) return;
     previewLog = [];
-    setUi({ preview: true }); // drawn first: the canvas column is the preview's now
     // With a tag selected, the preview runs as that tag's VAST would: its text variables and skip offset.
     const tag = store.state.tags.find(t => t.id === ui.tag);
     preview = mountPreview(root.querySelector<HTMLElement>('.canvas')!, {
@@ -191,10 +207,10 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       // The playhead follows the player's time, and stays where the preview stops.
       time: t => setUi({ time: Math.min(t, store.state.creative.duration) }),
       ended: () => { stopPreview(); draw(); }, // as if Stop was pressed: the playhead stays at the end
-      // From the playhead; from the start when it is at the end (where the last preview left it).
-      start: ui.time < store.state.creative.duration - 0.5 ? ui.time : 0,
+      start,
     });
     preview.refuse(refusing);
+    draw(); // the log starts empty
   }
 
   function load(p: Project): void {
@@ -616,7 +632,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
         <aside class="panel properties" aria-label="Properties" ?inert=${!!ui.preview}>${ui.tag === undefined ? properties(p, ui, panel) : tagPanel(p, ui, setup, tagEvents)}</aside>
       </main>
       ${timelineEdge()}
-      <footer class="timeline-row" aria-label="Timeline" ?inert=${!!ui.preview || behind}
+      <footer class="timeline-row" aria-label="Timeline" ?inert=${behind} ?data-previewing=${!!ui.preview}
         style=${timelineHeight === undefined ? '' : `height:${timelineHeight}px;max-height:none`}></footer>
       ${pendingReview ? review(pendingReview, { open: openReviewed, cancel: cancelReview }) : nothing}`;
   }
@@ -649,7 +665,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   draw();
   canvas = mountCanvas(root.querySelector<HTMLElement>('.canvas')!, { store, ui: () => ui, setUi, assetUrl, videoUrl });
   const undrop = mountDrop(root.querySelector<HTMLElement>('.canvas')!, (files, at) => run(() => dropFiles(files, at))());
-  timeline = mountTimeline(root.querySelector<HTMLElement>('.timeline-row')!, { store, ui: () => ui, setUi, addEvent: addPlayerEvent });
+  timeline = mountTimeline(root.querySelector<HTMLElement>('.timeline-row')!, { store, ui: () => ui, setUi, addEvent: addPlayerEvent, seek: seekPreview });
 
   return {
     store,

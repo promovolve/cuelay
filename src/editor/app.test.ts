@@ -874,7 +874,7 @@ test('preview needs a reference video, locks editing while on, and ends on exit'
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
   mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }) });
   const preview = () => $<HTMLButtonElement>('[data-action="preview"]');
-  const inert = () => ['.layers', '.properties', '.timeline-row'].map(sel => $(sel).hasAttribute('inert'));
+  const inert = () => ['.layers', '.properties', '.timeline-row [data-row="player"]'].map(sel => $(sel).hasAttribute('inert')); // the ruler stays live
   expect(preview().disabled).toBe(true);
   expect(preview().title).toBe('Set a reference video to preview');
   preview().click();
@@ -956,6 +956,39 @@ test('during the preview the playhead follows the video, and stays where it stop
   expect(app.ui().time).toBe(12.34);
   expect(shown()).toEqual(during);
   expect(backdrop.currentTime).toBe(12.34); // the canvas shows the moment the preview stopped at
+  vi.restoreAllMocks();
+});
+
+test('during the preview the ruler still seeks: the preview plays again from there; the rest of the timeline stays locked', async () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }) });
+  change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
+  await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
+  click('add-box');
+  click('preview');
+  const video = () => $<HTMLVideoElement>('.canvas .cuelay-preview video');
+  const first = $('.cuelay-preview');
+  expect(['.timeline-row', '.timeline-row [data-row="player"]', '.timeline-row [data-row="box-1"]', '.timeline-row [data-ruler]']
+    .map(s => $(s).closest('[inert]') !== null)).toEqual([false, true, true, false]);
+
+  // A press on the ruler: the preview stops following the video while the playhead is placed, and plays from it when let go.
+  $('[data-ruler]').dispatchEvent(new PointerEvent('pointerdown', { clientX: 360, bubbles: true, pointerId: 1, button: 0 }));
+  expect([app.ui().time, app.ui().preview, $('.cuelay-preview')]).toEqual([12, true, null]);
+  $('.timeline').dispatchEvent(new PointerEvent('pointerup', { clientX: 360, bubbles: true, pointerId: 1, button: 0 }));
+  expect($('.cuelay-preview')).not.toBe(first);
+  expect(video().currentTime).toBe(12);
+  // The keys too: Home plays it from the start.
+  $('[data-ruler]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
+  expect([app.ui().time, video().currentTime]).toEqual([0, 0]);
+  // A press on a bar is not a seek, and selects nothing.
+  $('[data-bar="box-1"]').dispatchEvent(new PointerEvent('pointerdown', { clientX: 300, bubbles: true, pointerId: 2, button: 0 }));
+  $('.timeline').dispatchEvent(new PointerEvent('pointerup', { clientX: 300, bubbles: true, pointerId: 2, button: 0 }));
+  expect([app.ui().time, app.ui().selection]).toEqual([0, ['box-1']]);
+  expect([app.ui().preview, app.store.version]).toEqual([true, 2]); // the reference and the box: seeking is no edit
+
+  click('preview');
+  expect([app.ui().preview, $('.cuelay-preview')]).toEqual([false, null]);
   vi.restoreAllMocks();
 });
 
