@@ -56,9 +56,42 @@ test('renders the shell', () => {
   const playhead = $('[data-ruler]'); // the timeline's ruler is the playhead: no second slider in the toolbar
   expect([playhead.getAttribute('role'), playhead.getAttribute('aria-valuemin'), playhead.getAttribute('aria-valuemax')]).toEqual(['slider', '0', '30']);
   expect(root.querySelector('.toolbar input[type="range"]')).toBeNull();
-  expect(root.querySelectorAll('.columns > *').length).toBe(3);
+  expect(root.querySelectorAll('.columns > aside, .columns > section').length).toBe(3);
   expect($<HTMLButtonElement>('[data-action="undo"]').disabled).toBe(true);
   expect(app.ui()).toEqual({ selection: [], time: 0, frame: 'design' });
+});
+
+test('the toolbar: menus for the file, the video and the export; one Add group; Save stays out, to show what is unsaved', () => {
+  mount();
+  /** The popover a menu button opens, and the actions and fields in it. */
+  const menu = (name: string) => {
+    const pop = $(`#${$(`.toolbar button[data-menu="${name}"]`).getAttribute('popovertarget')}`);
+    expect(pop.hasAttribute('popover'), name).toBe(true);
+    return [...pop.querySelectorAll<HTMLElement>('[data-action], [data-field]')].map(e => e.dataset.action ?? e.dataset.field);
+  };
+  expect(menu('file')).toEqual(['new', 'open']);
+  expect(menu('video')).toEqual(['reference-file', 'reference-url']);
+  expect(menu('export')).toEqual(['base-url', 'export']);
+  expect($('[data-action="save"]').closest('[popover]')).toBeNull();
+  expect($('[data-menu="video"]').textContent!.trim()).toBe('Video');
+  const add = $('.toolbar [role="group"][aria-label="Add a layer"]');
+  expect([...add.querySelectorAll('button')].map(b => [b.dataset.action, b.textContent!.trim()])).toEqual([
+    ['add-text', 'Text'], ['add-box', 'Box'], ['add-image', 'Image'], ['add-card', 'Question'], ['add-marquee', 'Marquee'],
+  ]);
+});
+
+test('an empty project asks for the reference video on the canvas', async () => {
+  mount({ probeVideo: async () => ({ width: 1280, height: 720, duration: 20 }) });
+  const start = () => root.querySelector('.canvas-start');
+  expect(start()!.textContent).toMatch(/reference video/i);
+  change('[data-field="start-reference-url"]', 'https://cdn.example/v.mp4');
+  await vi.waitFor(() => expect(app.store.state.reference?.url).toBe('https://cdn.example/v.mp4'));
+  expect(start()).toBeNull();
+  expect($('[data-menu="video"]').textContent!.trim()).toBe('Video: v.mp4');
+  app.destroy(); root.remove();
+  mount();
+  click('add-box'); // something on the canvas: no longer empty
+  expect(start()).toBeNull();
 });
 
 test('the font menu offers the curated fonts', () => {

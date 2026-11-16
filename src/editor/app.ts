@@ -1,6 +1,6 @@
 // The editor shell (§6.1): toolbar, three columns, open/save, shortcuts. It owns the store (the project,
 // undoable) and the Ui (selection, playhead, frame size: not undoable), and redraws on a change of either.
-import { html, nothing, render } from 'lit-html';
+import { html, nothing, render, type TemplateResult } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import { exportBundle } from '../export/export';
 import { zip } from '../export/zip';
@@ -134,6 +134,19 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     timelineHeight = Math.round(Math.max(48, Math.min(h, window.innerHeight * 0.7)));
     draw();
   };
+  /** A toolbar button and the popover it opens under itself (light-dismissed). A button pressed inside closes it. */
+  const menu = (name: string, label: string, body: TemplateResult) => html`
+    <button data-menu=${name} popovertarget="menu-${name}" aria-haspopup="true">${label}</button>
+    <div class="menu" id="menu-${name}" popover
+      @toggle=${(e: Event) => {
+        if ((e as Event & { newState?: string }).newState !== 'open') return;
+        const at = root.querySelector(`[popovertarget="menu-${name}"]`)!.getBoundingClientRect();
+        const pop = e.target as HTMLElement;
+        Object.assign(pop.style, { top: `${at.bottom + 4}px`, left: `${Math.max(8, Math.min(at.left, window.innerWidth - pop.offsetWidth - 8))}px` });
+      }}
+      @click=${(e: Event) => { if ((e.target as Element).closest('button')) (e.currentTarget as HTMLElement & { hidePopover?: () => void }).hidePopover?.(); }}>
+      ${body}
+    </div>`;
   const timelineEdge = () => html`
     <div class="tl-resize" role="separator" aria-orientation="horizontal" aria-label="Timeline height" tabindex="0"
       aria-valuenow=${timelineHeight ?? nothing}
@@ -517,28 +530,30 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
         <input class="name" data-field="name" aria-label="Project name" .value=${p.name}
           @change=${(e: Event) => store.commit(q => ({ ...q, name: value(e).trim() || 'Untitled' }))}>
         <div class="group">
-          <button data-action="new" @click=${newProject}>New</button>
-          <button data-action="open" @click=${run(open)}>Open</button>
-          <button data-action="save" class=${dirty() ? 'primary' : ''} @click=${run(save)}>Save</button>
+          ${menu('file', 'File', html`
+            <button data-action="new" @click=${newProject}>New</button>
+            <button data-action="open" @click=${run(open)}>Open…</button>`)}
+          <button data-action="save" class=${dirty() ? 'primary' : ''} title=${dirty() ? 'Unsaved changes' : ''} @click=${run(save)}>Save</button>
         </div>
         <div class="group">
           <button data-action="undo" ?disabled=${!store.canUndo} @click=${() => store.undo()}>Undo</button>
           <button data-action="redo" ?disabled=${!store.canRedo} @click=${() => store.redo()}>Redo</button>
         </div>
-        <div class="group">
-          <button data-action="add-text" @click=${() => add('text')}>Add text</button>
-          <button data-action="add-box" @click=${() => add('box')}>Add box</button>
-          <button data-action="add-image" @click=${run(addImage)}>Add image</button>
-          <button data-action="add-card" @click=${() => add('card')}>Add question</button>
-          <button data-action="add-marquee" @click=${() => add('marquee')}>Add marquee</button>
+        <div class="group" role="group" aria-label="Add a layer">
+          <span class="group-label" aria-hidden="true">Add</span>
+          <button data-action="add-text" @click=${() => add('text')}>Text</button>
+          <button data-action="add-box" @click=${() => add('box')}>Box</button>
+          <button data-action="add-image" @click=${run(addImage)}>Image</button>
+          <button data-action="add-card" @click=${() => add('card')}>Question</button>
+          <button data-action="add-marquee" @click=${() => add('marquee')}>Marquee</button>
         </div>
         <div class="group">
-          <button data-action="reference-file" @click=${run(referenceFile)}>Reference video</button>
-          <input class="url" type="url" data-field="reference-url" aria-label="Reference video URL" placeholder="or an MP4 URL"
-            .value=${r?.url ?? ''} @change=${(e: Event) => run(() => referenceUrl(value(e).trim()))()}>
+          ${menu('video', r ? `Video: ${r.name}` : 'Video', html`
+            <p class="menu-note">The ad's video, to place the overlay on and preview with.</p>
+            <button data-action="reference-file" @click=${run(referenceFile)}>Pick a video file…</button>
+            <input class="url" type="url" data-field="reference-url" aria-label="Reference video URL" placeholder="or paste an MP4 URL"
+              .value=${r?.url ?? ''} @change=${(e: Event) => run(() => referenceUrl(value(e).trim()))()}>`)}
           ${r && videoUrl() === null ? html`<span class="hint">Pick ${r.name} again to see it</span>` : nothing}
-        </div>
-        <div class="group">
           <select data-field="frame" aria-label="Frame size" @change=${(e: Event) => setUi({ frame: value(e) as FrameSize })}>
             <option value="design" ?selected=${ui.frame === 'design'} .selected=${ui.frame === 'design'}>Design ${p.creative.frame.width}×${p.creative.frame.height}</option>
             ${Object.entries(FRAME_SIZES).map(([k, s]) => html`<option value=${k} ?selected=${ui.frame === k} .selected=${ui.frame === k}>${s.label} ${s.width}×${s.height}</option>`)}
@@ -550,15 +565,27 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
           <label class="check"><input type="checkbox" data-field="refuse" .checked=${refusing}
             @change=${(e: Event) => { refusing = (e.target as HTMLInputElement).checked; preview?.refuse(refusing); }}>Refusing player</label>
         </div>
-        <div class="group">
-          <input class="url" type="url" data-field="base-url" aria-label="Base URL" title="Base URL: where the exported files will be hosted"
-            placeholder="https://cdn.example/campaign/" .value=${live(p.baseUrl)} @change=${changeBaseUrl}>
-          <button data-action="export" ?disabled=${!p.tags.length || !p.baseUrl || exporting}
-            title=${!p.tags.length ? 'Add a tag to export' : !p.baseUrl ? 'Set the base URL to export' : ''} @click=${exportZip}>${exporting ? 'Exporting…' : 'Export'}</button>
+        <div class="group end">
+          ${menu('export', exporting ? 'Exporting…' : 'Export', html`
+            <label class="field stack"><span>Hosted at: the URL the exported files will be served from</span>
+              <input class="url" type="url" data-field="base-url" aria-label="Base URL"
+                placeholder="https://cdn.example/campaign/" .value=${live(p.baseUrl)} @change=${changeBaseUrl}></label>
+            ${!p.tags.length ? html`<p class="menu-note">Add a tag first: a tag is one place the ad runs.</p>` : nothing}
+            <button data-action="export" class="primary" ?disabled=${!p.tags.length || !p.baseUrl || exporting}
+              title=${!p.tags.length ? 'Add a tag to export' : !p.baseUrl ? 'Set the base URL to export' : ''} @click=${exportZip}>${exporting ? 'Exporting…' : 'Export'}</button>`)}
         </div>
       </header>
       ${ui.preview ? html`<ol class="preview-log" aria-label="What the player did">${previewLog.map(line => html`<li>${line}</li>`)}</ol>` : nothing}
       <main class="columns" ?inert=${behind}>
+        ${p.reference || p.creative.layers.length || ui.preview ? nothing : html`
+          <div class="canvas-start">
+            <div class="canvas-start-card" role="group" aria-label="Start with the reference video">
+              <p><strong>Start with the reference video</strong><br>The ad's video, to place the overlay on and preview with.</p>
+              <button class="primary" data-action="start-reference-file" @click=${run(referenceFile)}>Pick a video file…</button>
+              <input class="url" type="url" data-field="start-reference-url" aria-label="Reference video URL" placeholder="or paste an MP4 URL"
+                @change=${(e: Event) => run(() => referenceUrl(value(e).trim()))()}>
+            </div>
+          </div>`}
         ${ui.error === undefined ? nothing : html`
           <div class="error" role="alert">
             <span>${ui.error}</span>

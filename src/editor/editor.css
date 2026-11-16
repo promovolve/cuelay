@@ -44,6 +44,29 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .toolbar .group { display: flex; align-items: center; gap: 4px; }
 .toolbar .url { width: 170px; }
 .toolbar .hint { color: var(--guide); }
+.toolbar .group.end { margin-left: auto; }
+.toolbar .group-label { color: var(--muted); margin-right: 2px; }
+/* A menu button: its popover opens under it (app.ts places it), in the top layer, and closes on an outside press. */
+[data-menu]::after { content: '▾'; margin-left: 5px; color: var(--muted); font-size: 10px; }
+.cuelay-editor .menu {
+  position: fixed; inset: auto; margin: 0; min-width: 200px; max-width: 320px; padding: 8px; box-sizing: border-box;
+  flex-direction: column; align-items: stretch; gap: 6px;
+  background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 32px rgb(0 0 0 / .5);
+}
+.cuelay-editor .menu:popover-open { display: flex; }
+.menu > button:not(.primary) { text-align: left; }
+.menu .url { width: 100%; box-sizing: border-box; }
+.menu-note { margin: 0; color: var(--muted); font-size: 12px; }
+
+/* An empty project: a card over the canvas column asking for the reference video. */
+.canvas-start { position: absolute; grid-column: 2 / 3; grid-row: 1 / 2; inset: 0; display: grid; place-items: center; z-index: 5; pointer-events: none; }
+.canvas-start-card {
+  pointer-events: auto; display: flex; flex-direction: column; gap: 8px; width: min(320px, calc(100% - 32px)); padding: 16px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 32px rgb(0 0 0 / .5);
+}
+.canvas-start-card p { margin: 0 0 4px; color: var(--muted); line-height: 1.5; }
+.canvas-start-card strong { color: var(--text); font-size: 14px; }
+.canvas-start-card .url { width: 100%; box-sizing: border-box; }
 
 /* A message floats over the top of the work, so nothing under it moves when it comes and goes. */
 .error {
