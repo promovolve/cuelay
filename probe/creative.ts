@@ -5,7 +5,7 @@ import type { Dimensions, EnvironmentData } from '../src/protocol/messages';
 type Step = { step: string; ok: boolean; errorCode?: number; message?: string; ms: number; extra?: unknown };
 const report: {
   ua: string; env?: EnvironmentData; adParameters?: string; steps: Step[];
-  timeupdate: { count: number; meanIntervalMs?: number }; resizes: unknown[]; inbound: string[];
+  timeupdate: { count: number; meanIntervalMs?: number }; resizes: unknown[]; inbound: string[]; pace?: unknown[];
 } = { ua: navigator.userAgent, steps: [], timeupdate: { count: 0 }, resizes: [], inbound: [] };
 
 const out = document.getElementById('out')!;
@@ -44,7 +44,63 @@ async function step(name: string, fn: () => Promise<{ ok: boolean; errorCode?: n
   await wait(1500);
 }
 
+/**
+ * ?probe=pace: can a shrink have a pace? The video goes to 60 % (top-right) in 12 resizes over ~0.5 s and back,
+ * first each awaited before the next, then sent on a timer without waiting. Times are Date.now(), to line up
+ * with the host page's per-frame log of the video's size (window.cuelaySizes).
+ */
+async function pace() {
+  const env = session.env!.environmentData;
+  const v = env.videoDimensions;
+  const c = env.creativeDimensions;
+  const at = (k: number): Dimensions => {
+    const width = Math.round(v.width * (1 - 0.4 * k));
+    const height = Math.round(v.height * (1 - 0.4 * k));
+    return { x: c.width - width, y: 0, width, height };
+  };
+  const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+  const N = Number(new URLSearchParams(location.search).get('steps')) || 12; // ?steps=30: about one a frame
+  const gap = 500 / N;
+  const marks: unknown[] = (report.pace = []);
+  const send = async (name: string, k: number) => {
+    const sent = Date.now();
+    const r = await session.request('Creative:requestResize', { mediaDimensions: at(k), creativeDimensions: c } as never);
+    marks.push({ name, width: at(k).width, sent, ms: Date.now() - sent, ok: r.ok, ...(r.ok ? {} : { errorCode: r.errorCode, message: r.message }) });
+    show();
+  };
+  const awaited = async (label: string, ks: number[]) => {
+    marks.push({ name: `${label} start`, at: Date.now() });
+    for (const k of ks) {
+      const t0 = Date.now();
+      await send(label, k);
+      const left = gap - (Date.now() - t0);
+      if (left > 0) await wait(left);
+    }
+    marks.push({ name: `${label} end`, at: Date.now() });
+  };
+  const timed = async (label: string, ks: number[]) => {
+    marks.push({ name: `${label} start`, at: Date.now() });
+    const all: Promise<void>[] = [];
+    for (const k of ks) { all.push(send(label, k)); await wait(gap); }
+    await Promise.all(all);
+    marks.push({ name: `${label} end`, at: Date.now() });
+  };
+  const down = Array.from({ length: N }, (_, i) => ease((i + 1) / N));
+  const back = Array.from({ length: N }, (_, i) => ease((N - 1 - i) / N));
+  await awaited('awaited shrink', down);
+  await wait(2000);
+  await awaited('awaited restore', back);
+  await wait(2000);
+  await timed('timed shrink', down);
+  await wait(2000);
+  await timed('timed restore', back);
+  await wait(2000);
+  console.log('CUELAY_PACE ' + JSON.stringify(marks));
+  await step('requestSkip', () => session.request('Creative:requestSkip', {}));
+}
+
 async function run() {
+  if (new URLSearchParams(location.search).get('probe') === 'pace') return pace();
   const env = session.env!.environmentData;
   const v = env.videoDimensions;
   const c = env.creativeDimensions;

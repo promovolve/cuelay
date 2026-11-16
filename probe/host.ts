@@ -29,6 +29,20 @@ setInterval(() => {
 
 // ?vpaid=enabled|insecure|disabled (default: leave IMA's default). SIMID support may hinge on it.
 const params = new URLSearchParams(location.search);
+
+// ?probe=pace: every frame's size of the player's videos, when it changes, on Date.now() (window.cuelaySizes).
+if (params.get('probe') === 'pace') {
+  const sizes: { at: number; size: string }[] = ((window as any).cuelaySizes = []);
+  let last = '';
+  const sample = () => {
+    const size = [...$('player').querySelectorAll('video')]
+      .map(v => { const r = v.getBoundingClientRect(); return `${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.width)}x${Math.round(r.height)}`; })
+      .join(' | ');
+    if (size !== last && sizes.length < 5000) sizes.push({ at: Date.now(), size: (last = size) });
+    requestAnimationFrame(sample);
+  };
+  requestAnimationFrame(sample);
+}
 const vpaid = params.get('vpaid')?.toUpperCase();
 if (vpaid) google.ima.settings.setVpaidMode(google.ima.ImaSdkSettings.VpaidMode[vpaid]);
 log(`vpaidMode ${google.ima.settings.getVpaidMode()} (${vpaid ?? 'default'})`);

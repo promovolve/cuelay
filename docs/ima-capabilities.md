@@ -133,6 +133,31 @@ Run 1 clicked the CTA and then Skip; run 2 watched to the end.
 | 7 | Verification / Viewable | ✅ IMA requested the copied OMID `JavaScriptResource` (`omid.js`). ⚠️ `Viewable` was never requested in either run (copied anyway) |
 | 8 | Overlay | ✅ as in plan 2: shrink 6.84–12.84 s, pause card 15.80–23.80 s (8 s cap), extend end card 5 s after `complete`, then allAdsCompleted |
 
+## Shrink pace: stepped `requestResize` — Chrome 157 desktop — IMA SDK 3.799.0 — 2026-11-16
+
+**Question.** Can a shrink have a pace? IMA applies one `requestResize` at once, and the creative can't
+animate the player's `<video>`. The only way is many resizes in a row. Does IMA keep up, or does it lag,
+stutter or refuse?
+
+**Probe:** `probe/index.html?probe=pace` (`&steps=N`, default 12). The probe:
+- shrinks the video to 60 % (top-right) and back, in N resizes over about 0.5 s, with ease-in-out;
+- runs this twice: first with each request awaited before the next, then sent on a timer without waiting;
+- has the host page log the ad `<video>`'s rect on every animation frame where it changes (`window.cuelaySizes`).
+
+| Run | Requests | Refused | Reply time | What was shown |
+|---|---|---|---|---|
+| 12 steps, awaited and timed, shrink and restore | 48 | 0 | 0–49 ms | Each phase showed 12 sizes over about 504 ms, one every 16–86 ms (mostly 30–50 ms). Each size was exactly the one asked for, in order: 636 → 626 → 608 → … → 384 wide, x moving 20 → 272. |
+| 30 steps (about one per frame), awaited and timed | 120 | 0 | 0–13 ms | Each phase showed 28–30 sizes over 505–597 ms, 14–56 ms apart. Every phase ended at exactly 384×216 or 640×360. Two restore steps landed in the same frame, so their middle size was never painted. |
+
+No `Player:resize` was sent, and the console showed no errors. The ad played to `requestSkip` as usual.
+
+**What this means.** On Chrome desktop, a paced shrink is possible: IMA follows a stream of resizes frame by
+frame, with no refusals and no lag that builds up. The timed variant is as good as the awaited one, so a
+step needn't wait for the previous reply.
+
+**Not run yet.** Safari desktop, and iOS with `?iosplayback=own`. iOS under IMA's defaults refuses every
+resize anyway (1203), so a paced shrink there falls back like a refused one.
+
 ## Local testing: Chrome Local Network Access
 
 Chrome blocks IMA's iframe (`imasdk.googleapis.com`, a public origin) from fetching
