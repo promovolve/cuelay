@@ -3,7 +3,7 @@
 import { html, nothing, render } from 'lit-html';
 import type { Layer, PlayerEvent } from '../creative/creative';
 import type { Project } from '../project/project';
-import { eventWindow, setTiming, tenth, updateEvent } from './actions';
+import { eventName, eventWindow, setTiming, tenth, updateEvent } from './actions';
 import type { Ui } from './app';
 import type { Store } from './store';
 
@@ -57,11 +57,11 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
       const beyond = e.type !== 'extend' && past(eventWindow(store.state, e));
       return html`
         <div class="tl-event ${e.type === 'extend' ? 'tl-extend' : ''} ${ui.event === e.id ? 'selected' : ''}" data-event=${e.id} ?data-beyond=${beyond}
-          role="button" tabindex="0" title=${beyond ? 'Past the end of the video' : e.type}
+          role="button" tabindex="0" title=${beyond ? `${eventName(e)}: past the end of the video` : eventName(e)} aria-label=${eventName(e)}
           style=${e.type === 'extend' ? 'right:0px' : span(eventWindow(store.state, e))}
           @keydown=${(key: KeyboardEvent) => { if (key.key === 'Enter') selectEvent(e.id); }}>${e.type === 'extend'
             ? `+${e.by} s` // its length is set in the properties, and it sits at the end
-            : html`${e.type}<i data-edge="in"></i><i data-edge="out"></i>`}</div>`;
+            : html`${eventName(e)}<i data-edge="in"></i><i data-edge="out"></i>`}</div>`;
     };
     const row = (l: Layer) => {
       const t = l.timing;

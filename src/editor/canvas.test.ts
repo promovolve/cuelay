@@ -379,6 +379,44 @@ test('a layer bound to a Player event shows, and can be pressed, only during the
   expect(phase()).toBe('after');
 });
 
+describe('player events at the playhead', () => {
+  /** shrink-1 at 5 s for 3 s, 60 % top right; pause-2 at 10 s for 3 s. */
+  function withEvents(): Project {
+    let p = project();
+    for (const [type, at] of [['shrink', 5], ['pause', 10]] as const) {
+      const r = addEvent(p, type, at);
+      if ('error' in r) throw new Error(r.error);
+      p = r.project;
+    }
+    return { ...p, creative: { ...p.creative, events: p.creative.events.map(e => (e.type === 'shrink' ? { ...e, corner: 'top-right' } : e)) } };
+  }
+  const backdrop = () => host.querySelector<HTMLVideoElement>('.cuelay-backdrop')!;
+  const rect = () => { const s = backdrop().style; return [s.left, s.top, s.width, s.height]; };
+  const note = () => host.querySelector('.cuelay-player')?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+  const at = (time: number, over: Partial<Ui> = {}) => { ui = { ...ui, time, ...over }; canvas.update(); };
+
+  test('inside a shrink the video is drawn where the player puts it, and the canvas says so', () => {
+    mount(withEvents());
+    expect([rect(), note()]).toEqual([['', '', '', ''], null]);
+    at(6);
+    expect(rect()).toEqual(['256px', '0px', '384px', '216px']);
+    expect(note()).toBe('Shrink 1: the video at 60%, top right');
+    at(8.5);
+    expect([rect(), note()]).toEqual([['', '', '', ''], null]);
+    at(11);
+    expect(note()).toBe('Pause 2: the video paused');
+  });
+
+  test('a frame size shrinks the video within that frame; the preview leaves the canvas alone', () => {
+    mount(withEvents(), { frame: 'vertical' });
+    at(6);
+    const f = FRAME_SIZES.vertical;
+    expect(rect()).toEqual([`${f.width - Math.round(f.width * 0.6)}px`, '0px', `${Math.round(f.width * 0.6)}px`, `${Math.round(f.height * 0.6)}px`]);
+    at(6, { preview: true });
+    expect([rect(), note()]).toEqual([['', '', '', ''], null]);
+  });
+});
+
 test('a selected card shows its thank-you while ui.thanks is on', () => {
   let p = addLayer(project(), 'card').project;
   p = updateLayer(p, 'card-3', l => ({ ...l, content: { ...l.content, thanks: 'Thank you!' } as typeof l.content }));

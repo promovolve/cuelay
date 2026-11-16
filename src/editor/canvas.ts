@@ -2,13 +2,13 @@
 // by the runtime's Stage (one render path); this file adds the backdrop, the selection overlay and the
 // pointer gestures. A gesture is one undo step: the first move commits, the rest replace.
 import { html, nothing, render } from 'lit-html';
-import type { Box, Creative, Layer } from '../creative/creative';
+import type { Box, Corner, Creative, Layer, PlayerEvent } from '../creative/creative';
 import { fontFile, type CuratedFont } from '../fonts/catalogue';
 import { usedFonts } from '../fonts/export-fonts';
 import type { Project } from '../project/project';
 import { Stage } from '../runtime/stage';
 import { layerPhase, windowPhase, type Phase } from '../runtime/timing';
-import { eventWindow, MIN_SIZE, moveLayers, setBox } from './actions';
+import { eventName, eventWindow, MIN_SIZE, moveLayers, setBox } from './actions';
 import type { FrameSize, Ui } from './app';
 import { pressSelection, toggleSelection } from './groups';
 import { snap, type Guide, type Rect } from './snap';
@@ -58,6 +58,25 @@ export function shownCreative(c: Creative, assetUrl: (path: string) => string, f
     ],
     layers: c.layers.map(l => (l.content.kind === 'image' ? { ...l, content: { ...l.content, src: url(l.content.src) } } : l)),
   };
+}
+
+/** Where a shrink puts the video in a frame of `size`, as the runtime asks the player to (player-track.ts). */
+function shrunk(size: { width: number; height: number }, scale: number, corner: Corner): Rect {
+  const width = Math.round(size.width * scale);
+  const height = Math.round(size.height * scale);
+  return { x: corner.endsWith('right') ? size.width - width : 0, y: corner.startsWith('bottom') ? size.height - height : 0, width, height };
+}
+
+/** One line on what a Player event does while the playhead is inside it. */
+function playerNote(e: PlayerEvent): string {
+  const name = eventName(e);
+  switch (e.type) {
+    case 'shrink': return `${name}: the video at ${Math.round(e.scale * 100)}%, ${e.corner.replace('-', ' ')}`;
+    case 'pause': return `${name}: the video paused`;
+    case 'mute': return `${name}: the sound off`;
+    case 'fullscreen': return `${name}: the player asked to go fullscreen`;
+    case 'extend': return `${name}: the ad kept on after the video`;
+  }
 }
 
 /** Sizes `el` to `size` and scales and centres it in `host`; returns the scale. A host with no size yet (or in a test DOM) shows it 1:1. */
@@ -159,6 +178,13 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     const ghosts = new Set(selected.filter(l => !visible(l)).map(l => l.id));
     for (const el of stageRoot.querySelectorAll<HTMLElement>('.cuelay-layer[data-layer]')) el.toggleAttribute('data-ghost', ghosts.has(el.dataset.layer!));
     for (const l of p.creative.layers) if (l.content.kind === 'card') stage!.thank(l.id, !!ui.thanks && selected.includes(l));
+
+    // What the player is doing at the playhead (granted, as in the editor): a shrink moves the video.
+    const playing = ui.preview ? [] : p.creative.events.filter(e => e.type !== 'extend' && eventPhase(e.id) === 'on');
+    const shrink = playing.find(e => e.type === 'shrink');
+    const r = shrink?.type === 'shrink' ? shrunk(size, shrink.scale, shrink.corner) : undefined;
+    Object.assign(video.style, r ? { left: `${r.x}px`, top: `${r.y}px`, width: `${r.width}px`, height: `${r.height}px` } : { left: '', top: '', width: '', height: '' });
+    video.toggleAttribute('data-shrunk', !!r);
     render(html`
       ${selected.map(l => html`
         <div class="cuelay-outline" data-selected=${l.id} ?data-ghost=${ghosts.has(l.id)}
@@ -167,6 +193,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
           ${ghosts.has(l.id) ? html`<span class="cuelay-when">${shownWhen(l)}</span>` : nothing}
         </div>`)}
       ${guides.map(g => html`<div class="cuelay-guide" data-axis=${g.axis} data-at=${g.at} style="${g.axis === 'x' ? 'left' : 'top'}:${g.at}px"></div>`)}
+      ${playing.length ? html`<div class="cuelay-player">${playing.map(e => html`<p>${playerNote(e)}</p>`)}</div>` : nothing}
     `, overlay);
   }
 

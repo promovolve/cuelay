@@ -420,8 +420,7 @@ const options = (name: string) => [...field<HTMLSelectElement>(name).options].ma
 
 test('event properties: at, duration, scale, corner, fallback; an overlap is refused on the field', () => {
   mount(bindLayer(withEvents(), 'box-2', 'pause-2'), [], 'shrink-3');
-  expect($('.props-title').textContent).toMatch(/shrink/);
-  expect($('.props-title').textContent).toMatch(/shrink-3/);
+  expect($('.props-title').textContent!.trim()).toBe('Shrink 3'); // its name, not its id
   expect(['at', 'duration', 'scale', 'corner', 'fallback'].map(f => field(f).value)).toEqual(['8', '3', '60', 'top-left', 'showAnyway']);
   expect([field('at').step, field('duration').step]).toEqual(['0.1', '0.1']);
   expect(has('by')).toBe(false);
@@ -500,7 +499,8 @@ test('delete event', () => {
 
 test('timing select binds a layer to an event and back', () => {
   mount(withEvents(), ['box-2']);
-  expect(options('timing')).toEqual(['Timeline', 'With pause at 4 s', 'With pause at 10 s', 'With shrink at 8 s', 'With extend (+5 s)']);
+  // By the event's name, which stays put when the event moves.
+  expect(options('timing')).toEqual(['Timeline', 'With Pause 1', 'With Pause 2', 'With Shrink 3', 'With Extend 4']);
   expect(field('timing').value).toBe('');
   change('timing', 'pause-1');
   expect(layer('box-2').timing).toEqual({ event: 'pause-1' });

@@ -194,7 +194,7 @@ test('an extend has no edges; the other events have both', () => {
   mount(r.project);
   expect($(ev(r.id)).querySelector('[data-edge]')).toBeNull();
   expect([...$(ev('pause-1')).querySelectorAll('[data-edge]')].map(i => (i as HTMLElement).dataset.edge)).toEqual(['in', 'out']);
-  expect($(ev('pause-1')).textContent!.trim()).toBe('pause');
+  expect($(ev('pause-1')).textContent!.trim()).toBe('Pause 1');
 });
 
 test('an event edge snaps to the playhead within 6 px', () => {
@@ -273,7 +273,7 @@ test('an event past the end of the video is flagged', () => {
   mount(setReference(project(), { name: 'v', width: 640, height: 360, duration: 8 }));
   expect($(ev('pause-1')).hasAttribute('data-beyond')).toBe(false);
   expect($(ev('pause-2')).hasAttribute('data-beyond')).toBe(true);
-  expect($(ev('pause-2')).title).toBe('Past the end of the video');
+  expect($(ev('pause-2')).title).toBe('Pause 2: past the end of the video');
 });
 
 test('what lies past the end of a shorter video is still drawn on the track', () => {

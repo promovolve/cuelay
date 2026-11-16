@@ -198,6 +198,13 @@ export function eventProblem(p: Project, e: PlayerEvent): string | undefined {
 }
 
 /** A 3 s event at `at` (moved back to fit before the end); an extend adds 5 s. */
+/** "Pause 2": what the editor calls an event. Its time changes as it moves; its name does not. */
+export function eventName(e: PlayerEvent): string {
+  const type = e.type[0].toUpperCase() + e.type.slice(1);
+  const n = new RegExp(`^${e.type}-(\\d+)$`).exec(e.id);
+  return `${type} ${n ? n[1] : e.id}`;
+}
+
 export function addEvent(p: Project, type: PlayerEvent['type'], at: number): { project: Project; id: string } | { error: string } {
   const { events, duration: length } = p.creative;
   const id = `${type}-${nextNumber(events)}`;

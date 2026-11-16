@@ -7,7 +7,7 @@ import { PRESETS, type Box, type BoxStyle, type Content, type Corner, type Fallb
 import { CURATED } from '../fonts/catalogue';
 import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
-import { bindLayer, deleteEvent, setBox, updateEvent, updateLayer } from './actions';
+import { bindLayer, deleteEvent, eventName, setBox, updateEvent, updateLayer } from './actions';
 import type { Ui } from './app';
 import { wholeGroup } from './groups';
 import type { PanelEvents } from './layers-panel';
@@ -102,7 +102,7 @@ function textControls(s: TextStyle, text: (s: Partial<TextStyle>) => void, align
     ${align ? select('align', 'Align', s.align, ALIGN, v => text({ align: v as TextStyle['align'] })) : nothing}`;
 }
 
-const eventLabel = (e: PlayerEvent): string => (e.type === 'extend' ? `With extend (+${e.by} s)` : `With ${e.type} at ${e.at} s`);
+const eventLabel = (e: PlayerEvent): string => `With ${eventName(e)}`;
 
 function eventPanel(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResult {
   /** Commits the change, or returns why the event can't be like that (an overlap, past the end). */
@@ -113,7 +113,7 @@ function eventPanel(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResult
   };
   const bound = p.creative.layers.filter(l => 'event' in l.timing && l.timing.event === e.id);
   return html`
-    <h2 class="props-title"><span>${e.type}</span><small>${e.id}</small></h2>
+    <h2 class="props-title"><span>${eventName(e)}</span></h2>
     ${section('Player event', html`
       ${e.type === 'extend' ? number('by', 'Adds (s)', e.by, { min: 0.1, max: 30, step: 0.1 }, n => set(x => (x.type === 'extend' ? { ...x, by: n } : x))) : html`
         <div class="pair">
