@@ -63,10 +63,11 @@ export class PlayerTrack {
     }
   }
 
-  /** Ends a granted pause early (its card was answered). Anything else: no-op. */
+  /** Ends a granted pause, or an extend whose layers are showing, early (its card was answered). Anything else: no-op. */
   resume(id: string): void {
     const entry = this.entries.get(id);
-    if (this.destroyed || !entry || entry.e.type !== 'pause' || entry.state !== 'active') return;
+    if (this.destroyed || !entry || entry.state !== 'active') return;
+    if (entry.e.type !== 'pause' && !(entry.e.type === 'extend' && entry.ended)) return;
     entry.state = 'done';
     this.endRequest(entry);
   }
@@ -78,6 +79,7 @@ export class PlayerTrack {
       if (e.type !== 'extend' || entry.state !== 'active' || entry.ended) continue;
       entry.ended = true;
       this.after(e.by, () => {
+        if (entry.state !== 'active') return; // answered already
         entry.state = 'done';
         this.endRequest(entry);
       });

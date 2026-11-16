@@ -234,6 +234,25 @@ test('extend: requests at the first tick, shows after the video ends, then stops
   expect(sent('Creative:requestStop')).toHaveLength(1);
 });
 
+test('resume ends a showing extend early (its card was answered), once; before the video ends it does nothing', async () => {
+  const { track, sent } = await setup([extend()]);
+  track.tick(0);
+  await flush();
+  track.resume('x');
+  await flush();
+  expect(sent('Creative:requestStop')).toHaveLength(0); // its layers aren't showing yet
+  expect(track.phase('x', 29)).toBe('before');
+  track.ended();
+  await vi.advanceTimersByTimeAsync(1000);
+  track.resume('x');
+  track.resume('x');
+  await flush();
+  expect(sent('Creative:requestStop')).toHaveLength(1);
+  expect(track.phase('x', 30)).toBe('after');
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(sent('Creative:requestStop')).toHaveLength(1); // the by-timer sends no second stop
+});
+
 test('extend not allowed + showAnyway shows over the last `by` seconds', async () => {
   const { track, sent } = await setup([extend()], { variableDurationAllowed: false });
   track.tick(0);
