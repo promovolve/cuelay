@@ -717,3 +717,118 @@ describe('groups', () => {
     expect(root.querySelector('b')).toBeNull();
   });
 });
+
+describe('row drag', () => {
+  /** Layers `a b c d` (bottom to top), with `b` and `c` in group-1. The panel shows d [G: c b] a. */
+  function lettered(): Project {
+    const p = three();
+    const layers = [...'abcd'].map(id => ({ ...p.creative.layers[1], id, name: id }));
+    return { ...p, creative: { ...p.creative, layers }, groups: [{ id: 'group-1', name: 'G', layers: ['b', 'c'] }] };
+  }
+  const groupRow = () => $('.layers [data-group="group-1"]');
+  /** Every row is 20px tall from the top of the viewport, so clientY 5 is the upper half and 15 the lower. */
+  const stubRects = () => root.querySelectorAll('.layers li').forEach(li => {
+    li.getBoundingClientRect = () => ({ top: 0, height: 20, bottom: 20, left: 0, right: 100, width: 100, x: 0, y: 0, toJSON: () => ({}) });
+  });
+  function drag(type: string, el: Element, clientY = 0, types = ['text/plain']): Event {
+    const e = new Event(type, { bubbles: true, cancelable: true });
+    const data = { types, setData: vi.fn(), dropEffect: 'none', effectAllowed: 'all', files: [] };
+    Object.defineProperties(e, { dataTransfer: { value: data }, clientY: { value: clientY } });
+    el.dispatchEvent(e);
+    return e;
+  }
+  function dragOnto(source: Element, target: Element, clientY: number): void {
+    drag('dragstart', source);
+    drag('dragover', target, clientY);
+    drag('drop', target, clientY);
+    drag('dragend', source);
+  }
+  const marked = () => [...root.querySelectorAll<HTMLElement>('.drop-above, .drop-below')].map(li => `${li.dataset.layer ?? li.dataset.group} ${li.className.includes('drop-above') ? 'above' : 'below'}`);
+
+  test('rows are draggable', () => {
+    mount(lettered());
+    expect([...root.querySelectorAll('.layers li')].every(li => li.getAttribute('draggable') === 'true')).toBe(true);
+  });
+
+  test("dragging a row onto another's lower half moves it below, one undo step", () => {
+    mount(lettered());
+    stubRects();
+    const start = drag('dragstart', row('d'));
+    expect(start.defaultPrevented).toBe(false);
+    expect((start as unknown as { dataTransfer: { effectAllowed: string; setData: ReturnType<typeof vi.fn> } }).dataTransfer)
+      .toMatchObject({ effectAllowed: 'move' });
+    expect(drag('dragover', row('a'), 15).defaultPrevented).toBe(true);
+    drag('drop', row('a'), 15);
+    expect(ids()).toEqual(['d', 'a', 'b', 'c']);
+    expect(store.version).toBe(1);
+    store.undo();
+    expect(ids()).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  test('a layer dropped on a member joins its group', () => {
+    mount(lettered());
+    stubRects();
+    dragOnto(row('a'), row('c'), 5);
+    expect(ids()).toEqual(['b', 'c', 'a', 'd']);
+    expect(store.state.groups[0].layers).toContain('a');
+  });
+
+  test('a group row drags its whole group', () => {
+    mount(lettered());
+    stubRects();
+    dragOnto(groupRow(), row('d'), 5);
+    expect(ids()).toEqual(['a', 'd', 'b', 'c']);
+    expect(store.state.groups[0].layers).toEqual(['b', 'c']);
+  });
+
+  test('the indicator follows the pointer and clears on drop and on dragend', () => {
+    mount(lettered());
+    stubRects();
+    drag('dragstart', row('d'));
+    drag('dragover', row('a'), 5);
+    expect(marked()).toEqual(['a above']);
+    drag('dragover', row('a'), 15);
+    expect(marked()).toEqual(['a below']);
+    drag('dragover', groupRow(), 15);
+    expect(marked()).toEqual(['group-1 below']);
+    drag('drop', groupRow(), 15);
+    expect(marked()).toEqual([]);
+    drag('dragstart', row('d'));
+    drag('dragover', row('a'), 5);
+    drag('dragend', row('d'));
+    expect(marked()).toEqual([]);
+  });
+
+  test("a drag that starts on a row's button, or on a name being edited, does not start", () => {
+    mount(lettered());
+    stubRects();
+    row('d').querySelector('[data-action="up"]')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(drag('dragstart', row('d')).defaultPrevented).toBe(true);
+    expect(drag('dragover', row('a'), 15).defaultPrevented).toBe(false);
+    drag('drop', row('a'), 15);
+    const name = row('d').querySelector<HTMLInputElement>('.row-name')!;
+    name.readOnly = false;
+    name.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(drag('dragstart', row('d')).defaultPrevented).toBe(true);
+    expect(store.version).toBe(0);
+    row('d').dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(drag('dragstart', row('d')).defaultPrevented).toBe(false);
+  });
+
+  test('a file dragged over the panel is not taken as a row', () => {
+    mount(lettered());
+    stubRects();
+    expect(drag('dragover', row('a'), 15, ['Files']).defaultPrevented).toBe(false);
+    drag('drop', row('a'), 15, ['Files']);
+    expect(marked()).toEqual([]);
+    expect(store.version).toBe(0);
+  });
+
+  test('dropping a row on itself, or a group inside itself, commits nothing', () => {
+    mount(lettered());
+    stubRects();
+    dragOnto(row('d'), row('d'), 15);
+    dragOnto(groupRow(), row('b'), 5);
+    expect(store.version).toBe(0);
+  });
+});

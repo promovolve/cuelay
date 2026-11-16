@@ -6,7 +6,7 @@ import type { Layer } from '../creative/creative';
 import type { Group, Project } from '../project/project';
 import { deleteLayers, duplicateLayers, reorder, updateLayer } from './actions';
 import type { Ui } from './app';
-import { groupLayers, groupOf, pressSelection, renameGroup, reorderGroup, toggleSelection, ungroup, wholeGroup } from './groups';
+import { groupLayers, groupOf, moveRow, pressSelection, renameGroup, reorderGroup, toggleSelection, ungroup, wholeGroup, type Row } from './groups';
 
 export type PanelEvents = {
   select(ids: string[]): void;
@@ -19,6 +19,22 @@ export type PanelEvents = {
 };
 
 const KIND: Record<Layer['content']['kind'], string> = { text: 'T', box: 'B', image: 'I', card: 'Q', marquee: 'M' };
+
+// Row drag, after Promovolve's wireRowDrag. One drag at a time, so the source lives here from dragstart
+// to dragend, and an aborted drag leaves nothing behind.
+// ponytail: only the dragged row moves, not the whole selection; a group moves by its group row.
+let dragging: Row | undefined;
+let pressed: Element | null = null; // where the last press was, since dragstart fires on the row itself
+/** The row under a drag of a row; a drag of files from the computer never is one. */
+const rowOf = (e: DragEvent): HTMLElement | null =>
+  e.dataTransfer?.types.includes('Files') ? null : ((e.target as Element).closest?.<HTMLElement>('li[data-layer], li[data-group]') ?? null);
+const asRow = (li: HTMLElement): Row => (li.dataset.group ? { group: li.dataset.group } : { layer: li.dataset.layer! });
+const placeOf = (li: HTMLElement, e: DragEvent): 'above' | 'below' => {
+  const r = li.getBoundingClientRect();
+  return e.clientY < r.top + r.height / 2 ? 'above' : 'below';
+};
+const unmark = (e: Event): void =>
+  (e.currentTarget as HTMLElement).querySelectorAll('.drop-above, .drop-below').forEach(li => li.classList.remove('drop-above', 'drop-below'));
 
 export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult {
   const layers = [...p.creative.layers].reverse();
@@ -75,7 +91,7 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
         ${button(g.name, 'down', 'Send backward', '↓', reorderGroup(p, g.id, 'down') === p, () => on.commit(q => reorderGroup(q, g.id, 'down')))}
         ${button(g.name, 'ungroup', 'Ungroup', '⇲', false, () => on.commit(q => ungroup(q, g.id)))}`);
     return html`
-      <li data-group=${g.id} role="option" tabindex="0" aria-selected=${String(wholeGroup(p, ui.selection) === g)}
+      <li data-group=${g.id} role="option" tabindex="0" draggable="true" aria-selected=${String(wholeGroup(p, ui.selection) === g)}
         @click=${r.click} @dblclick=${rename} @keydown=${r.key}>${r.body}</li>`;
   };
   // Disabled where the action would change nothing: a grouped layer stops at its group's edges.
@@ -91,8 +107,40 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
         })}
         ${button(l.name, 'delete', 'Delete', '×', false, () => on.commit(q => deleteLayers(q, [l.id])))}`);
     return html`
-      <li data-layer=${l.id} class=${grouped ? 'in-group' : ''} role="option" tabindex="0" aria-selected=${String(ui.selection.includes(l.id))}
+      <li data-layer=${l.id} class=${grouped ? 'in-group' : ''} role="option" tabindex="0" draggable="true" aria-selected=${String(ui.selection.includes(l.id))}
         @click=${r.click} @dblclick=${rename} @keydown=${r.key}>${r.body}</li>`;
+  };
+
+  const drag = {
+    pointerdown: (e: Event) => { pressed = e.target as Element; },
+    dragstart: (e: DragEvent) => {
+      const li = rowOf(e);
+      if (!li || pressed?.closest('button, input:not([readonly])')) { e.preventDefault(); return; }
+      dragging = asRow(li);
+      e.dataTransfer?.setData('text/plain', li.dataset.layer ?? li.dataset.group!); // Firefox starts no drag without data
+      if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+    },
+    dragover: (e: DragEvent) => {
+      const li = rowOf(e);
+      if (!dragging || !li) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      const place = placeOf(li, e);
+      unmark(e);
+      li.classList.add(`drop-${place}`);
+    },
+    drop: (e: DragEvent) => {
+      const li = rowOf(e);
+      const source = dragging;
+      if (!source || !li) return;
+      e.preventDefault();
+      unmark(e);
+      dragging = undefined;
+      const target = asRow(li);
+      const place = placeOf(li, e);
+      if (moveRow(p, source, target, place) !== p) on.commit(q => moveRow(q, source, target, place));
+    },
+    dragend: (e: Event) => { dragging = undefined; unmark(e); },
   };
 
   // A group's layers are next to each other, so its row goes above the first of them.
@@ -101,7 +149,8 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
     <div class="layers-bar">
       <button data-action="group" title="Group the selected layers (Ctrl/⌘+G)" ?disabled=${ui.selection.length < 2} @click=${group}>Group</button>
     </div>
-    <ul class="layers-list" role="listbox" aria-multiselectable="true" aria-label="Layers">
+    <ul class="layers-list" role="listbox" aria-multiselectable="true" aria-label="Layers"
+      @pointerdown=${drag.pointerdown} @dragstart=${drag.dragstart} @dragover=${drag.dragover} @drop=${drag.drop} @dragend=${drag.dragend}>
       ${layers.map(l => {
         const g = groupOf(p, l.id);
         const head = g && g !== open ? groupRow(g) : '';
