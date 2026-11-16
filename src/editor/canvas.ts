@@ -237,6 +237,13 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   const visible = (l: Layer): boolean => l.band && 'event' in l.timing
     ? shrunkNow(store.state.creative.events.find(x => x.id === (l.timing as { event: string }).event))
     : layerPhase(l, o.ui().time, eventPhase) === 'on';
+  /** A band the layout gives a place: a corner band has none unless its shrink's layout is 'corner'. */
+  const placed = (l: Layer): boolean => {
+    if (l.band !== 'corner' || !('event' in l.timing)) return true;
+    const id = l.timing.event;
+    const e = store.state.creative.events.find(x => x.id === id);
+    return e?.type === 'shrink' && e.layout === 'corner';
+  };
   /** A selected layer is found and moved even outside its time: it shows dimmed, saying when it is shown. */
   /** What a press or the band can pick: shown now (or selected), and neither hidden nor locked. */
   const pressable = (l: Layer): boolean => {
@@ -309,6 +316,8 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
           ${selected.length === 1 && pressable(l) && !l.band ? HANDLES.map(h => html`<i data-handle=${h}></i>`) : nothing}
           ${ghosts.has(l.id) ? html`<span class="cuelay-when">${shownWhen(l)}</span>` : nothing}
         </div>`)}
+      ${ui.preview ? nothing : p.creative.layers.filter(l => l.band && !p.hidden?.includes(l.id) && placed(l) && visible(l)).map(l => html`
+        <span class="cuelay-band-name" style="left:${l.box.x}px;top:${l.box.y}px">${l.name}</span>`)}
       ${guides.map(g => html`<div class="cuelay-guide" data-axis=${g.axis} data-at=${g.at} style="${g.axis === 'x' ? 'left' : 'top'}:${g.at}px"></div>`)}
       ${playing.length ? html`<div class="cuelay-player">${playing.map(e => html`<p>${playerNote(e)}</p>`)}</div>` : nothing}
       ${typed && words ? html`<textarea class="cuelay-text-edit" aria-label="Text" spellcheck="false" .value=${words.text}

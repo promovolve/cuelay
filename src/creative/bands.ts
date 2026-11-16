@@ -3,12 +3,15 @@ import type { BandLayout, BandPiece, Corner, Creative, Layer } from './creative'
 /** A rectangle as fractions of the frame (0..1). */
 export type Frac = { x: number; y: number; w: number; h: number };
 
-/** One piece of the L the shrunk video leaves, `scale` = the video's share of the frame. */
+/**
+ * One piece of the L the shrunk video leaves, `scale` = the video's share of the frame. The corner piece
+ * has no size unless the layout gives it the corner: it waits, unseen, for that layout to come back.
+ */
 export function bandRect(piece: BandPiece, layout: BandLayout, corner: Corner, scale: number): Frac {
   const s = scale, u = 1 - scale;
   // Video top-left; the other corners mirror below.
   const r: Frac =
-    piece === 'corner' ? { x: s, y: s, w: u, h: u }
+    piece === 'corner' ? (layout === 'corner' ? { x: s, y: s, w: u, h: u } : { x: s, y: s, w: 0, h: 0 })
     : piece === 'vertical' ? { x: s, y: 0, w: u, h: layout === 'vertical' ? 1 : s }
     : { x: 0, y: s, w: layout === 'horizontal' ? 1 : s, h: u };
   return {

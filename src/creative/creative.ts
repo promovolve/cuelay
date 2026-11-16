@@ -137,10 +137,9 @@ function layer(v: unknown, p: string, shrinks: Map<string, BandLayout | undefine
     if (num(t.out, `${p}.timing.out`) <= start) fail(`${p}.timing`, 'out must be > in');
   }
   if (l.band !== undefined) {
-    const band = oneOf(l.band, BANDS, `${p}.band`);
-    const layout = 'event' in t ? shrinks.get(t.event as string) : undefined;
-    if (!layout) fail(`${p}.band`, 'must be bound to a shrink');
-    if (band === 'corner' && layout !== 'corner') fail(`${p}.band`, '"corner" needs the shrink\'s layout "corner"');
+    oneOf(l.band, BANDS, `${p}.band`);
+    // A corner band under another layout is fine: it has no size until the layout gives it the corner.
+    if (!('event' in t && shrinks.get(t.event as string))) fail(`${p}.band`, 'must be bound to a shrink');
   }
   oneOf(l.enter, PRESETS, `${p}.enter`);
   oneOf(l.exit, PRESETS, `${p}.exit`);

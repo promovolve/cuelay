@@ -391,22 +391,27 @@ describe("a shrink's video eases back for its transition after it ends", () => {
   });
 });
 
-test('setLayout to vertical keeps the corner band as an ordinary bound layer', () => {
+test('switching layouts keeps the same three bands: the corner one waits, without size, for the corner layout', () => {
   const r = lshape();
   const v = setLayout(r.project, 'shrink-1', 'vertical');
   expect('layout' in event(v, 'shrink-1')).toBe(false);
-  const was = r.project.creative.layers[2];
-  const now = v.creative.layers[2];
-  expect('band' in now).toBe(false);
-  expect(now.box).toEqual(was.box);
-  expect(now.content).toEqual(was.content);
-  expect(now.timing).toEqual({ event: 'shrink-1' });
+  expect(v.creative.layers.map(l => [l.id, l.band])).toEqual(r.project.creative.layers.map(l => [l.id, l.band]));
   expect(v.creative.layers.find(l => l.band === 'vertical')!.box).toMatchObject({ x: 600, y: 0, width: 400, height: 500 });
-  const c = setLayout(v, 'shrink-1', 'corner');
-  expect(c.creative.layers).toHaveLength(4);
+  const h = setLayout(v, 'shrink-1', 'horizontal');
+  const c = setLayout(h, 'shrink-1', 'corner');
+  expect(c.creative.layers).toEqual(r.project.creative.layers); // back as it was: nothing added, nothing left behind
+  for (const q of [v, h, c]) expect(() => parseCreative(q.creative)).not.toThrow();
+});
+
+test('setLayout to corner adds a corner band only when the shrink has none', () => {
+  const r = lshape();
+  const without = deleteLayers(r.project, [r.layers[2]]);
+  const c = setLayout(setLayout(without, 'shrink-1', 'vertical'), 'shrink-1', 'corner');
   expect(c.creative.layers.filter(l => l.band === 'corner')).toHaveLength(1);
-  expect(setLayout(c, 'shrink-1', 'corner').creative.layers).toHaveLength(4);
-  for (const q of [v, c]) expect(() => parseCreative(q.creative)).not.toThrow();
+});
+
+test('the L-shape bands have visible fills, one shade per piece', () => {
+  expect(lshape().project.creative.layers.map(l => l.style.fill)).toEqual(['#334155', '#475569', '#64748b']);
 });
 
 test("changing the shrink's scale or corner moves its bands", () => {

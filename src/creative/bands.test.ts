@@ -17,6 +17,13 @@ test('bandRect mirrors for the other corners', () => {
   near(bandRect('horizontal', 'corner', 'bottom-right', 0.6), { x: 0.4, y: 0, w: 0.6, h: 0.4 });
 });
 
+test('the corner piece has no size unless the layout gives it the corner', () => {
+  for (const layout of ['vertical', 'horizontal'] as const) {
+    const r = bandRect('corner', layout, 'bottom-right', 0.6);
+    expect(r.w * r.h).toBe(0);
+  }
+});
+
 test('bandRect at scale 1 is empty', () => {
   const layouts: BandLayout[] = ['vertical', 'horizontal', 'corner'];
   for (const layout of layouts) for (const piece of layouts as BandPiece[]) {

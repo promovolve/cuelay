@@ -2,7 +2,7 @@
 import { html, render } from 'lit-html';
 import { layersPanel, type PanelEvents } from './layers-panel';
 import { properties } from './properties';
-import { addEvent, addLayer, addLShape, eventName, bindLayer, updateLayer } from './actions';
+import { addEvent, addLayer, addLShape, eventName, bindLayer, setLayout, updateLayer } from './actions';
 import { mountApp } from './app';
 import { Store } from './store';
 import type { Ui } from './app';
@@ -505,6 +505,8 @@ test('a shrink with bands offers the layout; a band says what places it', () => 
   mount(made.project, [made.layers[0]]);
   expect($('.properties .props-hint').textContent).toBe(`Placed by ${eventName(made.project.creative.events.find(e => e.id === made.id)!)}: it fills the space the video leaves`);
   expect([has('x'), has('h')]).toEqual([false, false]);
+  mount(setLayout(made.project, made.id, 'horizontal'), [made.layers[2]]); // the corner band, under bottom full width
+  expect($('.properties .props-hint').textContent).toBe(`Not shown with ${eventName(made.project.creative.events.find(e => e.id === made.id)!)}'s layout: choose Three pieces to give it the corner`);
   mount(withEvents(), [], 'shrink-3'); // no bands: no layout
   expect(has('layout')).toBe(false);
 });

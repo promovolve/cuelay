@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { FRAME_SIZES, mountCanvas, shownCreative } from './canvas';
 import { CURATED, fontFile } from '../fonts/catalogue';
-import { addEvent, addLayer, addLShape, bindLayer, setBox, toggleHidden, toggleLocked, updateLayer } from './actions';
+import { addEvent, addLayer, addLShape, bindLayer, setBox, setLayout, toggleHidden, toggleLocked, updateLayer } from './actions';
 import { Store } from './store';
 import type { Ui } from './app';
 import { emptyProject, type Project } from '../project/project';
@@ -557,6 +557,20 @@ describe('player events at the playhead', () => {
     up(392, 30);
     at(9, { selection: [id] });
     expect([ghosted(), label()]).toEqual([true, expect.stringMatching(/^Shown /)]);
+  });
+
+  test('while shown, each band with a size is named on the canvas, selected or not', () => {
+    const made = addLShape(project(), 5);
+    if ('error' in made) throw new Error(made.error);
+    const names = () => [...host.querySelectorAll('.cuelay-band-name')].map(n => n.textContent);
+    mount(made.project);
+    at(4);
+    expect(names()).toEqual([]);
+    at(6);
+    expect(names()).toEqual(['Side band 3', 'Bottom band 4', 'Corner band 5']); // the fixture has two layers already
+    store.commit(q => setLayout(q, 'shrink-1', 'vertical'));
+    at(6);
+    expect(names()).toEqual(['Side band 3', 'Bottom band 4']);
   });
 
   test('a band has no handles and does not move', () => {

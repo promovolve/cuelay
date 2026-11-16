@@ -181,7 +181,11 @@ PLAYBACK (every view)
   a shrink at the playhead and three **bands**, layers bound to it that are
   the pieces of the L the shrunk video leaves. The shrink's layout, after
   `pj-simid-client`, is one of three: side full height, bottom full width,
-  or three pieces (side, bottom and corner). A band is placed by its shrink
+  or three pieces (side, bottom and corner). Switching layouts keeps the
+  same bands: the corner band has no size (and is not drawn) until the
+  layout gives it the corner, so nothing is added or left behind. Bands get
+  a placeholder shade each and are named on the canvas while shown, so the
+  L reads before it is designed. A band is placed by its shrink
   from the resizes the player granted, not from a box the designer draws
   (so it has no resize handles and does not move on a drag), and its
   content is revealed at its final size. Bands show only while the video is

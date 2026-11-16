@@ -298,11 +298,14 @@ const bandName = (piece: BandPiece, corner: Corner): string =>
   piece === 'vertical' ? 'Side band' : piece === 'corner' ? 'Corner band' : `${corner.startsWith('bottom') ? 'Top' : 'Bottom'} band`;
 
 /** A new band layer bound to the shrink; its box is set by syncBands. */
+/** Placeholder shades, one per piece, so the L reads on the canvas against the video and the dark editor. */
+const BAND_FILL: Record<BandPiece, string> = { vertical: '#334155', horizontal: '#475569', corner: '#64748b' };
+
 function addBand(p: Project, shrink: Extract<PlayerEvent, { type: 'shrink' }>, piece: BandPiece): { project: Project; id: string } {
   const l = addLayer(p, 'box');
   const n = /-(\d+)$/.exec(l.id)![1];
   const project = updateLayer(l.project, l.id, x => ({
-    ...x, name: `${bandName(piece, shrink.corner)} ${n}`, band: piece, timing: { event: shrink.id }, enter: 'none', exit: 'none', style: { fill: '#111827' },
+    ...x, name: `${bandName(piece, shrink.corner)} ${n}`, band: piece, timing: { event: shrink.id }, enter: 'none', exit: 'none', style: { fill: BAND_FILL[piece] },
   }));
   return { project, id: l.id };
 }
@@ -338,11 +341,9 @@ export function setLayout(p: Project, shrinkId: string, layout: BandLayout): Pro
   const { layout: _, ...rest } = s;
   const shrink = layout === 'vertical' ? rest : { ...rest, layout };
   let q = withEvents(p, p.creative.events.map(x => (x === s ? shrink : x)));
-  if (layout === 'corner') {
-    if (!bandsOf(q.creative, shrinkId).some(l => l.band === 'corner')) q = addBand(q, shrink, 'corner').project;
-  } else {
-    q = withLayers(q, q.creative.layers.map(l => (l.band === 'corner' && 'event' in l.timing && l.timing.event === shrinkId ? dropBand(l) : l)));
-  }
+  // The corner band stays a corner band under every layout (without size outside 'corner'), so switching
+  // back and forth leaves nothing behind; one is added only when the shrink has none.
+  if (layout === 'corner' && !bandsOf(q.creative, shrinkId).some(l => l.band === 'corner')) q = addBand(q, shrink, 'corner').project;
   return synced(q);
 }
 

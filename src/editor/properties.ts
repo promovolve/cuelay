@@ -168,7 +168,9 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
 
   return html`
     <h2 class="props-title"><span>${l.name}</span><small>${c.kind}</small></h2>
-    ${l.band ? html`<p class="props-hint">Placed by ${placer ? eventName(placer) : 'its shrink'}: it fills the space the video leaves</p>` : html`
+    ${l.band ? html`<p class="props-hint">${l.band === 'corner' && placer?.type === 'shrink' && placer.layout !== 'corner'
+      ? `Not shown with ${eventName(placer)}'s layout: choose Three pieces to give it the corner`
+      : `Placed by ${placer ? eventName(placer) : 'its shrink'}: it fills the space the video leaves`}</p>` : html`
     ${section('Position', html`
       <div class="pair">
         ${number('x', 'X', l.box.x, {}, n => box({ x: n }))}

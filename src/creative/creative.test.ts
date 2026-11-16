@@ -76,9 +76,8 @@ describe('parseCreative bands', () => {
     expect(() => parseCreative(withBand({ in: 1, out: 2 }, 'vertical', [shrink('s', 5, 6)]))).toThrow(msg);
     expect(() => parseCreative(withBand({ event: 's' }, 'vertical', [pause]))).toThrow(msg);
   });
-  test('refuses a corner band without the corner layout', () => {
-    expect(() => parseCreative(withBand({ event: 's' }, 'corner', [shrink('s', 5, 6)])))
-      .toThrow('layers[0].band: "corner" needs the shrink\'s layout "corner"');
+  test('accepts a corner band under any layout (it has no size unless the layout is corner)', () => {
+    expect(() => parseCreative(withBand({ event: 's' }, 'corner', [shrink('s', 5, 6)]))).not.toThrow();
   });
   test('refuses an unknown band or layout', () => {
     expect(() => parseCreative(withBand({ event: 's' }, 'diagonal', [shrink('s', 5, 6)])))
