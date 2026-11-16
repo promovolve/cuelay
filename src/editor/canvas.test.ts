@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
+import '../qr/main';
 import { FRAME_SIZES, mountCanvas, shownCreative } from './canvas';
+import { plainSnapshot } from '../vast/fixtures';
 import { CURATED, fontFile } from '../fonts/catalogue';
-import { addEvent, addLayer, addSqueezeback, bindLayer, placeInBand, setBox, setLayout, toggleHidden, toggleLocked, updateLayer } from './actions';
+import { addEvent, addLayer, addTag, addSqueezeback, bindLayer, placeInBand, setBox, setLayout, toggleHidden, toggleLocked, updateLayer } from './actions';
 import { Store } from './store';
 import type { Ui } from './app';
 import { emptyProject, type Project } from '../project/project';
@@ -42,6 +44,31 @@ const click = (x: number, y: number, o: PointerEventInit = {}) => { down(x, y, o
 const box = (id: string) => store.state.creative.layers.find(l => l.id === id)!.box;
 const handle = (name: string) => host.querySelector<HTMLElement>(`[data-handle="${name}"]`)!;
 const guides = () => [...host.querySelectorAll<HTMLElement>('.cuelay-guide')].map(g => `${g.dataset.axis}@${g.dataset.at}`);
+
+describe('a QR layer', () => {
+  const tagged = (): Project => {
+    let p = addLayer(emptyProject(), 'qr').project;
+    for (const c of ['tokyo', 'osaka']) {
+      const s = plainSnapshot();
+      p = addTag(p, { ...s, linear: { ...s.linear, clickThrough: `https://brand.example/?c=${c}` } }).project;
+    }
+    return p;
+  };
+  const path = () => host.querySelector('[data-layer="qr-1"] .cuelay-inner svg path')?.getAttribute('d');
+  test('draws the code for the tag in view, and redraws when another tag is in view', () => {
+    mount(tagged());
+    const tokyo = path();
+    expect(tokyo).toBeTruthy();
+    ui = { ...ui, tag: store.state.tags[1].id };
+    canvas.update();
+    expect(path()).toBeTruthy();
+    expect(path()).not.toBe(tokyo);
+  });
+  test('draws nothing with no tags', () => {
+    mount(addLayer(emptyProject(), 'qr').project);
+    expect(host.querySelector('[data-layer="qr-1"] .cuelay-inner svg')).toBeNull();
+  });
+});
 
 test('renders the layers through Stage, over a backdrop video, at the playhead', () => {
   let p = project();

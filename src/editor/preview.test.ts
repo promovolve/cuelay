@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
+import '../qr/main';
 import { mountPreview } from './preview';
+import { drawQr } from '../runtime/qr';
+import { encodeQr } from '../qr/qrcodegen';
 import { fixture } from '../creative/fixture';
 import type { Creative, Layer, PlayerEvent } from '../creative/creative';
 
@@ -38,6 +41,21 @@ async function at(t: number): Promise<void> {
   await vi.advanceTimersByTimeAsync(60); // one runtime frame
 }
 let ends = 0;
+describe('a QR layer', () => {
+  const qr = (): Layer => ({ ...fixture().layers[0], id: 'q1', content: { kind: 'qr', color: '#000000', background: '#ffffff' } });
+  const dOf = (svg: Element | null) => svg?.querySelector('path')?.getAttribute('d');
+  test('draws the code of the click-through it is given', async () => {
+    const url = 'https://brand.example/?c=tokyo';
+    preview = mountPreview(host, { creative: fixture({ layers: [qr()] }), videoUrl: 'https://cdn.example/v.mp4', log: () => {}, clickThrough: url });
+    await flush();
+    const want = drawQr(document.createElement('div'), encodeQr(url)!, '#000000', '#ffffff');
+    expect(dOf(layer('q1').querySelector('svg'))).toBe(dOf(want));
+  });
+  test('draws nothing without one', async () => {
+    await start(fixture({ layers: [qr()] }));
+    expect(layer('q1').querySelector('svg')).toBeNull();
+  });
+});
 async function start(creative: Creative, refuse = false): Promise<void> {
   ends = 0;
   preview = mountPreview(host, { creative, videoUrl: 'https://cdn.example/v.mp4', log: line => { log.push(line); }, ended: () => { ends++; } });

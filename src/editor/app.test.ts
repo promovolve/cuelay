@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import '../qr/main';
 import { mountApp, type AppDeps } from './app';
 import { addLayer, addTag } from './actions';
 import { readZip } from '../export/zip-fixture';
@@ -652,6 +653,19 @@ describe('dropped files', () => {
     expect(layers()).toEqual([]);
     vi.restoreAllMocks();
   });
+});
+
+test('Preview passes the tag in view\'s click-through to the QR layer', async () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }) });
+  change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
+  await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
+  click('add-qr');
+  app.store.commit(p => addTag(p, plainSnapshot()).project);
+  click('preview');
+  await vi.waitFor(() => expect($('.cuelay-preview-overlay [data-layer="qr-1"] svg path')).not.toBeNull());
+  vi.restoreAllMocks();
 });
 
 test('warns before leaving with unsaved changes', () => {

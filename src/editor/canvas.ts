@@ -11,6 +11,8 @@ import { Stage } from '../runtime/stage';
 import { layerPhase, shrinkScaleAt, windowPhase, type Phase } from '../runtime/timing';
 import { eventName, eventWindow, MIN_SIZE, moveLayers, setBox, shippedCreative, shrunk, updateLayer } from './actions';
 import type { FrameSize, Ui } from './app';
+import { tagClickThrough } from '../vast/tag';
+import { tagInView } from './tags';
 import { pressSelection, toggleSelection } from './groups';
 import { snap, type Guide, type Rect } from './snap';
 import type { Store } from './store';
@@ -136,6 +138,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   let stage: Stage | undefined;
   let drawn: Creative | undefined;
   let drawnHidden: string[] | undefined;
+  let drawnClick: string | undefined;
   let scale = 1;
   /** Zoomed or panned; fitted to the canvas when not. Editor-only, never saved; a new frame size fits again. */
   let view: View | undefined;
@@ -280,11 +283,14 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
 
     // ponytail: the Stage is rebuilt on every project change (each move of a drag). Stage has no
     // per-layer update; add one there if a creative with many images makes dragging stutter.
-    if (drawn !== p.creative || drawnHidden !== p.hidden) {
+    const tag = tagInView(p, ui);
+    const clickThrough = tag && tagClickThrough(tag);
+    if (drawn !== p.creative || drawnHidden !== p.hidden || drawnClick !== clickThrough) {
       stage?.destroy();
-      stage = new Stage(shownCreative(shippedCreative(p), o.assetUrl), stageRoot); // hidden layers are not drawn
+      stage = new Stage(shownCreative(shippedCreative(p), o.assetUrl), stageRoot, {}, { clickThrough }); // hidden layers are not drawn
       drawn = p.creative;
       drawnHidden = p.hidden;
+      drawnClick = clickThrough;
     }
     // The video eases over a shrink's transitions, which run past its window: the bands follow its scale.
     const scales = new Map<string, number>();

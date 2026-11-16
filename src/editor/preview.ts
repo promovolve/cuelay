@@ -17,6 +17,8 @@ export type PreviewOptions = {
   log: (line: string) => void;
   /** The tag config the VAST would carry (its skip offset and text variables). Default `'{}'`: no tag. */
   adParameters?: string;
+  /** Where a click goes (the tag in view's click-through): what a QR layer's code encodes. Default none: no code is drawn. */
+  clickThrough?: string;
   /** Each time the player tells the creative (Media:timeupdate), the same number, for the editor's playhead. */
   time?: (t: number) => void;
   /** The ad is over, once: the video ended (unless an extend was granted), or a stop or skip was granted. */
@@ -154,7 +156,7 @@ export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on:
 
   void (async () => {
     await session.start();
-    if (!dead) await player.init(o.adParameters ?? '{}');
+    if (!dead) await player.init(o.adParameters ?? '{}', o.clickThrough);
     if (!dead) await player.startCreative();
     if (!dead) play();
   })();
