@@ -8,7 +8,7 @@ import { usedFonts } from '../fonts/export-fonts';
 import type { Project } from '../project/project';
 import { Stage } from '../runtime/stage';
 import { layerPhase, windowPhase, type Phase } from '../runtime/timing';
-import { eventName, eventWindow, MIN_SIZE, moveLayers, setBox } from './actions';
+import { eventName, eventWindow, MIN_SIZE, moveLayers, setBox, updateLayer } from './actions';
 import type { FrameSize, Ui } from './app';
 import { pressSelection, toggleSelection } from './groups';
 import { snap, type Guide, type Rect } from './snap';
@@ -136,6 +136,31 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   let guides: Guide[] = [];
   /** The selection band being dragged, in frame units. */
   let band: Rect | undefined;
+  /** The text layer whose words are being typed on the canvas; Esc drops what was typed. */
+  let typing: string | undefined;
+  let dropTyping = false;
+  /** The editor's blur: what was typed is one undo step, unless Esc dropped it or nothing changed. */
+  function doneTyping(text: string): void {
+    const id = typing;
+    const drop = dropTyping;
+    typing = undefined;
+    dropTyping = false;
+    const l = store.state.creative.layers.find(x => x.id === id);
+    if (!drop && l?.content.kind === 'text' && l.content.text !== text) {
+      store.commit(p => updateLayer(p, l.id, x => (x.content.kind === 'text' ? { ...x, content: { ...x.content, text } } : x)));
+    } else update();
+  }
+  /** Double-click a text layer: its words in an editor over it. */
+  function onDouble(e: MouseEvent): void {
+    const hit = editing() ? hitAt(e) : undefined;
+    if (hit?.content.kind !== 'text') return;
+    typing = hit.id;
+    o.setUi({ selection: [hit.id] });
+    update();
+    const t = overlay.querySelector<HTMLTextAreaElement>('textarea.cuelay-text-edit');
+    t?.focus();
+    t?.select();
+  }
 
   const editing = (): boolean => o.ui().frame === 'design' && !o.ui().preview;
   /** In the editor every Player event is granted: its layers show for its window, as the timeline draws them. */
@@ -180,7 +205,13 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
 
     const selected = editing() ? p.creative.layers.filter(l => ui.selection.includes(l.id)) : [];
     const ghosts = new Set(selected.filter(l => !visible(l)).map(l => l.id));
-    for (const el of stageRoot.querySelectorAll<HTMLElement>('.cuelay-layer[data-layer]')) el.toggleAttribute('data-ghost', ghosts.has(el.dataset.layer!));
+    const typed = editing() ? p.creative.layers.find(l => l.id === typing) : undefined;
+    const words = typed?.content.kind === 'text' ? typed.content : undefined;
+    if (!words) typing = undefined;
+    for (const el of stageRoot.querySelectorAll<HTMLElement>('.cuelay-layer[data-layer]')) {
+      el.toggleAttribute('data-ghost', ghosts.has(el.dataset.layer!));
+      el.toggleAttribute('data-editing', el.dataset.layer === typing); // the words show in the editor over it instead
+    }
     for (const l of p.creative.layers) if (l.content.kind === 'card') stage!.thank(l.id, !!ui.thanks && selected.includes(l));
 
     // What the player is doing at the playhead (granted, as in the editor): a shrink moves the video.
@@ -198,12 +229,29 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
         </div>`)}
       ${guides.map(g => html`<div class="cuelay-guide" data-axis=${g.axis} data-at=${g.at} style="${g.axis === 'x' ? 'left' : 'top'}:${g.at}px"></div>`)}
       ${playing.length ? html`<div class="cuelay-player">${playing.map(e => html`<p>${playerNote(e)}</p>`)}</div>` : nothing}
+      ${typed && words ? html`<textarea class="cuelay-text-edit" aria-label="Text" spellcheck="false" .value=${words.text}
+        style="left:${typed.box.x}px;top:${typed.box.y}px;width:${typed.box.width}px;height:${typed.box.height}px;font-family:${words.style.family};font-size:${words.style.size}px;font-weight:${words.style.weight};color:${words.style.color};text-align:${words.style.align};line-height:${words.style.lineHeight}"
+        @keydown=${(e: KeyboardEvent) => {
+          if (e.key === 'Escape') { dropTyping = true; (e.target as HTMLElement).blur(); }
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) (e.target as HTMLElement).blur();
+        }}
+        @blur=${(e: Event) => doneTyping((e.target as HTMLTextAreaElement).value)}></textarea>` : nothing}
       ${band ? html`<div class="cuelay-band" style="left:${band.x}px;top:${band.y}px;width:${band.width}px;height:${band.height}px"></div>` : nothing}
     `, overlay);
   }
 
+  /** The top layer under the pointer, by the boxes: the DOM is scaled and the overlay covers the stage. */
+  function hitAt(e: MouseEvent): Layer | undefined {
+    if (!(e.target instanceof Node && frame.contains(e.target))) return undefined;
+    const r = frame.getBoundingClientRect();
+    const x = (e.clientX - r.left) / scale;
+    const y = (e.clientY - r.top) / scale;
+    return [...store.state.creative.layers].reverse().find(l => pressable(l) && x >= l.box.x && x < l.box.x + l.box.width && y >= l.box.y && y < l.box.y + l.box.height);
+  }
+
   function onDown(e: PointerEvent): void {
     if (!editing() || e.button !== 0 || gesture) return;
+    if (e.target instanceof Element && e.target.closest('.cuelay-text-edit')) return; // the words being typed: a press places the caret
     const p = store.state;
     const ui = o.ui();
     const begin = (ids: string[], handle?: Handle): void => {
@@ -216,13 +264,10 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     const handle = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-handle]')?.dataset.handle : undefined;
     if (handle && ui.selection.length === 1) return begin(ui.selection, handle as Handle);
 
-    // Hit-test by the boxes, top layer first: the DOM is scaled and the overlay covers the stage.
     const r = frame.getBoundingClientRect();
     const x = (e.clientX - r.left) / scale;
     const y = (e.clientY - r.top) / scale;
-    const hit = e.target instanceof Node && frame.contains(e.target)
-      ? [...p.creative.layers].reverse().find(l => pressable(l) && x >= l.box.x && x < l.box.x + l.box.width && y >= l.box.y && y < l.box.y + l.box.height)
-      : undefined;
+    const hit = hitAt(e);
     if (!hit) {
       if (!e.shiftKey && ui.selection.length) o.setUi({ selection: [] });
       begin([]);
@@ -288,6 +333,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   }
 
   host.addEventListener('pointerdown', onDown);
+  host.addEventListener('dblclick', onDouble);
   frame.addEventListener('pointermove', onMove);
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) frame.addEventListener(type, end);
   const resize = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => update());
@@ -303,6 +349,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     destroy() {
       resize?.disconnect();
       host.removeEventListener('pointerdown', onDown);
+      host.removeEventListener('dblclick', onDouble);
       stage?.destroy();
       frame.remove();
     },

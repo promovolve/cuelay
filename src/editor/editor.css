@@ -134,6 +134,12 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 /* A selected layer outside its time: dimmed in its resting pose, with when it is shown. Beats the Stage's hiding rules. */
 .cuelay-editor .cuelay-stage-root .cuelay-layer[data-ghost][data-phase] { visibility: visible; opacity: 0.35; transform: none; transition: none; }
 .cuelay-outline[data-ghost] { outline-style: dashed; }
+/* Words typed on the canvas: the editor sits where the text is, set the same way; the layer's own text hides under it. */
+.cuelay-editor .cuelay-stage-root .cuelay-layer[data-editing] { opacity: 0 !important; }
+.cuelay-editor textarea.cuelay-text-edit {
+  position: absolute; box-sizing: border-box; margin: 0; padding: 0; border: 0; border-radius: 0; resize: none; overflow: hidden;
+  background: rgb(0 0 0 / .25); outline: calc(1.5px / var(--k, 1)) solid var(--accent); pointer-events: auto; white-space: pre-wrap;
+}
 .cuelay-band {
   position: absolute; box-sizing: border-box; pointer-events: none;
   border: calc(1px / var(--k, 1)) solid var(--accent); background: rgb(91 157 255 / .12);

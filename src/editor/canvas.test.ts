@@ -122,6 +122,38 @@ test('a drag from empty space draws a band and selects every layer it touches; S
   up(10, 10);
 });
 
+test('double-click a text layer to edit its words in place: blur commits, Esc cancels', () => {
+  mount();
+  const dbl = (x: number, y: number) => frame().dispatchEvent(new MouseEvent('dblclick', { clientX: x, clientY: y, bubbles: true }));
+  const editor = () => host.querySelector<HTMLTextAreaElement>('textarea.cuelay-text-edit');
+  const text = () => (store.state.creative.layers.find(l => l.id === 'text-2')!.content as { text: string }).text;
+  const before = text();
+  dbl(30, 30); // a box: nothing to type
+  expect(editor()).toBeNull();
+  dbl(310, 210);
+  expect(ui.selection).toEqual(['text-2']);
+  const t = editor()!;
+  expect(t.value).toBe(before);
+  expect(document.activeElement).toBe(t);
+  expect([t.style.left, t.style.top, t.style.width, t.style.height]).toEqual(['300px', '200px', '100px', '40px']);
+  expect(host.querySelector('.cuelay-stage [data-layer="text-2"]')!.hasAttribute('data-editing')).toBe(true);
+  t.value = 'Shop\nnow';
+  t.dispatchEvent(new Event('input', { bubbles: true }));
+  expect(store.version).toBe(0); // typing is not a commit
+  t.blur();
+  expect(text()).toBe('Shop\nnow');
+  expect(store.version).toBe(1);
+  expect(editor()).toBeNull();
+  expect(host.querySelector('.cuelay-stage [data-layer="text-2"]')!.hasAttribute('data-editing')).toBe(false);
+
+  dbl(310, 210);
+  editor()!.value = 'zzz';
+  editor()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  expect(editor()).toBeNull();
+  expect(text()).toBe('Shop\nnow');
+  expect(store.version).toBe(1);
+});
+
 test('the top layer under the pointer is the one selected; a layer outside its time is not', () => {
   let p = setBox(project(), 'text-2', { x: 20, y: 20 }); // over box-1
   mount(p);
