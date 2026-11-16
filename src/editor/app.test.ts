@@ -961,6 +961,28 @@ test('preview needs a reference video, locks editing while on, and ends on exit'
   mount();
 });
 
+test('the preview plays in the frame size chosen, and changes with it while it plays', async () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }) });
+  change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
+  await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
+  const size = () => { const f = $<HTMLElement>('.canvas .cuelay-preview'); return [f.style.width, f.style.height]; };
+  change('[data-field="frame"]', 'vertical');
+  click('preview');
+  expect(size()).toEqual(['360px', '640px']);
+  seek(3);
+  change('[data-field="frame"]', 'small');
+  expect(app.ui().preview).toBe(true);
+  expect(size()).toEqual(['320px', '180px']);
+  expect($<HTMLVideoElement>('.canvas .cuelay-preview video').currentTime).toBe(3); // from the playhead
+  change('[data-field="frame"]', 'design');
+  expect(size()).toEqual(['640px', '360px']);
+  click('preview');
+  vi.restoreAllMocks();
+  mount();
+});
+
 test('during the preview the playhead follows the video, and stays where it stopped', async () => {
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});

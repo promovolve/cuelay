@@ -187,6 +187,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   /**
    * The playhead placed on the ruler while the preview runs: the player stops following the video while a press
    * is down (or the playhead would be pulled back), and the preview plays again from the playhead when it is let go.
+   * A new frame size while it runs plays it again, from the playhead, in a player of that size.
    */
   function seekPreview(done: boolean): void {
     if (!ui.preview) return;
@@ -209,6 +210,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       time: t => setUi({ time: Math.min(t, store.state.creative.duration) }),
       ended: () => { stopPreview(); draw(); }, // as if Stop was pressed: the playhead stays at the end
       start,
+      size: ui.frame === 'design' ? undefined : FRAME_SIZES[ui.frame], // a player of the size chosen
     });
     preview.refuse(refusing);
     draw(); // the log starts empty
@@ -596,7 +598,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             <input class="url" type="url" data-field="reference-url" aria-label="Reference video URL" placeholder="or paste an MP4 URL"
               .value=${r?.url ?? ''} @change=${(e: Event) => run(() => referenceUrl(value(e).trim()))()}>`)}
           ${r && videoUrl() === null ? html`<span class="hint">Pick ${r.name} again to see it</span>` : nothing}
-          <select data-field="frame" aria-label="Frame size" title="See the design in a player of another size" @change=${(e: Event) => setUi({ frame: value(e) as FrameSize })}>
+          <select data-field="frame" aria-label="Frame size" title="See the design in a player of another size" @change=${(e: Event) => { setUi({ frame: value(e) as FrameSize }); seekPreview(true); }}>
             <option value="design" ?selected=${ui.frame === 'design'} .selected=${ui.frame === 'design'}>Design ${p.creative.frame.width}×${p.creative.frame.height}</option>
             ${Object.entries(FRAME_SIZES).map(([k, s]) => html`<option value=${k} ?selected=${ui.frame === k} .selected=${ui.frame === k}>${s.label} ${s.width}×${s.height}</option>`)}
           </select>

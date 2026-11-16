@@ -23,6 +23,8 @@ export type PreviewOptions = {
   ended?: () => void;
   /** Seconds into the video to start at (the playhead), so a late event is checked without waiting for it. */
   start?: number;
+  /** The player's size, in px. Default: the design frame. */
+  size?: { width: number; height: number };
 };
 
 /** The runtime's own log lines (player-track.ts, overlay.ts), said in the designer's words. */
@@ -43,7 +45,7 @@ function describeLog(c: Creative, line: string): string {
 }
 
 export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on: boolean): void; destroy(): void } {
-  const { frame } = o.creative;
+  const frame = o.size ?? o.creative.frame; // the player's size: the layers' constraints place them in it
   const el = host.appendChild(document.createElement('div'));
   el.className = 'cuelay-preview';
   const video = el.appendChild(document.createElement('video'));

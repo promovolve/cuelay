@@ -97,6 +97,16 @@ test('a shrink with a transition steps the video down; the log says it once', as
   expect(log).toEqual(['1.0 s · Player shrank the video to 50%, top right']); // once, at the size it reached
 });
 
+test('the preview plays in a player of the size chosen, not the design frame', async () => {
+  preview = mountPreview(host, { creative: fixture({ events: [shrink('skip')], layers: [bound('s')] }), videoUrl: 'https://cdn.example/v.mp4', log: () => {}, size: { width: 360, height: 640 } });
+  await flush();
+  const frame = host.querySelector<HTMLElement>('.cuelay-preview')!;
+  expect([frame.style.width, frame.style.height]).toEqual(['360px', '640px']);
+  expect([video().style.width, video().style.height]).toEqual(['360px', '640px']);
+  await at(1); // a 50% shrink, top right, of this player
+  expect([video().style.left, video().style.top, video().style.width, video().style.height]).toEqual(['180px', '0px', '180px', '320px']);
+});
+
 test('the preview can start at a time: events before it have passed', async () => {
   preview = mountPreview(host, { creative: fixture({ events: [shrink('skip')], layers: [bound('s')] }), videoUrl: 'https://cdn.example/v.mp4', log: line => { log.push(line); }, start: 7 });
   await flush();
