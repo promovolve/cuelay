@@ -100,6 +100,28 @@ test('click selects, shift-click toggles, empty click clears', () => {
   expect(store.version).toBe(0);
 });
 
+test('a drag from empty space draws a band and selects every layer it touches; Shift adds to the selection', () => {
+  mount();
+  const band = () => host.querySelector<HTMLElement>('.cuelay-band');
+  down(5, 5);
+  move(150, 100); // over box-1 (20–120, 20–70)
+  expect(ui.selection).toEqual(['box-1']);
+  expect([band()!.style.left, band()!.style.top, band()!.style.width, band()!.style.height]).toEqual(['5px', '5px', '145px', '95px']);
+  move(350, 230); // and text-2 (300–400, 200–240)
+  expect(ui.selection).toEqual(['box-1', 'text-2']);
+  move(100, 50); // back: box-1 only
+  expect(ui.selection).toEqual(['box-1']);
+  up(100, 50);
+  expect(band()).toBeNull();
+  expect(store.version).toBe(0); // selecting is not an edit
+
+  click(310, 210); // text-2
+  down(600, 340, { shiftKey: true });
+  move(10, 10); // up and left, over box-1
+  expect(ui.selection).toEqual(['text-2', 'box-1']);
+  up(10, 10);
+});
+
 test('the top layer under the pointer is the one selected; a layer outside its time is not', () => {
   let p = setBox(project(), 'text-2', { x: 20, y: 20 }); // over box-1
   mount(p);

@@ -39,6 +39,8 @@ type Gesture = {
   pointer: number; x: number; y: number;
   /** The project when the gesture began: every move is computed from it, not from the last move. */
   base: Project; ids: string[]; handle?: Handle; moved: boolean;
+  /** A press on empty space: where it began, in frame units, and the selection Shift keeps. */
+  band?: { x: number; y: number; keep: string[] };
 };
 
 const ASSET = /^assets\//;
@@ -132,6 +134,8 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   let scale = 1;
   let gesture: Gesture | null = null;
   let guides: Guide[] = [];
+  /** The selection band being dragged, in frame units. */
+  let band: Rect | undefined;
 
   const editing = (): boolean => o.ui().frame === 'design' && !o.ui().preview;
   /** In the editor every Player event is granted: its layers show for its window, as the timeline draws them. */
@@ -194,6 +198,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
         </div>`)}
       ${guides.map(g => html`<div class="cuelay-guide" data-axis=${g.axis} data-at=${g.at} style="${g.axis === 'x' ? 'left' : 'top'}:${g.at}px"></div>`)}
       ${playing.length ? html`<div class="cuelay-player">${playing.map(e => html`<p>${playerNote(e)}</p>`)}</div>` : nothing}
+      ${band ? html`<div class="cuelay-band" style="left:${band.x}px;top:${band.y}px;width:${band.width}px;height:${band.height}px"></div>` : nothing}
     `, overlay);
   }
 
@@ -220,6 +225,8 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
       : undefined;
     if (!hit) {
       if (!e.shiftKey && ui.selection.length) o.setUi({ selection: [] });
+      begin([]);
+      gesture!.band = { x, y, keep: e.shiftKey ? ui.selection : [] };
     } else if (e.shiftKey) {
       o.setUi({ selection: toggleSelection(ui.selection, pressSelection(p, hit.id)) });
     } else {
@@ -238,6 +245,18 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     let dy = (e.clientY - g.y) / scale;
     if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 3) return; // a click (with jitter) is not an edit
     const layers = g.base.creative.layers;
+    if (g.band) {
+      // Every layer the band touches, each with the rest of its group, after what Shift kept. Not an edit.
+      g.moved = true;
+      const x = g.band.x + dx;
+      const y = g.band.y + dy;
+      band = { x: Math.min(x, g.band.x), y: Math.min(y, g.band.y), width: Math.abs(dx), height: Math.abs(dy) };
+      const b = band;
+      const touched = layers.filter(l => pressable(l) && l.box.x < b.x + b.width && b.x < l.box.x + l.box.width && l.box.y < b.y + b.height && b.y < l.box.y + l.box.height);
+      const ids = new Set(touched.flatMap(l => pressSelection(g.base, l.id)));
+      o.setUi({ selection: [...g.band.keep, ...layers.map(l => l.id).filter(id => ids.has(id) && !g.band!.keep.includes(id))] });
+      return;
+    }
     let next: Project;
     if (g.handle) {
       const l = layers.find(l => l.id === g.ids[0]);
@@ -263,6 +282,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     const { pointer } = gesture;
     gesture = null;
     guides = [];
+    band = undefined;
     try { frame.releasePointerCapture(pointer); } catch { /* already released */ }
     update();
   }
