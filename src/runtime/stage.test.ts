@@ -99,6 +99,9 @@ test('card answers', () => {
   s.update(1, never);
   const buttons = el('c1').querySelectorAll('button');
   expect([...buttons].map(b => b.textContent)).toEqual(['A', 'B', 'Skip']);
+  // Skip is not an answer, and does not look like one: no choice fill, the card's own text colour.
+  expect([buttons[2].className, buttons[2].style.background, buttons[0].className]).toEqual(['cuelay-skip', '', '']);
+  expect(buttons[0].style.background).not.toBe('');
   buttons[1].click();
   buttons[2].click();
   expect(answers).toEqual([['c1', 1], ['c1', 'skip']]);

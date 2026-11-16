@@ -209,7 +209,18 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .arrange { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
 .arrange button { padding: 4px 0; font-size: 15px; line-height: 1; }
 .props { padding: 8px 12px 12px; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
-.props h3 { margin: 0 0 2px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+details.props { display: block; padding-bottom: 8px; }
+details.props[open] { padding-bottom: 12px; }
+.props-body { display: grid; gap: 6px; margin-top: 8px; }
+/* The heading folds its section; the chevron says so. */
+.props summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; border-radius: 4px;
+  font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+}
+.props summary::-webkit-details-marker { display: none; }
+.props summary::after { content: ''; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) translate(-2px, -2px); margin-right: 4px; }
+.props:not([open]) summary::after { transform: rotate(-45deg); }
+.props summary:hover { color: var(--text); }
 .props .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
 .field { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 2px 6px; }
 .field > span { color: var(--muted); }

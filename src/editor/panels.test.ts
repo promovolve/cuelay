@@ -126,6 +126,19 @@ test("each row hides and locks its layer, one undo step each, and says when it i
   expect(store.version).toBe(3);
 });
 
+test('a properties section folds by its heading, and stays folded for the next layer', () => {
+  mount(three(), ['box-2']);
+  const sec = (title: string) => [...root.querySelectorAll<HTMLDetailsElement>('.properties details.props')].find(d => d.querySelector('summary')!.textContent!.trim() === title)!;
+  expect(sec('Constraints').open).toBe(true);
+  sec('Constraints').querySelector('summary')!.click();
+  expect(sec('Constraints').open).toBe(false);
+  show({ selection: ['image-3'] });
+  expect([sec('Constraints').open, sec('Position').open]).toEqual([false, true]);
+  sec('Constraints').querySelector('summary')!.click();
+  expect(sec('Constraints').open).toBe(true);
+  expect(store.version).toBe(0);
+});
+
 test('an empty project says so', () => {
   mount(emptyProject());
   expect(rows().length).toBe(0);

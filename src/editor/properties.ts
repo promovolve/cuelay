@@ -76,7 +76,14 @@ function color(name: string, label: string, value: string, apply: (v: string) =>
     <input type="color" data-field=${name} .value=${live(hex(value))} @change=${(e: Event) => apply(control(e).value)}></label>`;
 }
 
-export const section = (title: string, body: unknown): TemplateResult => html`<section class="props"><h3>${title}</h3>${body}</section>`;
+/** Section titles folded shut. Kept by title for the session, so a section stays folded from layer to layer. */
+const folded = new Set<string>();
+/** A section folds by its heading. The click comes before the toggle, so `open` is still the old state. */
+export const section = (title: string, body: unknown): TemplateResult => html`
+  <details class="props" ?open=${!folded.has(title)}>
+    <summary @click=${(e: Event) => { if (((e.currentTarget as HTMLElement).parentElement as HTMLDetailsElement).open) folded.add(title); else folded.delete(title); }}>${title}</summary>
+    <div class="props-body">${body}</div>
+  </details>`;
 
 /** A text field that must not be left empty. */
 function label(name: string, title: string, value: string, empty: string, apply: (v: string) => void): TemplateResult {
@@ -117,8 +124,8 @@ function eventPanel(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResult
     ${section('Player event', html`
       ${e.type === 'extend' ? number('by', 'Adds (s)', e.by, { min: 0.1, max: 30, step: 0.1 }, n => set(x => (x.type === 'extend' ? { ...x, by: n } : x))) : html`
         <div class="pair">
-          ${number('at', 'At', e.at, { min: 0, step: 0.1 }, n => set(x => (x.type === 'extend' ? x : { ...x, at: n })))}
-          ${number('duration', 'Duration', e.duration, { min: 0.1, step: 0.1 }, n => set(x => (x.type === 'extend' ? x : { ...x, duration: n })))}
+          ${number('at', 'At (s)', e.at, { min: 0, step: 0.1 }, n => set(x => (x.type === 'extend' ? x : { ...x, at: n })))}
+          ${number('duration', 'Duration (s)', e.duration, { min: 0.1, step: 0.1 }, n => set(x => (x.type === 'extend' ? x : { ...x, duration: n })))}
         </div>`}
       ${e.type !== 'shrink' ? nothing : html`
         ${number('scale', 'Scale %', Math.round(e.scale * 100), { min: 10, max: 90 }, n => set(x => (x.type === 'shrink' ? { ...x, scale: n / 100 } : x)))}
@@ -173,8 +180,8 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         [['', 'Timeline'], ...p.creative.events.map(e => [e.id, eventLabel(e)] as const)], v => on.commit(q => bindLayer(q, l.id, v || null)))}
       ${'event' in t ? nothing : html`
         <div class="pair">
-          ${number('in', 'In', t.in, { min: 0, step: 0.1 }, n => (n >= t.out ? 'In must be before Out' : set(x => ({ ...x, timing: { in: n, out: t.out } }))))}
-          ${number('out', 'Out', t.out, { min: 0, max: p.creative.duration, step: 0.1 }, n => (n <= t.in ? 'Out must be after In' : set(x => ({ ...x, timing: { in: t.in, out: n } }))))}
+          ${number('in', 'In (s)', t.in, { min: 0, step: 0.1 }, n => (n >= t.out ? 'In must be before Out' : set(x => ({ ...x, timing: { in: n, out: t.out } }))))}
+          ${number('out', 'Out (s)', t.out, { min: 0, max: p.creative.duration, step: 0.1 }, n => (n <= t.in ? 'Out must be after In' : set(x => ({ ...x, timing: { in: t.in, out: n } }))))}
         </div>`}
       ${select('enter', 'Enter', l.enter, SAME, v => set(x => ({ ...x, enter: v as Layer['enter'] })))}
       ${select('exit', 'Exit', l.exit, SAME, v => set(x => ({ ...x, exit: v as Layer['exit'] })))}`)}
@@ -201,23 +208,23 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
           </div>`)}
         <button data-action="add-choice" ?disabled=${c.choices.length >= 6}
           @click=${() => card(k => ({ ...k, choices: [...k.choices, `Choice ${k.choices.length + 1}`] }))}>Add choice</button>
+        <div class="pair">
+          ${color('choice-fill', 'Fill', c.choice.fill, v => card(k => ({ ...k, choice: { ...k.choice, fill: v } })))}
+          ${color('choice-color', 'Text', c.choice.color, v => card(k => ({ ...k, choice: { ...k.choice, color: v } })))}
+        </div>
+        ${number('choice-radius', 'Radius', c.choice.radius, { min: 0 }, n => card(k => ({ ...k, choice: { ...k.choice, radius: n } })))}
         <label class="field check"><input type="checkbox" data-field="skip-on" .checked=${live(c.skip !== undefined)}
           @change=${(e: Event) => {
             const skip = (control(e) as HTMLInputElement).checked;
             card(k => { const { skip: _, ...rest } = k; return skip ? { ...rest, skip: 'Skip' } : rest; });
           }}><span>Skip button</span></label>
-        ${c.skip === undefined ? nothing : label('skip', 'Skip label', c.skip, 'The skip button needs a label', v => card(k => ({ ...k, skip: v })))}
-        <div class="pair">
-          ${color('choice-fill', 'Fill', c.choice.fill, v => card(k => ({ ...k, choice: { ...k.choice, fill: v } })))}
-          ${color('choice-color', 'Text', c.choice.color, v => card(k => ({ ...k, choice: { ...k.choice, color: v } })))}
-        </div>
-        ${number('choice-radius', 'Radius', c.choice.radius, { min: 0 }, n => card(k => ({ ...k, choice: { ...k.choice, radius: n } })))}`)}
+        ${c.skip === undefined ? nothing : label('skip', 'Skip label', c.skip, 'The skip button needs a label', v => card(k => ({ ...k, skip: v })))}`)}
       ${section('After an answer', html`
         <label class="field check"><input type="checkbox" data-field="thanks-on" .checked=${live(c.thanks !== undefined)}
           @change=${(e: Event) => {
             const thanks = (control(e) as HTMLInputElement).checked;
             card(k => { const { thanks: _, ...rest } = k; return thanks ? { ...rest, thanks: 'Thank you!' } : rest; });
-          }}><span>Thank-you, for 2 s</span></label>
+          }}><span>Show a thank-you for 2 s</span></label>
         ${c.thanks === undefined ? nothing : html`
           ${label('thanks', 'Message', c.thanks, 'The thank-you needs a message', v => card(k => ({ ...k, thanks: v })))}
           <label class="field check"><input type="checkbox" data-field="thanks-show" .checked=${live(!!ui.thanks)}

@@ -30,6 +30,7 @@ export const STAGE_CSS = [
   '.cuelay-card{display:flex;flex-direction:column;gap:8px;padding:12px}',
   '.cuelay-card p{margin:0}',
   '.cuelay-card button{font:inherit;border:0;padding:8px 12px;cursor:pointer}',
+  '.cuelay-card .cuelay-skip{background:none;color:inherit;opacity:.8;text-decoration:underline;padding:4px 8px;align-self:center}',
   // A thanked card shows only its thank-you, faded in where the question was.
   '.cuelay-thanks{display:none}',
   '.cuelay-card[data-thanks]{justify-content:center}',
@@ -162,7 +163,9 @@ export class Stage {
           const b = inner.appendChild(document.createElement('button'));
           b.type = 'button';
           b.textContent = label;
-          Object.assign(b.style, { background: c.choice.fill, color: c.choice.color, borderRadius: `${c.choice.radius}px` });
+          // Skip is not an answer: a quiet text button in the card's colour, not a choice.
+          if (choice === 'skip') b.className = 'cuelay-skip';
+          else Object.assign(b.style, { background: c.choice.fill, color: c.choice.color, borderRadius: `${c.choice.radius}px` });
           b.addEventListener('click', () => { if (this.on(layer) && !inner.hasAttribute('data-thanks')) this.handlers.answer?.(layer, choice); });
         };
         c.choices.forEach((label, i) => button(label, i));
