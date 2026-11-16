@@ -4,14 +4,13 @@
 import type { PlayerEvent } from '../creative/creative';
 import type { CreativeRequest, CreativeRequestArgs, Dimensions } from '../protocol/messages';
 import type { SimidSession } from '../protocol/session';
-import { ease, windowPhase, type MediaClock, type Phase } from './timing';
+import { ease, windowPhase, type MediaClock, type Phase, type Shrink } from './timing';
 
 export type TrackDeps = { session: SimidSession; clock: MediaClock; now: () => number; videoDuration: () => number };
 
 type State = 'idle' | 'pending' | 'active' | 'refused' | 'done';
 /** A shrink's `step` is how far down it is (0 whole … its step count); `dir` is where it is stepping now. */
 type Entry = { e: PlayerEvent; state: State; ended?: boolean; step?: number; dir?: 1 | -1 };
-type Shrink = Extract<PlayerEvent, { type: 'shrink' }>;
 
 /** A shrink with a transition resizes this often; IMA on Chrome followed one resize a frame (docs/ima-capabilities.md). */
 const STEPS_PER_SECOND = 30;

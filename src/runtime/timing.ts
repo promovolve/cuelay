@@ -3,16 +3,19 @@ import type { Layer, PlayerEvent } from '../creative/creative';
 
 export const ease = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 
-type Shrink = Extract<PlayerEvent, { type: 'shrink' }>;
+export type Shrink = Extract<PlayerEvent, { type: 'shrink' }>;
 
 /** How big the video is at `t` of a shrink: down over `transition`, held, back from `at + duration`. */
 export function shrinkScaleAt(e: Shrink, t: number): number {
   const tr = e.transition ?? 0;
   const end = e.at + e.duration;
-  if (t < e.at || t >= end + tr) return 1;
-  if (t < e.at + tr) return 1 - (1 - e.scale) * ease((t - e.at) / tr);
-  if (t < end) return e.scale;
-  return 1 - (1 - e.scale) * ease(1 - (t - end) / tr);
+  if (t < e.at) return 1;
+  if (tr === 0) return t < end ? e.scale : 1;
+  const down = (x: number) => 1 - (1 - e.scale) * ease(x / tr);
+  if (t < end) return down(Math.min(t - e.at, tr));
+  // The way back starts at `end` from however far down it got, at the same pace.
+  const d = Math.min(e.duration, tr) - (t - end);
+  return d > 0 ? down(d) : 1;
 }
 
 export type Phase = 'before' | 'on' | 'after';

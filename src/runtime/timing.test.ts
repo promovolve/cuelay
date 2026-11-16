@@ -1,5 +1,15 @@
-import { MediaClock, layerPhase, shrinkScaleAt, windowPhase, type Phase } from './timing';
+import { MediaClock, ease, layerPhase, shrinkScaleAt, windowPhase, type Phase } from './timing';
 import { fixture } from '../creative/fixture';
+
+test('shrinkScaleAt: a transition longer than the shrink walks back from where it got to', () => {
+  const e = { type: 'shrink', at: 5, duration: 1, scale: 0.6, transition: 2 } as Parameters<typeof shrinkScaleAt>[0];
+  const down = (k: number) => 1 - 0.4 * ease(k);
+  expect(shrinkScaleAt(e, 5.5)).toBeCloseTo(down(0.25));
+  expect(shrinkScaleAt(e, 6)).toBeCloseTo(down(0.5));
+  expect(shrinkScaleAt(e, 6.5)).toBeCloseTo(down(0.25));
+  expect(shrinkScaleAt(e, 7)).toBe(1);
+  expect(Math.abs(shrinkScaleAt(e, 6 - 1e-9) - shrinkScaleAt(e, 6))).toBeLessThan(1e-6);
+});
 
 test('shrinkScaleAt follows the transition down and back', () => {
   const e = { type: 'shrink', at: 5, duration: 3, scale: 0.6, transition: 1 } as Parameters<typeof shrinkScaleAt>[0];
