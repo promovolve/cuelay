@@ -352,7 +352,7 @@ const lshape = () => {
 
 test('addLShape: a shrink and three bands filling the L the video leaves, shown with it', () => {
   const r = lshape();
-  expect(event(r.project, r.id)).toEqual({ id: 'shrink-1', type: 'shrink', at: 4.3, duration: 3, scale: 0.6, corner: 'top-left', transition: 1, layout: 'corner', fallback: 'showAnyway' });
+  expect(event(r.project, r.id)).toEqual({ id: 'shrink-1', type: 'shrink', at: 4.3, duration: 3, scale: 0.6, corner: 'top-left', transition: 1, layout: 'corner', fallback: 'skip' });
   const bands = r.project.creative.layers;
   expect(r.layers).toEqual(bands.map(l => l.id));
   expect(bands.map(l => [l.name, l.band, l.box, l.timing])).toEqual([
@@ -364,6 +364,31 @@ test('addLShape: a shrink and three bands filling the L the video leaves, shown 
   expect(bands.every(l => l.enter === 'none' && l.exit === 'none')).toBe(true);
   expect(() => parseCreative(r.project.creative)).not.toThrow();
   expect(addLShape(r.project, 5)).toMatchObject({ error: expect.stringMatching(/^Overlaps Shrink 1/) });
+});
+
+describe("a shrink's video eases back for its transition after it ends", () => {
+  const withA = () => {
+    const p0 = setReference(emptyProject(), { name: 'v', width: 1000, height: 500, duration: 30 });
+    const a = addEvent(p0, 'shrink', 5);
+    if ('error' in a) throw new Error(a.error);
+    return updateEvent(a.project, a.id, e => ({ ...e, transition: 1 }));
+  };
+  const ok = (r: unknown) => { if (typeof r === 'object' && r && 'error' in r) throw new Error(String((r as any).error)); return r as Project; };
+
+  test('a shrink or L-shape starting where the tail still runs is refused', () => {
+    const p = ok(withA());
+    expect(addEvent(p, 'shrink', 8)).toMatchObject({ error: expect.stringMatching(/^Overlaps Shrink 1/) });
+    expect(addLShape(p, 8)).toMatchObject({ error: expect.stringMatching(/^Overlaps Shrink 1/) });
+    expect(addEvent(p, 'shrink', 9)).not.toHaveProperty('error');
+    expect(addEvent(p, 'pause', 8)).not.toHaveProperty('error');
+  });
+
+  test('lengthening a transition into a later shrink is refused', () => {
+    const p0 = setReference(emptyProject(), { name: 'v', width: 1000, height: 500, duration: 30 });
+    const a = addEvent(p0, 'shrink', 5) as { project: Project };
+    const b = addEvent(a.project, 'shrink', 8) as { project: Project };
+    expect(updateEvent(b.project, 'shrink-1', e => ({ ...e, transition: 1 }))).toMatchObject({ error: expect.stringMatching(/^Overlaps Shrink 2/) });
+  });
 });
 
 test('setLayout to vertical keeps the corner band as an ordinary bound layer', () => {

@@ -253,9 +253,11 @@ export function eventWindow(p: Project, e: PlayerEvent): { in: number; out: numb
 export function eventProblem(p: Project, e: PlayerEvent): string | undefined {
   const others = p.creative.events.filter(o => o.id !== e.id);
   if (e.type === 'extend') return others.some(o => o.type === 'extend') ? 'The ad already has an extend' : undefined;
+  // A shrink's video keeps easing back for its transition after `duration`; that tail counts as its span.
+  const tail = (x: PlayerEvent) => (x.type === 'shrink' ? x.transition ?? 0 : 0);
   const end = e.at + e.duration;
   for (const o of others) {
-    if (o.type === e.type && e.at < o.at + o.duration && o.at < end) {
+    if (o.type === e.type && e.at < o.at + o.duration + tail(o) && o.at < end + tail(e)) {
       return `Overlaps ${eventName(o)} (${o.at.toFixed(1)}–${(o.at + o.duration).toFixed(1)} s)`;
     }
   }
@@ -316,7 +318,9 @@ export function addLShape(p: Project, at: number): { project: Project; id: strin
   const made = addEvent(p, 'shrink', at);
   if ('error' in made) return made;
   const e = made.project.creative.events.find(x => x.id === made.id) as Extract<PlayerEvent, { type: 'shrink' }>;
-  const shrink = { ...e, transition: 1, layout: 'corner' as const };
+  const shrink = { ...e, transition: 1, layout: 'corner' as const, fallback: 'skip' as const };
+  const error = eventProblem(made.project, shrink); // with its transition, the tail may reach a later shrink
+  if (error) return { error };
   let q = withEvents(made.project, made.project.creative.events.map(x => (x === e ? shrink : x)));
   const ids: string[] = [];
   for (const piece of ['vertical', 'horizontal', 'corner'] as const) {
