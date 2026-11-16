@@ -1,5 +1,19 @@
-import { MediaClock, layerPhase, windowPhase, type Phase } from './timing';
+import { MediaClock, layerPhase, shrinkScaleAt, windowPhase, type Phase } from './timing';
 import { fixture } from '../creative/fixture';
+
+test('shrinkScaleAt follows the transition down and back', () => {
+  const e = { type: 'shrink', at: 5, duration: 3, scale: 0.6, transition: 1 } as Parameters<typeof shrinkScaleAt>[0];
+  const at = (t: number) => shrinkScaleAt(e, t);
+  expect(at(4.9)).toBe(1);
+  expect(at(5.5)).toBeCloseTo(0.8);
+  expect(at(6)).toBeCloseTo(0.6);
+  expect(at(7.9)).toBeCloseTo(0.6);
+  expect(at(8.5)).toBeCloseTo(0.8);
+  expect(at(9)).toBe(1);
+  const cut = { ...e, transition: undefined };
+  expect(shrinkScaleAt(cut, 5)).toBeCloseTo(0.6);
+  expect(shrinkScaleAt(cut, 8)).toBe(1);
+});
 
 test('windowPhase: start inclusive, end exclusive', () => {
   expect(windowPhase(0.99, 1, 2)).toBe('before');

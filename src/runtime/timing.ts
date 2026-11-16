@@ -1,5 +1,19 @@
 // What is visible when, on the video's clock.
-import type { Layer } from '../creative/creative';
+import type { Layer, PlayerEvent } from '../creative/creative';
+
+export const ease = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+
+type Shrink = Extract<PlayerEvent, { type: 'shrink' }>;
+
+/** How big the video is at `t` of a shrink: down over `transition`, held, back from `at + duration`. */
+export function shrinkScaleAt(e: Shrink, t: number): number {
+  const tr = e.transition ?? 0;
+  const end = e.at + e.duration;
+  if (t < e.at || t >= end + tr) return 1;
+  if (t < e.at + tr) return 1 - (1 - e.scale) * ease((t - e.at) / tr);
+  if (t < end) return e.scale;
+  return 1 - (1 - e.scale) * ease(1 - (t - end) / tr);
+}
 
 export type Phase = 'before' | 'on' | 'after';
 

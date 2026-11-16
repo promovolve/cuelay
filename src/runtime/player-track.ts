@@ -4,7 +4,7 @@
 import type { PlayerEvent } from '../creative/creative';
 import type { CreativeRequest, CreativeRequestArgs, Dimensions } from '../protocol/messages';
 import type { SimidSession } from '../protocol/session';
-import { windowPhase, type MediaClock, type Phase } from './timing';
+import { ease, windowPhase, type MediaClock, type Phase } from './timing';
 
 export type TrackDeps = { session: SimidSession; clock: MediaClock; now: () => number; videoDuration: () => number };
 
@@ -16,7 +16,6 @@ type Shrink = Extract<PlayerEvent, { type: 'shrink' }>;
 /** A shrink with a transition resizes this often; IMA on Chrome followed one resize a frame (docs/ima-capabilities.md). */
 const STEPS_PER_SECOND = 30;
 const steps = (e: Shrink): number => Math.max(1, Math.round((e.transition ?? 0) * STEPS_PER_SECOND));
-const ease = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 
 export class PlayerTrack {
   private readonly entries = new Map<string, Entry>();
