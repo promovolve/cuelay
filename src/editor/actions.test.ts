@@ -85,6 +85,55 @@ test('reorder', () => {
   expect(ids(reorder(p, 'text-1', 'down'))).toEqual(ids(p));
 });
 
+describe('groups', () => {
+  /** A frozen `a b c d` (bottom to top) with `b` and `c` grouped. */
+  const bc = (): Project => {
+    const p = three();
+    const layers = [...'abcd'].map(id => ({ ...p.creative.layers[1], id, name: id }));
+    return deepFreeze({ ...p, creative: { ...p.creative, layers }, groups: [{ id: 'group-1', name: 'Group 1', layers: ['b', 'c'] }] });
+  };
+  const order = (p: Project) => ids(p).join(' ');
+
+  test('a layer moving past a group jumps the whole block', () => {
+    expect(order(reorder(bc(), 'a', 'up'))).toBe('b c a d');
+    expect(order(reorder(bc(), 'd', 'down'))).toBe('a d b c');
+    expect(order(reorder(bc(), 'a', 'top'))).toBe('b c d a');
+    expect(order(reorder(bc(), 'd', 'bottom'))).toBe('d a b c');
+  });
+
+  test('a member moves only inside its group', () => {
+    const p = bc();
+    expect(reorder(p, 'c', 'up')).toBe(p);
+    expect(reorder(p, 'b', 'down')).toBe(p);
+    expect(order(reorder(p, 'b', 'up'))).toBe('a c b d');
+    expect(order(reorder(p, 'c', 'down'))).toBe('a c b d');
+    expect(order(reorder(p, 'b', 'top'))).toBe('a c b d');
+    expect(order(reorder(p, 'c', 'bottom'))).toBe('a c b d');
+    expect(reorder(p, 'c', 'top')).toBe(p);
+  });
+
+  test("a copy joins its source's group, even above the top member", () => {
+    const d = duplicateLayers(bc(), ['c', 'd']);
+    expect(d.ids).toEqual(['box-1', 'box-2']);
+    expect(order(d.project)).toBe('a b c box-1 d box-2');
+    expect(d.project.groups).toEqual([{ id: 'group-1', name: 'Group 1', layers: ['b', 'c', 'box-1'] }]);
+    expect(parseProject(serializeProject(d.project))).toEqual(d.project);
+  });
+
+  test('deleting some members keeps the group with the rest', () => {
+    expect(deleteLayers(bc(), ['c', 'd']).groups).toEqual([{ id: 'group-1', name: 'Group 1', layers: ['b'] }]);
+    const p = bc();
+    expect(deleteLayers(p, ['a']).groups).toBe(p.groups);
+  });
+
+  test('deleting the last member removes the group', () => {
+    const p = deleteLayers(bc(), ['b', 'c']);
+    expect(order(p)).toBe('a d');
+    expect(p.groups).toEqual([]);
+    expect(parseProject(serializeProject(p))).toEqual(p);
+  });
+});
+
 test('setReference clamps timings', () => {
   let p = three();
   p = updateLayer(p, 'box-2', l => ({ ...l, timing: { in: 25, out: 28 } }));

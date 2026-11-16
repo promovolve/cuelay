@@ -2,7 +2,7 @@
 // what did not change (undo keeps the old one).
 import type { Box, Content, Layer, PlayerEvent, TextStyle } from '../creative/creative';
 import { baseUrlProblem } from '../export/export';
-import type { Project, ReferenceVideo } from '../project/project';
+import type { Group, Project, ReferenceVideo } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
 import type { Snapshot } from '../vast/snapshot';
 import { parseTag, TagError, type Tag } from '../vast/tag';
@@ -13,7 +13,7 @@ const DUPLICATE_OFFSET = 16;
 const withLayers = (p: Project, layers: Layer[]): Project => ({ ...p, creative: { ...p.creative, layers } });
 
 /** One past the highest number any of these ids ends with, so an id is never handed out twice. */
-const nextNumber = (items: { id: string }[]): number =>
+export const nextNumber = (items: { id: string }[]): number =>
   1 + Math.max(0, ...items.map(l => Number(/-(\d+)$/.exec(l.id)?.[1] ?? 0)));
 /** Timeline times are tenths of a second. */
 export const tenth = (s: number): number => Math.round(s * 10) / 10;
@@ -78,30 +78,65 @@ export function moveLayers(p: Project, ids: string[], dx: number, dy: number): P
     ids.includes(l.id) ? { ...l, box: { ...l.box, x: Math.round(l.box.x + dx), y: Math.round(l.box.y + dy) } } : l));
 }
 
+// Groups (project.ts): every action here leaves a group's layers next to each other in the order, and
+// leaves no group empty or naming a layer that is gone.
+
+/** A group loses its deleted layers, and goes with its last one. */
 export function deleteLayers(p: Project, ids: string[]): Project {
-  return withLayers(p, p.creative.layers.filter(l => !ids.includes(l.id)));
+  const groups = p.groups.some(g => g.layers.some(l => ids.includes(l)))
+    ? p.groups.map(g => ({ ...g, layers: g.layers.filter(l => !ids.includes(l)) })).filter(g => g.layers.length)
+    : p.groups;
+  return { ...withLayers(p, p.creative.layers.filter(l => !ids.includes(l.id))), groups };
 }
 
-/** Each copy sits right above its source, offset so it can be seen. */
+/** Each copy sits right above its source, offset so it can be seen, and in its source's group. */
 export function duplicateLayers(p: Project, ids: string[]): { project: Project; ids: string[] } {
   let n = nextNumber(p.creative.layers);
   const made: string[] = [];
+  const copyOf = new Map<string, string>();
   const layers = p.creative.layers.flatMap(l => {
     if (!ids.includes(l.id)) return [l];
     const id = `${l.content.kind}-${n++}`;
     made.push(id);
+    copyOf.set(l.id, id);
     return [l, { ...l, id, name: `${l.name} copy`, box: { ...l.box, x: l.box.x + DUPLICATE_OFFSET, y: l.box.y + DUPLICATE_OFFSET } }];
   });
-  return { project: withLayers(p, layers), ids: made };
+  const groups = p.groups.map(g =>
+    g.layers.some(l => copyOf.has(l)) ? { ...g, layers: g.layers.flatMap(l => (copyOf.has(l) ? [l, copyOf.get(l)!] : [l])) } : g);
+  return { project: { ...withLayers(p, layers), groups }, ids: made };
 }
 
-/** Layers are bottom-to-top: `up` is towards the viewer. */
+/** Swaps the block holding layer `id` (its group's layers, or the layer alone) with the block above or below. */
+export function moveBlock(p: Project, id: string, to: 'up' | 'down'): Project {
+  const blocks: Layer[][] = [];
+  let open: Group | undefined; // the group of the block being filled
+  for (const l of p.creative.layers) {
+    const g = p.groups.find(x => x.layers.includes(l.id));
+    if (g && g === open) blocks[blocks.length - 1].push(l);
+    else blocks.push([l]);
+    open = g;
+  }
+  const from = blocks.findIndex(b => b.some(l => l.id === id));
+  const target = from + (to === 'up' ? 1 : -1);
+  if (from < 0 || target < 0 || target >= blocks.length) return p;
+  [blocks[from], blocks[target]] = [blocks[target], blocks[from]];
+  return withLayers(p, blocks.flat());
+}
+
+/**
+ * Layers are bottom-to-top: `up` is towards the viewer. A grouped layer moves only inside its group;
+ * any other layer steps over a whole group at once.
+ */
 export function reorder(p: Project, id: string, to: 'up' | 'down' | 'top' | 'bottom'): Project {
   const layers = p.creative.layers;
   const from = layers.findIndex(l => l.id === id);
   if (from < 0) return p;
-  const last = layers.length - 1;
-  const target = { up: Math.min(from + 1, last), down: Math.max(from - 1, 0), top: last, bottom: 0 }[to];
+  const group = p.groups.find(g => g.layers.includes(id));
+  if (!group && (to === 'up' || to === 'down')) return moveBlock(p, id, to);
+  const members = layers.flatMap((l, i) => (!group || group.layers.includes(l.id) ? [i] : []));
+  const low = members[0];
+  const high = members[members.length - 1];
+  const target = { up: Math.min(from + 1, high), down: Math.max(from - 1, low), top: high, bottom: low }[to];
   if (target === from) return p;
   const rest = layers.filter(l => l.id !== id);
   return withLayers(p, [...rest.slice(0, target), layers[from], ...rest.slice(target)]);
