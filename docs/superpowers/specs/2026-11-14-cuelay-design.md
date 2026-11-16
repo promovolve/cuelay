@@ -238,6 +238,12 @@ Design:
   video's end, **reject** a VAST with no usable Inline linear ad.
 - If the browser fetch is blocked (CORS), the user can paste the VAST XML
   instead.
+- **Project files from elsewhere are untrusted** (owner, 2026-11-16). A
+  `.cuelay` this browser did not save is shown for review before it opens:
+  the measurement scripts it would run on publishers' pages, the hosts
+  viewers' browsers would contact, and where clicks go. Its assets must be
+  images (or WOFF2 fonts) whose bytes match, and SVGs lose scripts, event
+  handlers and external references, on open and on import.
 
 ### 6.5 Stack
 - **TypeScript + Vite** throughout.
@@ -295,6 +301,9 @@ reference project.
     nothing *we add* to the payload identifies the viewer.
   - Until decided, v1 builds the question card UI and an internal "answer"
     event; the send step is a stub.
+  - Owner, 2026-11-16: decided later.
+- **Groups** (§6.1): owner confirmed, 2026-11-16, that v1 needs them. Their
+  own plan.
 
 ## 9. Calls made without the owner (check these)
 
