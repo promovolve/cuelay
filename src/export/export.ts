@@ -102,6 +102,10 @@ export function exportBundle(i: ExportInput, runtimeJs: string = runtime, qrScri
     ...i.tags.map(t => `${t.name}: ${i.baseUrl}vast/${t.id}.xml`),
     '',
     `Upload every file at the base URL, keeping paths. Serve .xml as application/xml and .html as text/html. The player fetches vast/*.xml from another origin: allow CORS from ${ORIGIN_RULE}.`,
+    ...(qrLayers.length ? [
+      '',
+      "QR codes: a QR layer with no click URL of its own shows the click-through the player passes the ad (the VAST ClickThrough); a player that doesn't pass one shows no code.",
+    ] : []),
     ...(fonts.length ? [
       '',
       'Fonts (SIL Open Font License 1.1, each licence is next to its font):',

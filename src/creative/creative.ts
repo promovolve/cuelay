@@ -23,7 +23,7 @@ export type Content =
   | { kind: 'card'; question: string; choices: string[]; skip?: string; thanks?: string; text: TextStyle; choice: { fill: string; color: string; radius: number } };
 /** On the timeline, or bound to a Player-track event. */
 export type Timing = { in: Seconds; out: Seconds } | { event: string };
-/** `click` present = clickable; no `url` = the VAST click-through. */
+/** `click` present, or a QR layer = clickable; no `url` = the VAST click-through. */
 export type Layer = {
   id: string; name: string; box: Box; timing: Timing; enter: Preset; exit: Preset;
   style: BoxStyle; content: Content; click?: { url?: string };

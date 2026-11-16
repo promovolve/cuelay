@@ -760,6 +760,16 @@ describe('qr layer panel', () => {
     expect(status()).toBe('No URL yet: set a click URL, or select a tag with a click-through');
   });
 
+  test('the hint names a tag only when the code shows its click-through', () => {
+    const s = plainSnapshot();
+    mount(addTag(addLayer(emptyProject(), 'qr').project, { ...s, linear: { ...s.linear, clickThrough: undefined } }).project, ['qr-1']);
+    expect($('.properties').textContent).not.toContain('The code shows');
+    expect(status()).toBe('No URL yet: set a click URL, or select a tag with a click-through');
+    document.body.innerHTML = '';
+    mount(addTag(withUrl('https://shop.example/x'), plainSnapshot()).project, ['qr-1']);
+    expect($('.properties').textContent).not.toContain('The code shows');
+  });
+
   test('module count and size; small modules warn', () => {
     const url = 'https://shop.example/x';
     const n = (qrFor(url) as { modules: boolean[][] }).modules.length;

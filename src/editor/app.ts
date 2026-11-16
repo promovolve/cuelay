@@ -202,13 +202,13 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     const url = videoUrl();
     if (url === null) return;
     previewLog = [];
-    // With a tag selected, the preview runs as that tag's VAST would: its text variables and skip offset.
-    const tag = store.state.tags.find(t => t.id === ui.tag);
+    // The preview runs as the tag in view's VAST would (the selected tag, else the first): its text variables,
+    // skip offset and click-through (what a QR layer's code encodes). With no tags, as written.
     const inView = tagInView(store.state, ui);
     preview = mountPreview(root.querySelector<HTMLElement>('.canvas')!, {
       creative: shownCreative(shippedCreative(store.state), assetUrl), // as it ships: without the hidden layers
-      videoUrl: url, adParameters: tag && JSON.stringify(tagAdParameters(tag)),
-      clickThrough: inView && tagClickThrough(inView), // what the QR layer's code encodes
+      videoUrl: url, adParameters: inView && JSON.stringify(tagAdParameters(inView)),
+      clickThrough: inView && tagClickThrough(inView),
       log: line => { previewLog = [...previewLog.slice(-199), line]; draw(); },
       // The playhead follows the player's time, and stays where the preview stops.
       time: t => setUi({ time: Math.min(t, store.state.creative.duration) }),

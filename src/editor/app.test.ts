@@ -1381,9 +1381,29 @@ describe('tags', () => {
     await vi.waitFor(() => expect(shown()?.textContent).toBe('Now <i>¥980</i>'));
     expect($('.canvas .cuelay-preview i')).toBeNull();
     click('preview');
-    $<HTMLElement>('.layers-list [data-layer="text-1"]').click(); // no tag selected: as written
+    $<HTMLElement>('.layers-list [data-layer="text-1"]').click(); // no tag selected: still the tag in view's ad
     click('preview');
-    await vi.waitFor(() => expect(shown()?.textContent).toBe('Now {price}'));
+    await vi.waitFor(() => expect(shown()?.textContent).toBe('Now <i>¥980</i>'));
+    click('preview');
+    vi.restoreAllMocks();
+  });
+
+  test('with no tag selected, the preview is the first tag\'s ad', async () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    mount({ snapshot: answering(plainSnapshot(), plainSnapshot()), probeVideo: async () => ({ width: 640, height: 360, duration: 30 }) });
+    click('add-text');
+    change('[data-field="text"]', 'Now {price}');
+    await addFromUrl();
+    change('[data-field="tag-vars"]', 'price = ¥980');
+    click('use-reference');
+    await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
+    await addFromUrl();
+    change('[data-field="tag-vars"]', 'price = ¥1,280');
+    $<HTMLElement>('.layers-list [data-layer="text-1"]').click();
+    expect(app.ui().tag).toBeUndefined();
+    click('preview');
+    await vi.waitFor(() => expect($('.canvas .cuelay-preview [data-layer="text-1"]')?.textContent).toBe('Now ¥980'));
     click('preview');
     vi.restoreAllMocks();
   });

@@ -81,6 +81,12 @@ describe('QR layers', () => {
     expect(() => exportBundle(withQr(), 'js')).toThrow(new ExportError('tags[0] "Spring – Osaka": QR "Offer code" has no URL: give the layer a click URL or the tag a click-through'));
     expect(() => exportBundle(withQr({}), 'js')).toThrow(/has no URL/);
   });
+  test('the README tells ad ops what a code shows, only when there is one', () => {
+    const LINE = "QR codes: a QR layer with no click URL of its own shows the click-through the player passes the ad (the VAST ClickThrough); a player that doesn't pass one shows no code.";
+    const readme = (i: ExportInput) => exportBundle(i, 'js', 'qr').get('README.txt') as string;
+    expect(readme(withQr({ url: 'https://x.example/' })).split('\n')).toContain(LINE);
+    expect(readme(input())).not.toContain('QR');
+  });
   test('the tag click-through is enough', () => {
     const i = withQr();
     i.tags[0].clickThrough = 'https://t.example/';
