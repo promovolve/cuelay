@@ -624,6 +624,12 @@ test('placeInBand leaves a marquee, a band, or a non-band target alone', () => {
   expect(placeInBand(r.project, r.layers[1], r.layers[0])).toBe(r.project);
   expect(placeInBand(r.project, r.text, r.text)).toBe(r.project);
 });
+test('placeInBand leaves a layer alone when the layout gives the band no place (a corner band outside the corner layout)', () => {
+  const r = withText();
+  const p = setLayout(r.project, 'shrink-1', 'vertical');
+  expect(placeInBand(p, r.text, r.layers[2])).toBe(p);
+  expect(placeInBand(r.project, r.text, r.layers[2])).not.toBe(r.project);
+});
 test('a layer leaves its band when the band is deleted, unbound or its shrink deleted; the file still parses', () => {
   const r = withText();
   const p = placeInBand(r.project, r.text, r.layers[0]);

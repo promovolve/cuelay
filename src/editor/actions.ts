@@ -1,6 +1,6 @@
 // Every change the editor makes to a project: pure functions that return a new project and share
 // what did not change (undo keeps the old one).
-import { bandsOf, syncBands } from '../creative/bands';
+import { bandsOf, fitInBand, hasPlace, syncBands } from '../creative/bands';
 import type { BandLayout, BandPiece, Box, Content, Corner, Creative, Layer, PlayerEvent, TextStyle } from '../creative/creative';
 import { baseUrlProblem } from '../export/export';
 import type { Group, Project, ReferenceVideo } from '../project/project';
@@ -297,10 +297,10 @@ export function shrunk(size: { width: number; height: number }, scale: number, c
 const bandName = (piece: BandPiece, corner: Corner): string =>
   piece === 'vertical' ? 'Side band' : piece === 'corner' ? 'Corner band' : `${corner.startsWith('bottom') ? 'Top' : 'Bottom'} band`;
 
-/** A new band layer bound to the shrink; its box is set by syncBands. */
 /** Placeholder shades, one per piece, so the L reads on the canvas against the video and the dark editor. */
 const BAND_FILL: Record<BandPiece, string> = { vertical: '#334155', horizontal: '#475569', corner: '#64748b' };
 
+/** A new band layer bound to the shrink; its box is set by syncBands. */
 function addBand(p: Project, shrink: Extract<PlayerEvent, { type: 'shrink' }>, piece: BandPiece): { project: Project; id: string } {
   const l = addLayer(p, 'box');
   const n = /-(\d+)$/.exec(l.id)![1];
@@ -320,9 +320,8 @@ const dropBand = ({ band: _, inBand: __, ...l }: Layer): Layer => l;
 export function placeInBand(p: Project, layerId: string, bandId: string): Project {
   const l = p.creative.layers.find(x => x.id === layerId);
   const b = p.creative.layers.find(x => x.id === bandId);
-  if (!l || !b?.band || l.band || l.content.kind === 'marquee' || !('event' in b.timing)) return p;
-  const w = Math.min(l.box.width, b.box.width), h = Math.min(l.box.height, b.box.height);
-  const box = { ...l.box, width: w, height: h, x: Math.max(b.box.x, Math.min(l.box.x, b.box.x + b.box.width - w)), y: Math.max(b.box.y, Math.min(l.box.y, b.box.y + b.box.height - h)) };
+  if (!l || !b?.band || l.band || l.content.kind === 'marquee' || !('event' in b.timing) || !hasPlace(p.creative, b)) return p;
+  const box = fitInBand(l.box, b.box);
   return synced(updateLayer(p, layerId, x => ({ ...x, box, inBand: bandId, timing: { event: (b.timing as { event: string }).event } })));
 }
 
@@ -347,7 +346,7 @@ export function addLShape(p: Project, at: number): { project: Project; id: strin
   return { project: synced(q), id: shrink.id, layers: ids };
 }
 
-/** Changes how a shrink's bands tile the L. To `corner` adds the corner band if there is none; away from it, that band is an ordinary bound layer. */
+/** Changes how a shrink's bands tile the L. The corner band stays under every layout (with no size outside 'corner'); one is added only when the shrink has none. */
 export function setLayout(p: Project, shrinkId: string, layout: BandLayout): Project {
   const s = p.creative.events.find(x => x.id === shrinkId);
   if (s?.type !== 'shrink') return p;

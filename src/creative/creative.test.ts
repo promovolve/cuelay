@@ -110,6 +110,11 @@ describe('parseCreative bands', () => {
     c.layers = [{ ...c.layers[0], id: 'b', band: 'vertical', timing: { event: 's' } }, { ...c.layers[0], id: 'k', band: 'horizontal', inBand: 'b', timing: { event: 's' } }];
     expect(() => parseCreative(c)).toThrow('layers[1].inBand: a band cannot be in a band');
   });
+  test('refuses a marquee in a band', () => {
+    const c = fixture({ events: [shrink('s', 5, 6)] });
+    c.layers = [{ ...c.layers[0], id: 'b', band: 'vertical', timing: { event: 's' } }, { ...marquee({ id: 'm' }), inBand: 'b' }];
+    expect(() => parseCreative(c)).toThrow('layers[1].inBand: a marquee cannot be in a band');
+  });
 });
 
 test('a font may carry its weight range', () => {

@@ -226,6 +226,27 @@ describe('bands', () => {
     s.update(9, () => 'after');
     expect(el('k').dataset.phase).toBe('after');
   });
+  test('a click inside a clickable band is its inner layer\'s alone, not also the band\'s', () => {
+    const c = fixture({ events: [{ id: 'shrink-1', type: 'shrink', at: 1, duration: 4, scale: 0.6, corner: 'top-left', layout: 'corner', fallback: 'showAnyway' }] });
+    c.frame = { width: 1000, height: 500 };
+    const card = cardLayer();
+    c.layers = [
+      { ...band('v', 'vertical'), click: { url: 'https://example.com/band' } },
+      { ...kid(), click: { url: 'https://example.com/kid' } },
+      { ...kid(), content: card.content, id: 'q', box: { ...kid().box, y: 200 } },
+    ];
+    const clicked: string[] = [], answers: string[] = [];
+    const s = new Stage(c, root, { click: l => clicked.push(l.id), answer: l => answers.push(l.id) });
+    s.video('shrink-1', 0.8);
+    s.update(2, () => 'on');
+    el('k').click();
+    expect(clicked).toEqual(['k']);
+    el('q').querySelector('button')!.click();
+    expect(answers).toEqual(['q']);
+    expect(clicked).toEqual(['k']);
+    inner('v').click(); // the band itself still clicks through
+    expect(clicked).toEqual(['k', 'v']);
+  });
   test('a layer whose band is not in the creative is not drawn', () => {
     const c = fixture({ events: [{ id: 'shrink-1', type: 'shrink', at: 1, duration: 4, scale: 0.6, corner: 'top-left', layout: 'corner', fallback: 'skip' }] });
     c.layers = [kid()];

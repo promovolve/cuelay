@@ -164,7 +164,10 @@ export class Stage {
       outer.setAttribute('role', 'link');
       outer.tabIndex = 0;
       outer.addEventListener('keydown', e => { if (e.key === 'Enter') outer.click(); });
-      outer.addEventListener('click', e => { if (this.on(layer)) this.handlers.click?.(layer, e); });
+      // A layer in this band bubbles its clicks here: one owned by a clickable layer or a button is not ours.
+      outer.addEventListener('click', e => {
+        if ((e.target as Element).closest('.cuelay-layer[data-click], button') === outer && this.on(layer)) this.handlers.click?.(layer, e);
+      });
     }
 
     const inner = outer.appendChild(document.createElement('div'));

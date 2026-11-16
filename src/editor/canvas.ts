@@ -3,6 +3,7 @@
 // pointer gestures. A gesture is one undo step: the first move commits, the rest replace.
 import { html, nothing, render } from 'lit-html';
 import type { Box, Corner, Creative, Layer, PlayerEvent } from '../creative/creative';
+import { hasPlace } from '../creative/bands';
 import { fontFile, type CuratedFont } from '../fonts/catalogue';
 import { usedFonts } from '../fonts/export-fonts';
 import type { Project } from '../project/project';
@@ -244,18 +245,11 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     const b = store.state.creative.layers.find(x => x.id === id);
     return !!b && visible(b) && placed(b);
   };
-  /** A band the layout gives a place: a corner band has none unless its shrink's layout is 'corner'. */
-  const placed = (l: Layer): boolean => {
-    if (l.band !== 'corner' || !('event' in l.timing)) return true;
-    const id = l.timing.event;
-    const e = store.state.creative.events.find(x => x.id === id);
-    return e?.type === 'shrink' && e.layout === 'corner';
-  };
-  /** A selected layer is found and moved even outside its time: it shows dimmed, saying when it is shown. */
-  /** What a press or the band can pick: shown now (or selected), and neither hidden nor locked. */
+  const placed = (l: Layer): boolean => hasPlace(store.state.creative, l);
+  /** What a press or the band can pick: shown now (or selected; it shows dimmed, saying when), and neither hidden, locked nor a band without a place. */
   const pressable = (l: Layer): boolean => {
     const p = store.state;
-    if (p.hidden?.includes(l.id) || p.locked?.includes(l.id) || (l.inBand && p.hidden?.includes(l.inBand))) return false;
+    if (p.hidden?.includes(l.id) || p.locked?.includes(l.id) || (l.inBand && p.hidden?.includes(l.inBand)) || !placed(l)) return false;
     return visible(l) || o.ui().selection.includes(l.id);
   };
   const seconds = (t: number): string => String(Math.round(t * 10) / 10);
@@ -323,7 +317,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
           ${selected.length === 1 && pressable(l) && !l.band ? HANDLES.map(h => html`<i data-handle=${h}></i>`) : nothing}
           ${ghosts.has(l.id) ? html`<span class="cuelay-when">${shownWhen(l)}</span>` : nothing}
         </div>`)}
-      ${ui.preview ? nothing : p.creative.layers.filter(l => l.band && !p.hidden?.includes(l.id) && placed(l) && visible(l)).map(l => html`
+      ${!editing() ? nothing : p.creative.layers.filter(l => l.band && !p.hidden?.includes(l.id) && placed(l) && visible(l)).map(l => html`
         <span class="cuelay-band-name" style="left:${l.box.x}px;top:${l.box.y}px">${l.name}</span>`)}
       ${guides.map(g => html`<div class="cuelay-guide" data-axis=${g.axis} data-at=${g.at} style="${g.axis === 'x' ? 'left' : 'top'}:${g.at}px"></div>`)}
       ${playing.length ? html`<div class="cuelay-player">${playing.map(e => html`<p>${playerNote(e)}</p>`)}</div>` : nothing}
@@ -346,7 +340,8 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     const y = (e.clientY - r.top) / scale;
     const inside = (l: Layer) => pressable(l) && x >= l.box.x && x < l.box.x + l.box.width && y >= l.box.y && y < l.box.y + l.box.height;
     const top = [...store.state.creative.layers].reverse();
-    return top.find(l => l.inBand && inside(l)) ?? top.find(inside); // what is in a band before the band
+    const hit = top.find(inside);
+    return hit?.band ? top.find(l => l.inBand === hit.id && inside(l)) ?? hit : hit; // under a band's press, what is in it first
   }
 
   function onDown(e: PointerEvent): void {

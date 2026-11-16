@@ -68,6 +68,18 @@ test('syncBands moves what is in a band with it, size kept', () => {
   expect(at8.layers[1].box).toEqual({ ...kid.box, x: 900 });
 });
 
+test('syncBands keeps what is in a band inside it when the band narrows', () => {
+  const base = fixture().layers[0];
+  const ev = (scale: number): PlayerEvent => ({ id: 's', type: 'shrink', at: 1, duration: 5, scale, corner: 'top-left', layout: 'vertical', fallback: 'skip' });
+  const band: Layer = { ...base, id: 'b', timing: { event: 's' }, band: 'vertical' };
+  const kid: Layer = { ...base, id: 'k', timing: { event: 's' }, inBand: 'b', box: { x: 650, y: 50, width: 300, height: 40, h: 'scale', v: 'scale' } };
+  const at6 = syncBands(fixture({ frame: { width: 1000, height: 500 }, events: [ev(0.6)], layers: [band, kid] }));
+  const at7 = syncBands({ ...at6, events: [ev(0.7)], layers: [at6.layers[0], kid] });
+  expect(at7.layers[0].box).toMatchObject({ x: 700, width: 300 });
+  const k = at7.layers[1].box;
+  expect([k.x >= 700, k.x + k.width <= 1000, k.width]).toEqual([true, true, 300]);
+});
+
 test('syncBands takes a layer out of a band that is gone or no longer a band', () => {
   const base = fixture().layers[0];
   const ev: PlayerEvent = { id: 's', type: 'shrink', at: 1, duration: 5, scale: 0.6, corner: 'top-left', layout: 'corner', fallback: 'skip' };

@@ -2,7 +2,7 @@
 import { html, render } from 'lit-html';
 import { layersPanel, type PanelEvents } from './layers-panel';
 import { properties } from './properties';
-import { addEvent, addLayer, addLShape, eventName, bindLayer, setLayout, updateLayer } from './actions';
+import { addEvent, addLayer, addLShape, eventName, bindLayer, placeInBand, setLayout, updateLayer } from './actions';
 import { mountApp } from './app';
 import { Store } from './store';
 import type { Ui } from './app';
@@ -523,6 +523,26 @@ test('Shown offers the bands; picking one puts the layer in it', () => {
   expect(store.state.creative.layers.find(l => l.id === id)!.inBand).toBe(made.layers[1]);
   mount(store.state, [made.layers[0]]);
   expect(options('timing').some(o => o.startsWith('In '))).toBe(false);
+});
+
+test('Shown offers only the bands the layout gives a place; a layer left in a placeless one says so', () => {
+  const made = addLShape(three(), 2);
+  if ('error' in made) throw new Error(made.error);
+  const id = made.project.creative.layers.find(l => !l.band)!.id;
+  const corner = made.project.creative.layers.find(l => l.id === made.layers[2])!;
+  mount(made.project, [id]);
+  expect(options('timing')).toContain(`In ${corner.name}`);
+  const side = setLayout(made.project, made.id, 'vertical');
+  mount(side, [id]);
+  expect(options('timing').some(o => o.startsWith('In Corner band'))).toBe(false);
+  expect(options('timing').filter(o => o.startsWith('In '))).toHaveLength(2);
+  const inCorner = placeInBand(made.project, id, corner.id);
+  const left = setLayout(inCorner, made.id, 'vertical');
+  mount(left, [id]);
+  const name = eventName(left.creative.events.find(e => e.id === made.id)!);
+  expect(left.creative.layers.find(l => l.id === id)!.inBand).toBe(corner.id);
+  expect($('.properties').textContent).toContain(`In ${corner.name}, which ${name}'s layout leaves out: choose Three pieces to show it`);
+  expect($('.properties').textContent).not.toContain('revealed and clipped with it');
 });
 
 test('event properties: at, duration, scale, corner, fallback; an overlap is refused on the field', () => {

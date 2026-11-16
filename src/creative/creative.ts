@@ -233,6 +233,7 @@ export function parseCreative(v: unknown): Creative {
     if (l.inBand === undefined) return;
     const p = `layers[${i}].inBand`, id = str(l.inBand, p);
     if (l.band !== undefined) fail(p, 'a band cannot be in a band');
+    if ((l.content as { kind?: unknown }).kind === 'marquee') fail(p, 'a marquee cannot be in a band');
     const t = l.timing as Record<string, unknown>, b = parsed.find(o => o.id === id);
     if (!('event' in t) || !b?.band || (b.timing as Record<string, unknown>).event !== t.event) fail(p, 'must name a band bound to the same shrink');
   });

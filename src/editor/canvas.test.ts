@@ -606,6 +606,43 @@ describe('player events at the playhead', () => {
     expect(ui.selection).toEqual([id]);
   });
 
+  test('a plain layer above a band is picked over what is in the band under it', () => {
+    const made = addLShape(project(), 5);
+    if ('error' in made) throw new Error(made.error);
+    const text = 'text-2';
+    const q = placeInBand(made.project, text, made.layers[1]);
+    const b = q.creative.layers.find(l => l.id === text)!.box;
+    const over = addLayer(q, 'box'); // appended: listed above the bands
+    mount(setBox(over.project, over.id, { x: b.x, y: b.y, width: b.width, height: b.height }));
+    at(6);
+    down(b.x + 2, b.y + 2);
+    up(b.x + 2, b.y + 2);
+    expect(ui.selection).toEqual([over.id]);
+  });
+
+  test('a corner band the layout leaves out is not pressable', () => {
+    const made = addLShape(project(), 5);
+    if ('error' in made) throw new Error(made.error);
+    const corner = made.layers[2];
+    const p = setLayout(made.project, made.id, 'vertical');
+    const r = p.creative.layers.find(l => l.id === corner)!.box;
+    mount(p);
+    at(6);
+    down(r.x, r.y);
+    up(r.x, r.y);
+    expect(ui.selection).not.toContain(corner);
+  });
+
+  test('band names are drawn only on the design frame', () => {
+    const made = addLShape(project(), 5);
+    if ('error' in made) throw new Error(made.error);
+    mount(made.project);
+    at(6);
+    expect(host.querySelectorAll('.cuelay-band-name').length).toBeGreaterThan(0);
+    at(6, { frame: 'small' });
+    expect(host.querySelectorAll('.cuelay-band-name')).toHaveLength(0);
+  });
+
   test('a layer in a hidden band is not on the canvas to press', () => {
     const made = addLShape(project(), 5);
     if ('error' in made) throw new Error(made.error);

@@ -48,7 +48,20 @@ export function syncBands(c: Creative): Creative {
       const i = c.layers.findIndex(o => o.id === l.inBand), b = moved.layers[i];
       const ev = (t: Layer['timing']) => ('event' in t ? t.event : undefined);
       if (!b?.band || ev(b.timing) === undefined || ev(b.timing) !== ev(l.timing)) { const { inBand: _, ...rest } = l; return rest; }
-      return { ...l, box: { ...l.box, x: l.box.x + b.box.x - c.layers[i].box.x, y: l.box.y + b.box.y - c.layers[i].box.y } };
+      return { ...l, box: fitInBand({ ...l.box, x: l.box.x + b.box.x - c.layers[i].box.x, y: l.box.y + b.box.y - c.layers[i].box.y }, b.box) };
     }),
   };
+}
+
+/** `box` made to lie inside `band`: no larger than it, then moved in. */
+export function fitInBand(box: Layer['box'], band: Layer['box']): Layer['box'] {
+  const width = Math.min(box.width, band.width), height = Math.min(box.height, band.height);
+  return { ...box, width, height, x: Math.max(band.x, Math.min(box.x, band.x + band.width - width)), y: Math.max(band.y, Math.min(box.y, band.y + band.height - height)) };
+}
+
+/** Whether the layout gives a band a place: a corner band has none unless its shrink's layout is 'corner'. */
+export function hasPlace(c: Creative, l: Layer): boolean {
+  if (l.band !== 'corner' || !('event' in l.timing)) return true;
+  const id = l.timing.event, e = c.events.find(x => x.id === id);
+  return e?.type === 'shrink' && e.layout === 'corner';
 }

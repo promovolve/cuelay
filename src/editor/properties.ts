@@ -7,7 +7,7 @@ import { PRESETS, type BandLayout, type Box, type BoxStyle, type Content, type C
 import { CURATED } from '../fonts/catalogue';
 import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
-import { bandsOf } from '../creative/bands';
+import { bandsOf, hasPlace } from '../creative/bands';
 import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, placeInBand, setBox, setLayout, updateEvent, updateLayer } from './actions';
 import type { Ui } from './app';
 import { wholeGroup } from './groups';
@@ -188,9 +188,12 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
       ${c.kind === 'marquee' ? nothing : select('timing', 'Shown', l.inBand ? `band:${l.inBand}` : 'event' in t ? t.event : '',
         [['', 'Timeline'], ...p.creative.events.flatMap(e => [[e.id, eventLabel(e)] as const,
           // a band cannot be in a band
-          ...(l.band ? [] : bandsOf(p.creative, e.id).map(b => [`band:${b.id}`, `In ${b.name}`] as const))])],
+          // (one the layout leaves out is offered only to the layer already in it, so the select shows it)
+          ...(l.band ? [] : bandsOf(p.creative, e.id).filter(b => hasPlace(p.creative, b) || b.id === l.inBand).map(b => [`band:${b.id}`, `In ${b.name}`] as const))])],
         v => on.commit(q => (v.startsWith('band:') ? placeInBand(q, l.id, v.slice(5)) : bindLayer(q, l.id, v || null))))}
-      ${inBand ? html`<p class="props-hint">Shown with ${inBand.name}: revealed and clipped with it</p>` : nothing}
+      ${inBand ? html`<p class="props-hint">${hasPlace(p.creative, inBand)
+        ? `Shown with ${inBand.name}: revealed and clipped with it`
+        : `In ${inBand.name}, which ${eventName(p.creative.events.find(e => 'event' in inBand.timing && e.id === inBand.timing.event)!)}'s layout leaves out: choose Three pieces to show it`}</p>` : nothing}
       ${'event' in t ? nothing : html`
         <div class="pair">
           ${number('in', 'In (s)', t.in, { min: 0, step: 0.1 }, n => (n >= t.out ? 'In must be before Out' : set(x => ({ ...x, timing: { in: n, out: t.out } }))))}
