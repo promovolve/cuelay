@@ -3,6 +3,7 @@
 import { CreativeError, parseCreative, type Creative } from '../creative/creative';
 import { isHttpUrl } from '../protocol/messages';
 import { parseTag, TagError, type Tag } from '../vast/tag';
+import { assetProblem } from './assets';
 import { fromBase64, toBase64 } from './base64';
 
 /** Referenced, never embedded. Without `url` it is a local file the user picks again after opening. */
@@ -80,6 +81,8 @@ export function parseProject(text: string): Project {
     const path = `assets[${JSON.stringify(key)}]`;
     if (!ASSET_KEY.test(key)) fail(path, 'the key must be assets/<file name>');
     try { assets[key] = fromBase64(str(value, path)); } catch (e) { if (e instanceof ProjectError) throw e; fail(path, 'is not base64'); }
+    const problem = assetProblem(key, assets[key]);
+    if (problem) fail(path, problem);
   }
   return { version: 1, name, baseUrl, reference: ref, creative, tags, assets };
 }

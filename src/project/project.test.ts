@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { emptyProject, parseProject, ProjectError, serializeProject, type Project } from './project';
 import { fromBase64, toBase64 } from './base64';
+import { PNG_BYTES } from './fixture';
 import { fixture } from '../creative/fixture';
 import { snapshotFixture } from '../vast/fixtures';
 import type { Tag } from '../vast/tag';
@@ -9,7 +10,7 @@ const tag = (): Tag => ({ id: 'site-a', name: 'Site A', snapshot: snapshotFixtur
 const project = (): Project => ({
   version: 1, name: 'Spring', baseUrl: 'https://cdn.example/spring/',
   reference: { name: 'spring.mp4', width: 640, height: 360, duration: 30, url: 'https://cdn.example/spring.mp4' },
-  creative: fixture(), tags: [tag()], assets: { 'assets/a.png': new Uint8Array([0, 255, 7]) },
+  creative: fixture(), tags: [tag()], assets: { 'assets/a.png': PNG_BYTES },
 });
 /** The file as JSON, changed by `f`, back to text. */
 const file = (f: (o: any) => void): string => { const o = JSON.parse(serializeProject(project())); f(o); return JSON.stringify(o); };
@@ -66,6 +67,11 @@ describe('rejects', () => {
     expect(thrown).toBeInstanceOf(ProjectError);
     expect((thrown as Error).message).toMatch(pattern);
   });
+});
+
+test('an asset that is not what its name says is refused', () => {
+  expect(() => parseProject(file(o => { o.assets = { 'assets/a.png': btoa('<html>') }; })))
+    .toThrow(new ProjectError('assets["assets/a.png"]: is not a PNG, JPEG or WebP image'));
 });
 
 test('an empty base url and no reference are allowed', () => {

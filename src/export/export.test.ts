@@ -103,6 +103,13 @@ describe('fonts', () => {
   });
 });
 
+test('an image src that is not an image file name is refused', () => {
+  const creative = fixture();
+  creative.layers = [{ ...creative.layers[0], content: { kind: 'image', src: 'assets/x.html', fit: 'contain' } }];
+  expect(() => exportBundle(input({ creative, assets: new Map([['assets/x.html', LOGO]]) }), 'js'))
+    .toThrow(new ExportError('creative.layers[0].content.src: must be an http(s) URL or assets/<name>'));
+});
+
 test('http localhost is allowed', () => {
   expect(() => exportBundle(input({ baseUrl: 'http://127.0.0.1:5173/export/' }), 'js')).not.toThrow();
   expect(() => exportBundle(input({ baseUrl: 'http://localhost:5173/' }), 'js')).not.toThrow();

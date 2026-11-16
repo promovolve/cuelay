@@ -16,7 +16,7 @@ export class ExportError extends Error {
 }
 
 const TAG_ID = /^[a-z0-9][a-z0-9-]*$/;
-const ASSET = /^assets\/[\w.-]+$/;
+const ASSET = /^assets\/[\w.-]+\.(png|jpe?g|webp|svg|woff2)$/i;
 // IMA HTML5 3.799 fetched the tag from its own iframe with Origin http://imasdk.googleapis.com on an http page
 // (docs/ima-capabilities.md, "Export end-to-end"); https on https pages is inferred, not yet measured.
 // Exact origins with credentials work whether or not IMA sends cookies; "*" fails a credentialed fetch.
