@@ -188,6 +188,19 @@ test('drag an event edge changes its start or its length, one undo step each', (
   expect(store.canUndo).toBe(false);
 });
 
+test('events that overlap in time stack in lanes, and the Player row grows to hold them', () => {
+  const r = addEvent(project(), 'mute', 5); // over pause-1 (4–7 s), not pause-2 (10–13 s)
+  if ('error' in r) throw new Error(r.error);
+  mount(r.project);
+  const lane = (id: string) => $(ev(id)).style.getPropertyValue('--lane');
+  expect([lane('pause-1'), lane(r.id), lane('pause-2')]).toEqual(['0', '1', '0']);
+  expect($('[data-row="player"]').style.getPropertyValue('--lanes')).toBe('2');
+  timeline.destroy();
+  host.remove();
+  mount(); // apart: one lane
+  expect($('[data-row="player"]').style.getPropertyValue('--lanes')).toBe('1');
+});
+
 test('an extend has no edges; the other events have both', () => {
   const r = addEvent(project(), 'extend', 0);
   if ('error' in r) throw new Error(r.error);

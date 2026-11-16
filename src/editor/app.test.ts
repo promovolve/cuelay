@@ -725,7 +725,8 @@ const events = () => app.store.state.creative.events;
 test('the timeline is a full-width row under the columns', () => {
   mount();
   click('add-box');
-  expect($('.columns').nextElementSibling).toBe($('.timeline-row'));
+  expect($('.columns').nextElementSibling).toBe($('.tl-resize')); // its top edge, then the timeline
+  expect($('.tl-resize').nextElementSibling).toBe($('.timeline-row'));
   expect($('.timeline-row [data-bar="box-1"]')).not.toBeNull();
   app.destroy();
   expect(root.childElementCount).toBe(0);
@@ -787,6 +788,28 @@ test('add card, add marquee, add event at the playhead; an overlapping event sho
   change('[data-field="add-event"]', 'shrink');
   expect(events().map(e => e.id)).toEqual(['pause-1', 'shrink-2']);
   expect(app.ui().error).toBeUndefined();
+});
+
+test('the timeline is resized by dragging its top edge, or with the arrow keys there', () => {
+  mount();
+  click('add-box');
+  const bar = $('[role="separator"][aria-label="Timeline height"]');
+  const height = () => parseFloat($('.timeline-row').style.height);
+  const box = { ...app.store.state.creative.layers[0].box };
+  key('ArrowUp', {}, bar);
+  const h = height();
+  expect(h).toBeGreaterThan(0);
+  key('ArrowUp', {}, bar);
+  expect(height()).toBe(h + 24);
+  key('ArrowDown', {}, bar);
+  expect(height()).toBe(h);
+  expect(app.store.state.creative.layers[0].box).toEqual(box); // the arrows did not nudge the selected box
+  const ptr = (type: string, y: number) => bar.dispatchEvent(new PointerEvent(type, { clientY: y, bubbles: true, pointerId: 1, button: 0 }));
+  ptr('pointerdown', 500);
+  ptr('pointermove', 400); // up 100 px: 100 px taller
+  ptr('pointerup', 400);
+  expect(height()).toBe(h + 100);
+  expect(bar.getAttribute('aria-valuenow')).toBe(String(h + 100));
 });
 
 test('preview needs a reference video, locks editing while on, and ends on exit', async () => {

@@ -126,6 +126,30 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   // The preview: the creative as it is now, run by the real runtime. It never outlives a project change.
   let preview: ReturnType<typeof mountPreview> | undefined;
   let previewLog: string[] = [];
+  // The timeline's height, once its top edge is dragged or moved with the arrow keys (a row a press).
+  let timelineHeight: number | undefined;
+  let resizing: { y: number; h: number } | undefined;
+  const footerHeight = (): number => timelineHeight ?? root.querySelector('.timeline-row')!.getBoundingClientRect().height;
+  const resizeTimeline = (h: number): void => {
+    timelineHeight = Math.round(Math.max(48, Math.min(h, window.innerHeight * 0.7)));
+    draw();
+  };
+  const timelineEdge = () => html`
+    <div class="tl-resize" role="separator" aria-orientation="horizontal" aria-label="Timeline height" tabindex="0"
+      aria-valuenow=${timelineHeight ?? nothing}
+      @keydown=${(e: KeyboardEvent) => {
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+        e.preventDefault();
+        e.stopPropagation(); // not a nudge of the selection
+        resizeTimeline(footerHeight() + (e.key === 'ArrowUp' ? 24 : -24));
+      }}
+      @pointerdown=${(e: PointerEvent) => {
+        if (e.button !== 0) return;
+        resizing = { y: e.clientY, h: footerHeight() };
+        try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
+      }}
+      @pointermove=${(e: PointerEvent) => { if (resizing) resizeTimeline(resizing.h - (e.clientY - resizing.y)); }}
+      @pointerup=${() => { resizing = undefined; }} @pointercancel=${() => { resizing = undefined; }}></div>`;
   /** The "refusing player" switch. It can be set before a preview, for events that fire at the start. */
   let refusing = false;
   function stopPreview(): void {
@@ -559,7 +583,9 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
         <section class="canvas" aria-label="Canvas" ?data-previewing=${!!ui.preview}></section>
         <aside class="panel properties" aria-label="Properties" ?inert=${!!ui.preview}>${ui.tag === undefined ? properties(p, ui, panel) : tagPanel(p, ui, setup, tagEvents)}</aside>
       </main>
-      <footer class="timeline-row" aria-label="Timeline" ?inert=${!!ui.preview || behind}></footer>
+      ${timelineEdge()}
+      <footer class="timeline-row" aria-label="Timeline" ?inert=${!!ui.preview || behind}
+        style=${timelineHeight === undefined ? '' : `height:${timelineHeight}px;max-height:none`}></footer>
       ${pendingReview ? review(pendingReview, { open: openReviewed, cancel: cancelReview }) : nothing}`;
   }
   let canvas: ReturnType<typeof mountCanvas> | undefined;

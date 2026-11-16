@@ -195,6 +195,9 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 
 /* Timeline: a label column and a track per row. The track's width is the video's length. */
 .timeline-row { flex: none; max-height: 34vh; overflow: hidden auto; background: var(--panel); border-top: 1px solid var(--line); }
+/* The timeline's top edge: dragged (or arrowed) to make it taller or shorter. A 7 px grip over the 1 px border. */
+.tl-resize { flex: none; position: relative; z-index: 1; height: 7px; margin: 0 0 -7px; cursor: ns-resize; touch-action: none; }
+.tl-resize:hover, .tl-resize:focus-visible { background: linear-gradient(var(--accent), var(--accent)) center top / 100% 2px no-repeat; outline: none; }
 .timeline { position: relative; padding: 0 0 6px; user-select: none; touch-action: none; }
 .tl-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); height: 24px; align-items: stretch; }
 .tl-row + .tl-row { border-top: 1px solid #23262d; }
@@ -208,6 +211,9 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
   background: #2f4f80; border: 1px solid transparent; overflow: hidden; white-space: nowrap; font-size: 11px; line-height: 16px;
 }
 .tl-bar.selected, .tl-event.selected { border-color: #fff; }
+/* The Player row has a 24 px lane per stack of overlapping events. */
+.tl-row[data-row=player] { height: calc(24px * var(--lanes, 1)); }
+.tl-event { top: calc(3px + 24px * var(--lane, 0)); bottom: auto; height: 18px; }
 .tl-bar[data-bound] { cursor: default; background: repeating-linear-gradient(135deg, #2f4f80 0 6px, #27406a 6px 12px); }
 .tl-bar [data-edge], .tl-event [data-edge] { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
 .tl-bar [data-edge=in], .tl-event [data-edge=in] { left: 0; }

@@ -13,6 +13,7 @@ const LABELS = 120; // px, the column of row names
 const DRAG = 3; // screen px before a press becomes a drag
 const SNAP = 6; // screen px within which an edge takes the playhead's time
 const PAST = 8; // px: the least a span past the video's end is drawn with, pinned to the track's end
+const EXTEND = 48; // px: about how wide an extend's "+N s" chip is drawn, for packing lanes
 type Gesture = {
   pointer: number; x: number;
   /** The project when the gesture began: every move is computed from it, not from the last move. */
@@ -53,12 +54,28 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
       return `left:${Math.round(left * 100) / 100}px;width:${Math.round((end - left) * 100) / 100}px`;
     };
 
+    // Events that overlap on the track each get a lane, so none hides another. Packed by drawn pixels
+    // (a span past the end is pinned there; an extend sits at the end, about EXTEND px wide).
+    const drawn = events.map(e => {
+      if (e.type === 'extend') return { left: duration * k - EXTEND, right: duration * k };
+      const w = eventWindow(store.state, e);
+      return past(w) ? { left: Math.max(0, Math.min(w.in * k, duration * k - PAST)), right: duration * k } : { left: w.in * k, right: w.out * k };
+    });
+    const ends: number[] = [];
+    const laneOf = new Map<string, number>();
+    for (const i of events.map((_, i) => i).sort((a, b) => drawn[a].left - drawn[b].left)) {
+      let lane = ends.findIndex(end => end <= drawn[i].left + 1e-6);
+      if (lane < 0) lane = ends.length;
+      ends[lane] = drawn[i].right;
+      laneOf.set(events[i].id, lane);
+    }
+
     const event = (e: PlayerEvent) => {
       const beyond = e.type !== 'extend' && past(eventWindow(store.state, e));
       return html`
         <div class="tl-event ${e.type === 'extend' ? 'tl-extend' : ''} ${ui.event === e.id ? 'selected' : ''}" data-event=${e.id} ?data-beyond=${beyond}
           role="button" tabindex="0" title=${beyond ? `${eventName(e)}: past the end of the video` : eventName(e)} aria-label=${eventName(e)}
-          style=${e.type === 'extend' ? 'right:0px' : span(eventWindow(store.state, e))}
+          style="${e.type === 'extend' ? 'right:0px' : span(eventWindow(store.state, e))};--lane:${laneOf.get(e.id)}"
           @keydown=${(key: KeyboardEvent) => { if (key.key === 'Enter') selectEvent(e.id); }}>${e.type === 'extend'
             ? `+${e.by} s` // its length is set in the properties, and it sits at the end
             : html`${eventName(e)}<i data-edge="in"></i><i data-edge="out"></i>`}</div>`;
@@ -82,7 +99,7 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
         <span class="tl-label"></span>
         <div class="tl-track tl-ruler" data-ruler>${Array.from({ length: Math.floor(duration) + 1 }, (_, s) => html`<i style="left:${px(s)}">${s % 5 ? nothing : s}</i>`)}</div>
       </div>
-      <div class="tl-row" data-row="player">
+      <div class="tl-row" data-row="player" style="--lanes:${Math.max(1, ends.length)}">
         <span class="tl-label">Player</span>
         <div class="tl-track">${events.map(event)}</div>
       </div>
