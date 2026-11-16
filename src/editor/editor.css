@@ -129,8 +129,9 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 }
 .layers-list .row-name { flex: 1; padding: 2px 4px; text-overflow: ellipsis; }
 .layers-list .row-name[readonly] { background: none; border-color: transparent; pointer-events: none; }
-.layers-list .row-actions { display: flex; gap: 2px; visibility: hidden; }
-.layers-list li:hover .row-actions, .layers-list li[aria-selected=true] .row-actions, .layers-list li:focus-within .row-actions { visibility: visible; }
+/* Out of the layout until needed, so a resting row (an indented one most of all) gives its name the full width. */
+.layers-list .row-actions { display: none; gap: 2px; }
+.layers-list li:hover .row-actions, .layers-list li[aria-selected=true] .row-actions, .layers-list li:focus-within .row-actions { display: flex; }
 .layers-list .row-actions button { padding: 0; width: 22px; height: 22px; line-height: 1; background: none; border-color: transparent; }
 .layers-list .row-actions button:hover:not(:disabled) { background: var(--bg); }
 

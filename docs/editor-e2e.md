@@ -300,35 +300,56 @@ No console errors in the editor tab (console tracking started at the end of the 
 
 ---
 
-# 7. Groups end-to-end in Chrome: not run
+# 7. Groups end-to-end in Chrome
 
-Plan `docs/superpowers/plans/2026-11-16-cuelay-groups.md`, Task 5. Attempted on 2026-11-16.
+Plan `docs/superpowers/plans/2026-11-16-cuelay-groups.md`, Task 5. The first attempt, during the plan run,
+found the Claude-in-Chrome extension not connected, so nothing was run then. After the owner reconnected it,
+the steps were run on 2026-11-16, on branch `feat/groups` at `a7d8096` (the whole-group duplicate fix), with
+the dev server `HTTP=1 ./node_modules/.bin/vite --host 127.0.0.1 --port 5173 --strictPort` and page
+`http://127.0.0.1:5173/editor/`.
 
-**No step was run in Chrome.** The dev server started
-(`HTTP=1 ./node_modules/.bin/vite --host 127.0.0.1 --port 5173 --strictPort`: `VITE v8.3.4 ready`, on
-`http://127.0.0.1:5173/`), but the Claude-in-Chrome extension was not connected: three calls for the tab list
-answered "Browser extension is not connected", and the list of connected browsers was empty. Nothing was
-clicked, dragged, typed, saved or downloaded, and no tab was opened. A `curl` of the editor page, to check at
-least that it is served, was refused by the permission system and not retried. The server was then stopped.
+**How it was driven.** Real pointer clicks, drags, double-clicks and key presses throughout: Shift-click,
+Cmd+G, Cmd+Z, Cmd+D, Shift+Cmd+G, typing the name and the base URL. Two exceptions, as in §6:
+- **Open:** the native picker was stood in for. `HTMLInputElement.prototype.click` was patched to append the
+  app's file input to the page, and a `File` holding the exact text Save had written fired its real `change`.
+  That text was captured by wrapping `URL.createObjectURL` and kept in `sessionStorage` across the reload.
+- **The tag's VAST XML** was put into the paste field from the console. Snapshot from XML was a real click.
 
-Groups are therefore checked by the unit tests only. A person, or a run with the extension connected, should
-do the six steps below by hand.
+No browser dialog was raised, and the console showed no errors.
 
 ## Results
 
-| # | Step | | What covers it instead |
+| # | Step | | What was seen |
 |---|---|---|---|
-| 1 | Group from the canvas: text, a box and an image; Shift-click two on the canvas, Cmd+G; `Group 1` with two layers indented under it | ⚠️ | Not run: no browser. `canvas.test.ts` ("shift-pressing a grouped layer adds or removes its whole group", and the older "click selects, shift-click toggles"), `app.test.ts` ("Cmd+G groups the selection"), `panels.test.ts` ("a group shows as a row with its layers under it"). The 16 px indent is CSS (`.layers-list li.in-group`) and has not been seen. |
-| 2 | Drag the group: a press selects both, the properties read `Group 1 · 2 layers`, both move, one Cmd+Z puts both back | ⚠️ | Not run. `canvas.test.ts` ("pressing a grouped layer drags its group, one undo step"), `panels.test.ts` ("a selected group is named in the properties"). |
-| 3 | Work on one member: click the text's row, drag the text, only it moves | ⚠️ | Not run. `canvas.test.ts` ("a member picked in the panel drags alone"), `panels.test.ts` ("clicking a member row selects that layer alone"). |
-| 4 | Rename to `Logo lockup` by double-click; Cmd+D on the top member; the image's ↑ jumps the group | ⚠️ | Not run. `panels.test.ts` ("the group row's buttons", "a member's up and down stop at the block's edges"), `actions.test.ts` ("a copy joins its source's group, even above the top member", "a layer moving past a group jumps the whole block"). Cmd+D itself with a grouped layer selected is not pinned through the keyboard, only through `duplicateLayers`. |
-| 5 | Save, reload, open: the group, its name and its members are back, with no review | ⚠️ | Not run. `project.test.ts` ("groups survive save and open", "a file without groups opens", the `rejects` rows for groups), `app.test.ts` ("a file this browser saved opens without a review", which has no group in it). |
-| 6 | Shift+Cmd+G ungroups and the layers stay; the exported `overlay.html` has no `Logo lockup` | ⚠️ | Not run. `app.test.ts` ("Shift+Cmd+G ungroups every group the selection touches", "groups never reach the export": the overlay of a grouped project is byte-identical to the ungrouped one's and holds neither the name nor `"groups"`). |
+| 1 | Group from the canvas | ✅ | Text and a box added; the box dragged aside; Shift-click on the text on the canvas, Cmd+G. The panel shows `Group 1` with `Box 2` and `Text 1` indented under it, and the properties read `Group 1 · 2 layers`. Chrome's find bar did not open. |
+| 2 | Drag the group, undo | ✅ | After clicking empty canvas, one press on the box selected both. Dragging it moved the text and the box by the same amount (about −50, −30 on screen). One Cmd+Z put both back. |
+| 3 | Work on one member | ✅ | The `Text 1` row clicked in the panel; a drag of the text on the canvas moved only it (to X 146, Y 102); the box stayed. |
+| 4 | Rename, duplicate, reorder | ✅ | A double-click on the group row, then typing `Logo lockup` and Enter, renamed it. Cmd+D on the top member `Box 2` put `Box 2 copy` inside the group, directly above `Box 2`; no bookmark dialog. A new box `Box 4` (on top, ungrouped): its ↓ moved it below the whole group in one press. |
+| 5 | Save, reload, open | ⚠️ | Save wrote a file whose `groups` is `[{ id: group-1, name: Logo lockup, layers: [text-1, box-2, box-3] }]`. After a reload, Open with that text gave back the group, its name and its three layers above `Box 4`. There was no untrusted-file review (this browser saved it), Undo was disabled and Save was not highlighted. ⚠️ only because the picker was stood in for. |
+| 6 | Ungroup; export | ✅ | The group row clicked, Shift+Cmd+G: the layers stayed where they were and all three stayed selected; no find bar. Cmd+Z regrouped them so the export had a group to leave out. With a tag from pasted XML and base URL `http://127.0.0.1:5173/e2e7/`, Export gave a 27,603-byte zip. Its raw bytes hold the layer name `Box 2 copy`, so names in it are readable, and hold neither `Logo lockup`, `"groups"` nor `group-1`. |
+
+**Found and fixed in this run.** Inside a group, layer names were cut short even at rest (`Box 2 copy` showed
+as `Box 2…`). The row's action buttons were only `visibility: hidden`, so they kept about 94 px, and the
+16 px indent left the name 6–9 characters. They are now `display: none` until the row is hovered, selected or
+focused (`editor.css`). After a reload, a resting indented row showed `Box 2 copy` in full. A row showing its
+buttons still shortens a long name to make room.
+
+## Unit tests that cover the same ground
+
+| # | Step | | What covers it |
+|---|---|---|---|
+| 1 | Group from the canvas: text, a box and an image; Shift-click two on the canvas, Cmd+G; `Group 1` with two layers indented under it | | `canvas.test.ts` ("shift-pressing a grouped layer adds or removes its whole group", and the older "click selects, shift-click toggles"), `app.test.ts` ("Cmd+G groups the selection"), `panels.test.ts` ("a group shows as a row with its layers under it"). The 16 px indent is CSS (`.layers-list li.in-group`) and has not been seen. |
+| 2 | Drag the group: a press selects both, the properties read `Group 1 · 2 layers`, both move, one Cmd+Z puts both back | | `canvas.test.ts` ("pressing a grouped layer drags its group, one undo step"), `panels.test.ts` ("a selected group is named in the properties"). |
+| 3 | Work on one member: click the text's row, drag the text, only it moves | | `canvas.test.ts` ("a member picked in the panel drags alone"), `panels.test.ts` ("clicking a member row selects that layer alone"). |
+| 4 | Rename to `Logo lockup` by double-click; Cmd+D on the top member; the image's ↑ jumps the group | | `panels.test.ts` ("the group row's buttons", "a member's up and down stop at the block's edges"), `actions.test.ts` ("a copy joins its source's group, even above the top member", "a layer moving past a group jumps the whole block"). Cmd+D itself with a grouped layer selected is not pinned through the keyboard, only through `duplicateLayers`. |
+| 5 | Save, reload, open: the group, its name and its members are back, with no review | | `project.test.ts` ("groups survive save and open", "a file without groups opens", the `rejects` rows for groups), `app.test.ts` ("a file this browser saved opens without a review", which has no group in it). |
+| 6 | Shift+Cmd+G ungroups and the layers stay; the exported `overlay.html` has no `Logo lockup` | | `app.test.ts` ("Shift+Cmd+G ungroups every group the selection touches", "groups never reach the export": the overlay of a grouped project is byte-identical to the ungrouped one's and holds neither the name nor `"groups"`). |
 
 ## Not checked
 
-- Everything above, in a browser: real pointer presses on a grouped layer, the browser's own Cmd+G ("find
-  next") and Cmd+D being prevented, how the group row and the indented rows look, the `Group` button's
-  disabled state by eye, and the rename field under a real double-click.
-- Shift+Cmd+G in Chrome on macOS in particular: it is the browser's "find previous".
-- A saved file with groups opened through the real picker.
+- A saved file with groups opened through the real picker (stood in for; see step 5).
+- Duplicating a whole group with Cmd+D in the browser (covered by `app.test.ts`, "Cmd+D with a group selected
+  makes a second group of the copies").
+- Shift+Cmd+G with layers selected but no group among them: the reviewer found it blocks the browser's "find
+  previous" silently (a deferred minor).
+- A group row's ↑/↓ keeping keyboard focus (a deferred minor: it does not).
