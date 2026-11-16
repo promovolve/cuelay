@@ -51,7 +51,7 @@ test('fontText is what the font styles, every tag value, and printable ASCII', (
 describe('prepareFonts', () => {
   const c = creative(text('a', inter.stack, 'Hi {store}'), marquee('m', oswald.stack, 'News'), text('s', SYSTEM, 'ü'));
   const tags = [tag({ store: '渋谷' })];
-  const load = async (url: URL) => new TextEncoder().encode(url.href.endsWith('.ttf') ? `font ${url.href}` : `licence ${url.href}`);
+  const load = async (url: URL) => new TextEncoder().encode(url.href.endsWith('.ttf') ? `font ${url.href}` : `SIL OPEN FONT LICENSE ${url.href}`);
 
   test('one subset per used font, with its licence', async () => {
     const calls: [number, string][] = [];
@@ -61,8 +61,8 @@ describe('prepareFonts', () => {
       [`font ${fontFile(oswald).href}`.length, fontText(c, oswald, tags)],
     ]);
     expect(fonts).toEqual([
-      { id: 'inter', family: 'Inter', weights: [100, 900], bytes: new Uint8Array([1]), licence: `licence ${licenceFile(inter).href}` },
-      { id: 'oswald', family: 'Oswald', weights: [200, 700], bytes: new Uint8Array([2]), licence: `licence ${licenceFile(oswald).href}` },
+      { id: 'inter', family: 'Inter', weights: [100, 900], bytes: new Uint8Array([1]), licence: `SIL OPEN FONT LICENSE ${licenceFile(inter).href}` },
+      { id: 'oswald', family: 'Oswald', weights: [200, 700], bytes: new Uint8Array([2]), licence: `SIL OPEN FONT LICENSE ${licenceFile(oswald).href}` },
     ]);
   });
 
@@ -80,6 +80,13 @@ describe('prepareFonts', () => {
   test('a failed subset names the font', async () => {
     const p = prepareFonts(c, tags, { load, subset: () => { throw new FontError('not a font HarfBuzz can subset'); } });
     await expect(p).rejects.toThrow(/^font Inter: not a font HarfBuzz can subset$/);
+  });
+
+  test('a licence that is not the OFL (a host answering 200 with its index page) fails the export', async () => {
+    const page = async (url: URL) => new TextEncoder().encode(url.href.endsWith('.ttf') ? 'font' : '<!doctype html><title>Cuelay</title>');
+    const p = prepareFonts(c, tags, { load: page, subset: () => new Uint8Array([1]) });
+    await expect(p).rejects.toThrow(FontError);
+    await expect(p).rejects.toThrow(/^font Inter: its licence file is not the SIL Open Font License$/);
   });
 });
 

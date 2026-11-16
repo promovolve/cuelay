@@ -48,8 +48,11 @@ export async function prepareFonts(c: Creative, tags: Tag[], deps: { load: (url:
   const out: ExportFont[] = [];
   for (const f of usedFonts(c)) {
     try {
-      const [font, licence] = await Promise.all([deps.load(fontFile(f)), deps.load(licenceFile(f))]);
-      out.push({ id: f.id, family: f.family, weights: f.weights, bytes: deps.subset(font, fontText(c, f, tags)), licence: new TextDecoder().decode(licence) });
+      const [font, bytes] = await Promise.all([deps.load(fontFile(f)), deps.load(licenceFile(f))]);
+      const licence = new TextDecoder().decode(bytes);
+      // A static host may answer a missing file with its index page and HTTP 200: never ship that as the licence.
+      if (!licence.includes('SIL OPEN FONT LICENSE')) throw new Error('its licence file is not the SIL Open Font License');
+      out.push({ id: f.id, family: f.family, weights: f.weights, bytes: deps.subset(font, fontText(c, f, tags)), licence });
     } catch (e) {
       throw new FontError(`font ${f.label}: ${e instanceof Error ? e.message : String(e)}`);
     }

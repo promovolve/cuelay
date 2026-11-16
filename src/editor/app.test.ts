@@ -813,7 +813,8 @@ describe('tags', () => {
 
     describe('curated fonts', () => {
       const INTER = '"Inter", system-ui, sans-serif';
-      const licence = async () => new TextEncoder().encode('licence');
+      const OFL = 'SIL OPEN FONT LICENSE';
+      const licence = async () => new TextEncoder().encode(OFL);
       /** An Inter text layer, a tag and a base URL: ready to export. */
       async function interProject(deps: AppDeps): Promise<void> {
         mount({ snapshot: answering(plainSnapshot()), ...deps });
@@ -832,10 +833,10 @@ describe('tags', () => {
         const files = readZip(downloads[0][1] as Uint8Array);
         const font = [...files.keys()].find(k => /^assets\/font-inter-[0-9a-f]{8}\.ttf$/.test(k))!;
         expect([...files.get(font)!]).toEqual([7, 7, 7]);
-        expect(new TextDecoder().decode(files.get('assets/font-inter.OFL.txt'))).toBe('licence');
+        expect(new TextDecoder().decode(files.get('assets/font-inter.OFL.txt'))).toBe(OFL);
         expect(new TextDecoder().decode(files.get('overlay.html'))).toContain(`"src":"${font}","weights":[100,900]`);
         expect(asked).toHaveLength(1);
-        expect(asked[0][0]).toBe(7); // the bytes loadFont gave
+        expect(asked[0][0]).toBe(OFL.length); // the bytes loadFont gave
         expect(asked[0][1]).toContain('渋谷');
         expect($('[role=alert]')).toBeNull();
         expect([exportButton().disabled, exportButton().textContent]).toEqual([false, 'Export']);
