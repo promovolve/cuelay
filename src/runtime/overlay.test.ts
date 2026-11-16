@@ -270,6 +270,16 @@ describe('skip button', () => {
   });
 });
 
+test('a band follows the granted resize', async () => {
+  const c = fixture({ events: [{ id: 's', type: 'shrink', at: 1, duration: 4, scale: 0.6, corner: 'top-left', layout: 'corner', fallback: 'skip' }] });
+  c.layers = [{ ...c.layers[0], id: 'b', band: 'vertical', timing: { event: 's' } }];
+  const { player, layer } = await started(c);
+  expect(layer('b').style.width).toBe('0%');
+  player.notify('Media:timeupdate', { currentTime: 1.5 });
+  await flush();
+  expect(layer('b').style.width).not.toBe('0%');
+});
+
 test("the tag's variables fill the overlay's text", async () => {
   const base = fixture().layers[0];
   const c = fixture({ layers: [{ ...base, timing: { in: 0, out: 5 }, content: { ...base.content, text: 'Now {price}' } as Layer['content'] }] });

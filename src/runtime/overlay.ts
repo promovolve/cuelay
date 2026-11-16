@@ -114,7 +114,7 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void } {
       creative = c;
       init = args;
       stage = new Stage(c, opts.root, { click, answer });
-      const tr = new PlayerTrack(c.events, { session, clock, now, videoDuration: () => videoDuration ?? c.duration });
+      const tr = new PlayerTrack(c.events, { session, clock, now, videoDuration: () => videoDuration ?? c.duration, onVideo: (id, s) => stage?.video(id, s) });
       track = tr;
       if (args.environmentData.skippableState === 'adHandles') {
         const offset = params.skipOffset ?? DEFAULT_SKIP_OFFSET;

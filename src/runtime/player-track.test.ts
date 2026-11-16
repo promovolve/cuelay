@@ -119,6 +119,57 @@ describe('a shrink with a transition', () => {
   });
 });
 
+describe('reporting granted resizes', () => {
+  const paced = (transition: number): PlayerEvent => ({ ...shrink(), transition } as PlayerEvent);
+  const withReports = async (events: PlayerEvent[]) => {
+    const reports: [string, number][] = [];
+    const s = await setup(events);
+    const track = new PlayerTrack(events, { session: s.session, clock: s.clock, now: () => Date.now(), videoDuration: () => 30, onVideo: (id, sc) => reports.push([id, sc]) });
+    return { ...s, track, reports };
+  };
+
+  test('each granted step reports its scale', async () => {
+    const { track, reports } = await withReports([paced(0.1)]);
+    track.tick(5);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(reports).toHaveLength(3);
+    expect(reports.at(-1)).toEqual(['s', 0.6]);
+    expect(reports.every(([, sc]) => sc >= 0.6 && sc < 1)).toBe(true);
+    expect(reports.every(([, sc], i) => i === 0 || sc <= reports[i - 1][1])).toBe(true);
+  });
+
+  test('the way back reports down to 1', async () => {
+    const { track, reports } = await withReports([paced(0.1)]);
+    track.tick(5);
+    await vi.advanceTimersByTimeAsync(500);
+    track.tick(11);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(reports.at(-1)).toEqual(['s', 1]);
+    expect(reports.slice(3).every(([, sc], i, a) => i === 0 || sc >= a[i - 1][1])).toBe(true);
+  });
+
+  test('a refused later step reports the way back only once granted', async () => {
+    for (const refusals of [1, 2]) { // step 2 is refused; the request back to whole is refused too when 2
+      const { track, reports, player } = await withReports([paced(0.1)]);
+      track.tick(5);
+      await flush(); // step 1 granted
+      const first = reports.at(-1)!;
+      let left = refusals;
+      Object.defineProperty(player, 'refuseAll', { get: () => left-- > 0 });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(reports).toEqual(refusals === 1 ? [first, ['s', 1]] : [first]);
+    }
+  });
+
+  test('nothing is reported after destroy', async () => {
+    const { track, reports } = await withReports([paced(0.1)]);
+    track.tick(5);
+    track.destroy();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(reports).toEqual([]);
+  });
+});
+
 test('fires each event once', async () => {
   const { track, sent } = await setup([shrink()]);
   for (let i = 0; i < 5; i++) track.tick(5);

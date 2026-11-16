@@ -6,7 +6,10 @@ import type { CreativeRequest, CreativeRequestArgs, Dimensions } from '../protoc
 import type { SimidSession } from '../protocol/session';
 import { ease, windowPhase, type MediaClock, type Phase, type Shrink } from './timing';
 
-export type TrackDeps = { session: SimidSession; clock: MediaClock; now: () => number; videoDuration: () => number };
+export type TrackDeps = { session: SimidSession; clock: MediaClock; now: () => number; videoDuration: () => number;
+  /** A `Creative:requestResize` Cuelay sent was granted: the video is now at this scale (1 = whole). */
+  onVideo?: (shrinkId: string, scale: number) => void;
+};
 
 type State = 'idle' | 'pending' | 'active' | 'refused' | 'done';
 /** A shrink's `step` is how far down it is (0 whole … its step count); `dir` is where it is stepping now. */
@@ -174,8 +177,12 @@ export class PlayerTrack {
 
   /** The video `k` of the way (eased) from whole to the shrink's scale. */
   private request(e: Shrink, k: number, label: string): Promise<boolean> {
-    const mediaDimensions = this.shrunk(1 - (1 - e.scale) * ease(k), e.corner);
-    return this.send('Creative:requestResize', { mediaDimensions, creativeDimensions: this.env.creativeDimensions }, label);
+    const scale = 1 - (1 - e.scale) * ease(k);
+    const mediaDimensions = this.shrunk(scale, e.corner);
+    const reply = this.send('Creative:requestResize', { mediaDimensions, creativeDimensions: this.env.creativeDimensions }, label);
+    // ponytail: replies are trusted in arrival order; a late reply to an earlier step could briefly set an older scale — track a request counter if a player reorders replies.
+    void reply.then(ok => { if (ok && !this.destroyed) this.deps.onVideo?.(e.id, scale); });
+    return reply;
   }
 
   /** Scale × the creative area, anchored in `corner`. */
