@@ -94,7 +94,16 @@ test('a shrink with a transition steps the video down; the log says it once', as
   expect(width()).toBeGreaterThan(320); // on its way
   await vi.advanceTimersByTimeAsync(600);
   expect([video().style.left, video().style.width, video().style.height]).toEqual(['320px', '320px', '180px']);
-  expect(log).toEqual(['granted requestResize']);
+  expect(log).toEqual(['1.0 s · Player shrank the video to 50%, top right']); // once, at the size it reached
+});
+
+test('the preview can start at a time: events before it have passed', async () => {
+  preview = mountPreview(host, { creative: fixture({ events: [shrink('skip')], layers: [bound('s')] }), videoUrl: 'https://cdn.example/v.mp4', log: line => { log.push(line); }, start: 7 });
+  await flush();
+  expect(video().currentTime).toBe(7);
+  await at(7.2);
+  expect(log).toEqual([]);
+  expect(layer('b1').dataset.phase).toBe('after');
 });
 
 test('a granted shrink shrinks the video', async () => {
@@ -103,11 +112,12 @@ test('a granted shrink shrinks the video', async () => {
   expect(log).toEqual([]);
   await at(1);
   expect([video().style.left, video().style.top, video().style.width, video().style.height]).toEqual(['320px', '0px', '320px', '180px']);
-  expect(log).toEqual(['granted requestResize']);
   expect(layer('b1').dataset.phase).toBe('on');
   await at(6.5); // the shrink is over: the video is the whole frame again
   expect([video().style.left, video().style.width, video().style.height]).toEqual(['0px', '640px', '360px']);
   expect(layer('b1').dataset.phase).toBe('after');
+  await vi.advanceTimersByTimeAsync(200);
+  expect(log).toEqual(['1.0 s · Player shrank the video to 50%, top right', '6.5 s · Player put the video back to full size']);
 });
 
 test('a refusing player applies the fallback', async () => {
@@ -116,8 +126,7 @@ test('a refusing player applies the fallback', async () => {
   await at(1.2);
   expect(video().style.width).not.toBe('320px');
   expect(layer('b1').dataset.phase).toBe('after');
-  expect(log.join('\n')).toMatch(/refused shrink/);
-  expect(log.join('\n')).not.toMatch(/granted/);
+  expect(log).toEqual(['1.0 s · Player refused Shrink s: its layers are skipped']);
 });
 
 test('a refused event with "show anyway" still shows its layers', async () => {
@@ -125,17 +134,18 @@ test('a refused event with "show anyway" still shows its layers', async () => {
   await at(1);
   await at(1.2);
   expect(layer('b1').dataset.phase).toBe('on');
+  expect(log).toEqual(['1.0 s · Player refused Shrink s: its layers show anyway, over the full video']);
 });
 
 test("a pause event pauses the video, and its card's answer resumes it", async () => {
   await start(fixture({ events: [{ id: 'p', type: 'pause', at: 1, duration: 8, fallback: 'showAnyway' }], layers: [card()] }));
   await at(1);
   expect(pause).toHaveBeenCalledTimes(1);
-  expect(log).toEqual(['granted requestPause']);
+  expect(log).toEqual(['1.0 s · Player paused the video']);
   expect(layer('card-1').dataset.phase).toBe('on');
   layer('card-1').querySelector('button')!.click();
   await flush();
-  expect(log).toEqual(['granted requestPause', 'answer card-1 0', 'granted requestPlay']);
+  expect(log).toEqual(['1.0 s · Player paused the video', '1.0 s · Viewer answered “Q?”: A', '1.0 s · Player played the video again']);
   expect(play).toHaveBeenCalledTimes(2);
 });
 
@@ -149,15 +159,19 @@ test('mute, fullscreen and the end of an extended ad', async () => {
   }));
   await at(1);
   expect(video().muted).toBe(true);
-  expect(log).toContain('granted requestFullscreen');
-  expect(log).toContain('fullscreen (not shown in the preview)');
+  expect(log).toEqual([
+    '1.0 s · Player muted the sound',
+    '1.0 s · Player went fullscreen (the preview stays in its frame)',
+    '1.0 s · Player let the ad run 2 s past the video',
+  ]);
   await at(3.5);
   expect(video().muted).toBe(false);
+  expect(log.slice(-2)).toEqual(['3.5 s · Player turned the sound back on', '3.5 s · Player left fullscreen']);
   video().dispatchEvent(new Event('ended'));
   await flush();
   expect(ends).toBe(0); // the extend keeps the ad on after the video
   await vi.advanceTimersByTimeAsync(2100);
-  expect(log.slice(-2)).toEqual(['granted requestStop', 'ad stopped']);
+  expect(log.at(-1)).toBe('3.5 s · The ad ended');
   expect(ends).toBe(1);
 });
 

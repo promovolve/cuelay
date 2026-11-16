@@ -826,6 +826,19 @@ test('preview needs a reference video, locks editing while on, and ends on exit'
   expect(inert()).toEqual([false, false, false]);
   expect($('.preview-log')).toBeNull();
 
+  // From the playhead, so an event late in the video can be checked without waiting for it; near the end, from 0.
+  const fromPlayhead = (t: string) => {
+    const range = $<HTMLInputElement>('[data-field="playhead"]');
+    range.value = t;
+    range.dispatchEvent(new Event('input', { bubbles: true }));
+    click('preview');
+    const at = $<HTMLVideoElement>('.canvas .cuelay-preview video').currentTime;
+    click('preview');
+    return at;
+  };
+  expect(fromPlayhead('12')).toBe(12);
+  expect(fromPlayhead('19.8')).toBe(0);
+
   click('preview');
   click('add-text'); // any change to the project ends the preview
   expect(app.ui().preview).toBe(false);
@@ -900,13 +913,13 @@ test('the refusing-player switch reaches the preview, and the log shows what the
   refuse.checked = true;
   refuse.dispatchEvent(new Event('change', { bubbles: true }));
   click('preview');
-  await vi.waitFor(() => expect($('.preview-log').textContent).toMatch(/refused extend extend-1/));
-  expect($('.preview-log').textContent).not.toMatch(/granted/);
+  await vi.waitFor(() => expect($('.preview-log').textContent).toMatch(/Player refused Extend 1: its layers show anyway/));
+  expect($('.preview-log').textContent).not.toMatch(/let the ad run/);
   click('preview');
   refuse.checked = false;
   refuse.dispatchEvent(new Event('change', { bubbles: true }));
   click('preview');
-  await vi.waitFor(() => expect($('.preview-log').textContent).toMatch(/granted requestChangeAdDuration/));
+  await vi.waitFor(() => expect($('.preview-log').textContent).toMatch(/Player let the ad run 5 s past the video/));
   expect($('.preview-log').textContent).not.toMatch(/refused/); // a new preview, a new log
   click('preview');
   vi.restoreAllMocks();

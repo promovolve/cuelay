@@ -6,6 +6,7 @@ import { FakePlayer } from '../protocol/fake-player';
 import type { Dimensions } from '../protocol/messages';
 import { SimidSession } from '../protocol/session';
 import { mountOverlay } from '../runtime/overlay';
+import { eventName } from './actions';
 import { fitFrame } from './canvas';
 
 export type PreviewOptions = {
@@ -20,7 +21,26 @@ export type PreviewOptions = {
   time?: (t: number) => void;
   /** The ad is over, once: the video ended (unless an extend was granted), or a stop or skip was granted. */
   ended?: () => void;
+  /** Seconds into the video to start at (the playhead), so a late event is checked without waiting for it. */
+  start?: number;
 };
+
+/** The runtime's own log lines (player-track.ts, overlay.ts), said in the designer's words. */
+function describeLog(c: Creative, line: string): string {
+  const refused = /^refused (end )?(\S+) (\S+?):/.exec(line);
+  const e = refused && c.events.find(x => x.id === refused[3]);
+  if (refused && e) {
+    return refused[1] ? `Player refused to end ${eventName(e)}`
+      : `Player refused ${eventName(e)}: ${e.fallback === 'skip' ? 'its layers are skipped' : 'its layers show anyway, over the full video'}`;
+  }
+  if (line.startsWith('refused skip')) return 'Player refused to skip the ad';
+  const answer = /^answer (\S+) (\S+)$/.exec(line);
+  const card = answer && c.layers.find(l => l.id === answer[1])?.content;
+  if (answer && card?.kind === 'card') {
+    return answer[2] === 'skip' ? `Viewer skipped “${card.question}”` : `Viewer answered “${card.question}”: ${card.choices[Number(answer[2])] ?? answer[2]}`;
+  }
+  return line;
+}
 
 export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on: boolean): void; destroy(): void } {
   const { frame } = o.creative;
@@ -56,25 +76,55 @@ export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on:
   };
 
   let session!: SimidSession;
-  let lastResize = -Infinity;
+  /** Each line says when, by the video's time, and what happened, in words. */
+  const say = (what: string, t = video.currentTime): void => log(`${t.toFixed(1)} s · ${what}`);
+  // A shrink with a transition is a resize a frame: one line for the run, at the size it reached.
+  // A run ends 100 ms after its last step, or when the video turns (a shrink, then its restore).
+  let resizing: { t: number; to: Dimensions; dir: number; timer: ReturnType<typeof setTimeout> } | undefined;
+  let size: Dimensions = whole;
+  const sayResize = (): void => {
+    if (!resizing) return;
+    const { t, to } = resizing;
+    clearTimeout(resizing.timer);
+    resizing = undefined;
+    if (to.width >= frame.width && to.height >= frame.height) return say('Player put the video back to full size', t);
+    const corner = `${to.y > 0 ? 'bottom' : 'top'} ${to.x > 0 ? 'right' : 'left'}`;
+    say(`Player shrank the video to ${Math.round((to.width / frame.width) * 100)}%, ${corner}`, t);
+  };
   const player = new FakePlayer({
     post: data => later(() => session.handle({ data })),
     env: { creativeDimensions: whole, videoDimensions: whole },
-    onLog: log,
+    onLog: line => say(describeLog(o.creative, line)),
     onGranted: (type, args) => {
       const name = type.slice('Creative:'.length);
-      // A shrink with a transition is a resize a frame: one line for the run, not one per step.
-      const run = name === 'requestResize' && Date.now() - lastResize < 100;
-      if (name === 'requestResize') lastResize = Date.now();
-      if (!run) log(`granted ${name}`);
+      if (name !== 'requestResize') sayResize(); // a run ends before the next thing is said
       switch (name) {
-        case 'requestPause': video.pause(); break;
-        case 'requestPlay': play(); break;
-        case 'requestResize': place(args.mediaDimensions as Dimensions); break;
-        case 'requestChangeVolume': video.muted = args.muted === true; break;
-        case 'requestStop': case 'requestSkip': video.pause(); log('ad stopped'); finish(); break;
-        case 'requestChangeAdDuration': extended = true; break;
-        case 'requestFullscreen': log('fullscreen (not shown in the preview)'); break;
+        case 'requestPause': video.pause(); say('Player paused the video'); break;
+        case 'requestPlay': play(); say('Player played the video again'); break;
+        case 'requestResize': {
+          const to = args.mediaDimensions as Dimensions;
+          const dir = Math.sign(to.width - size.width);
+          place((size = to));
+          if (resizing && dir !== resizing.dir) sayResize();
+          if (resizing) clearTimeout(resizing.timer);
+          resizing = { t: resizing?.t ?? video.currentTime, to, dir, timer: setTimeout(sayResize, 100) };
+          break;
+        }
+        case 'requestChangeVolume':
+          video.muted = args.muted === true;
+          say(video.muted ? 'Player muted the sound' : 'Player turned the sound back on');
+          break;
+        case 'requestStop': video.pause(); say('The ad ended'); finish(); break;
+        case 'requestSkip': video.pause(); say('The ad was skipped'); finish(); break;
+        case 'requestChangeAdDuration': {
+          extended = true;
+          const past = Math.round((Number(args.duration) - o.creative.duration) * 10) / 10;
+          say(past > 0 ? `Player let the ad run ${past} s past the video` : `Player let the ad run to ${Number(args.duration).toFixed(1)} s`);
+          break;
+        }
+        case 'requestFullscreen': say('Player went fullscreen (the preview stays in its frame)'); break;
+        case 'requestExitFullscreen': say('Player left fullscreen'); break;
+        default: say(`Player allowed ${name}`);
       }
     },
   });
@@ -98,6 +148,7 @@ export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on:
   });
   video.addEventListener('durationchange', () => player.notify('Media:durationchange', { duration: video.duration }));
   video.src = o.videoUrl;
+  if (o.start) video.currentTime = o.start; // before it loads: where it starts playing
 
   void (async () => {
     await session.start();
@@ -111,6 +162,7 @@ export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on:
     destroy() {
       if (dead) return;
       dead = true;
+      if (resizing) clearTimeout(resizing.timer);
       resize?.disconnect();
       overlay.destroy(); // its timers, its stylesheet and the session, now
       video.pause();

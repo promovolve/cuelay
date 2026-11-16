@@ -235,6 +235,7 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .toolbar label.check { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .preview-log {
   flex: none; margin: 0; padding: 4px 12px 4px 32px; max-height: 64px; overflow-y: auto; background: var(--bg);
-  border-bottom: 1px solid var(--line); color: var(--muted); font: 12px/1.4 ui-monospace, monospace;
+  border-bottom: 1px solid var(--line); color: var(--muted); font: 12px/1.5 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums; /* the times line up */
 }
 .preview-log:empty { display: none; }

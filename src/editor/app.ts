@@ -147,6 +147,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       // The playhead follows the player's time, and stays where the preview stops.
       time: t => setUi({ time: Math.min(t, store.state.creative.duration) }),
       ended: () => { stopPreview(); draw(); }, // as if Stop was pressed: the playhead stays at the end
+      // From the playhead; from the start when it is at the end (where the last preview left it).
+      start: ui.time < store.state.creative.duration - 0.5 ? ui.time : 0,
     });
     preview.refuse(refusing);
   }
