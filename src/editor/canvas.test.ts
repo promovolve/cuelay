@@ -541,6 +541,24 @@ describe('player events at the playhead', () => {
     expect([rect()[2], side().dataset.phase]).toEqual(['', 'after']);
   });
 
+  test('on the way back the bands are shown, the note is there and a drag snaps; whole again, the bands are outside their time', () => {
+    const made = addLShape(project(), 5);
+    if ('error' in made) throw new Error(made.error);
+    const id = made.layers[0];
+    mount(made.project, { selection: [id] });
+    const ghosted = () => host.querySelector(`.cuelay-stage [data-layer="${id}"]`)!.hasAttribute('data-ghost');
+    const label = () => host.querySelector('.cuelay-when')?.textContent ?? null;
+    at(8.5);
+    expect([ghosted(), label(), host.querySelector('[data-ghost]'), note()]).toEqual([false, null, null, expect.stringMatching(/^Shrink \d+: the video at 60%/)]);
+    ui = { ...ui, selection: [] };
+    down(30, 30);
+    move(30 + 362, 30); // this shrink is top-left: the video spans x 0..384; left edge 382 is within 4 of its right edge
+    expect([box('box-1').x, guides()]).toEqual([384, ['x@384']]);
+    up(392, 30);
+    at(9, { selection: [id] });
+    expect([ghosted(), label()]).toEqual([true, expect.stringMatching(/^Shown /)]);
+  });
+
   test('a band has no handles and does not move', () => {
     const made = addLShape(project(), 5);
     if ('error' in made) throw new Error(made.error);

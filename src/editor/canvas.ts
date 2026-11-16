@@ -231,7 +231,12 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     const w = eventWindow(store.state, e);
     return windowPhase(o.ui().time, w.in, w.out);
   };
-  const visible = (l: Layer): boolean => layerPhase(l, o.ui().time, eventPhase) === 'on';
+  /** The shrink's video is smaller than the frame at the playhead: its window and the transitions out of it. */
+  const shrunkNow = (e: PlayerEvent | undefined): boolean => e?.type === 'shrink' && shrinkScaleAt(e, o.ui().time) < 1;
+  /** A band is shown while its video is smaller, as the Stage does; any other layer by its timing. */
+  const visible = (l: Layer): boolean => l.band && 'event' in l.timing
+    ? shrunkNow(store.state.creative.events.find(x => x.id === (l.timing as { event: string }).event))
+    : layerPhase(l, o.ui().time, eventPhase) === 'on';
   /** A selected layer is found and moved even outside its time: it shows dimmed, saying when it is shown. */
   /** What a press or the band can pick: shown now (or selected), and neither hidden nor locked. */
   const pressable = (l: Layer): boolean => {
@@ -290,7 +295,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     for (const l of p.creative.layers) if (l.content.kind === 'card') stage!.thank(l.id, !!ui.thanks && selected.includes(l));
 
     // What the player is doing at the playhead (granted, as in the editor): a shrink moves the video.
-    const playing = ui.preview ? [] : p.creative.events.filter(e => e.type !== 'extend' && eventPhase(e.id) === 'on');
+    const playing = ui.preview ? [] : p.creative.events.filter(e => e.type !== 'extend' && (eventPhase(e.id) === 'on' || shrunkNow(e)));
     const shrink = playing.find(e => e.type === 'shrink');
     shrinkOn = shrink?.type === 'shrink' ? shrink : undefined;
     const eased = ui.preview ? undefined : p.creative.events.find((e): e is Extract<PlayerEvent, { type: 'shrink' }> => e.type === 'shrink' && (scales.get(e.id) ?? 1) < 1);
