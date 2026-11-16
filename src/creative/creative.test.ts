@@ -18,8 +18,23 @@ test('accepts the fixture', () => {
   expect(parseCreative(fixture())).toEqual(fixture());
 });
 
+test('colours and gradients are still colours', () => {
+  for (const fill of ['#ff000080', 'rgba(0, 0, 0, 0.5)', 'hsl(120 50% 50%)', 'transparent', 'linear-gradient(90deg, #000, #fff)']) {
+    const c = fixture();
+    c.layers[0].style.fill = fill;
+    expect(parseCreative(c).layers[0].style.fill).toBe(fill);
+  }
+});
+
 const cases: [string, (c: Creative) => void, RegExp][] = [
   ['version 2', c => { (c as { version: number }).version = 2; }, /version/],
+  // Colours become CSS background/color: a value that loads something would be a host the review never lists.
+  ['a fill that loads a URL', c => { c.layers[0].style.fill = 'url(https://t.example/p.gif)'; }, /^layers\[0\]\.style\.fill: must be a colour/],
+  ['a fill that loads an image-set', c => { c.layers[0].style.fill = '-webkit-image-set("https://t.example/p.gif" 1x)'; }, /^layers\[0\]\.style\.fill/],
+  ['a fill hiding url() behind an escape', c => { c.layers[0].style.fill = 'u\\72l(https://t.example/p.gif)'; }, /^layers\[0\]\.style\.fill/],
+  ['a border colour with url()', c => { c.layers[0].style.borderColor = 'url(https://t.example/p.gif)'; }, /^layers\[0\]\.style\.borderColor/],
+  ['a text colour with url()', c => { (c.layers[0].content as { style: { color: string } }).style.color = 'url(https://t.example/p.gif)'; }, /^layers\[0\]\.content\.style\.color/],
+  ['a choice fill with url()', c => { c.layers = [card()]; (c.layers[0].content as { choice: { fill: string } }).choice.fill = 'url(https://t.example/p.gif)'; }, /^layers\[0\]\.content\.choice\.fill/],
   ['frame width 0', c => { c.frame.width = 0; }, /frame/],
   ['out <= in', c => { c.layers[0].timing = { in: 2, out: 2 }; }, /layers\[0\]\.timing/],
   ['negative in', c => { c.layers[0].timing = { in: -1, out: 2 }; }, /layers\[0\]\.timing/],

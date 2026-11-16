@@ -61,6 +61,21 @@ test('a URL whose host is a macro is listed as written', () => {
   expect(r.hosts).toContainEqual({ host: 'https://[DOMAIN]/p', uses: ['impression'] });
 });
 
+test('the host the exported overlay is served from is listed', () => {
+  // The export writes baseUrl + overlay.html as the InteractiveCreativeFile: whoever hosts it runs code in the player.
+  const r = trustReport({ ...emptyProject(), baseUrl: 'https://cdn-agency-assets.example/c/' });
+  expect(r.hosts).toEqual([{ host: 'cdn-agency-assets.example', uses: ['overlay'] }]);
+});
+
+test("a verification's own pixels and executables are listed", async () => {
+  const t = await wrapped();
+  t.snapshot.m.verifications = ['<Verification vendor="v"><ExecutableResource>https://exe.example/e.bin</ExecutableResource><TrackingEvents><Tracking event="verificationNotExecuted">https://vne.example/p</Tracking></TrackingEvents></Verification>'];
+  const r = trustReport(withTags(t));
+  expect(r.scripts).toEqual([{ vendor: 'v', url: 'https://exe.example/e.bin' }]);
+  expect(r.hosts).toContainEqual({ host: 'vne.example', uses: ['tracking'] });
+  expect(r.hosts).toContainEqual({ host: 'exe.example', uses: ['measurement script'] });
+});
+
 test('an empty project reports nothing', () => {
   expect(trustReport(emptyProject())).toEqual({ scripts: [], hosts: [], clicks: [] });
 });

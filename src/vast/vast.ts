@@ -58,6 +58,9 @@ export function clickUrlOk(s: string): boolean {
 }
 
 const PLAYABLE =/^(video\/|application\/x-mpegurl$|application\/vnd\.apple\.mpegurl$)/i;
+/** A MediaFile the snapshot keeps: a video type, never VPAID (its "video" is a script the player runs). */
+export const playableMedia = (type: string | undefined, apiFramework: string | undefined): boolean =>
+  PLAYABLE.test(type ?? '') && apiFramework?.toUpperCase() !== 'VPAID';
 
 function measurement(level: Element, linear: Element | undefined): Measurement {
   const view = kid(level, 'ViewableImpression');
@@ -93,7 +96,7 @@ function inline(ad: Element, level: Element, notes: string[]): Level {
   const duration = parseTime(text(kid(linear, 'Duration')));
   if (duration === undefined) throw new VastError('Linear: missing or invalid Duration');
   const mediaFiles = kids(kid(linear, 'MediaFiles'), 'MediaFile')
-    .filter(f => PLAYABLE.test(f.getAttribute('type') ?? '') && f.getAttribute('apiFramework')?.toUpperCase() !== 'VPAID' && text(f))
+    .filter(f => playableMedia(f.getAttribute('type') ?? undefined, f.getAttribute('apiFramework') ?? undefined) && text(f))
     .map(f => ({ url: text(f), attrs: attrs(f) }));
   if (!mediaFiles.length) throw new VastError('no playable video MediaFile (VPAID and non-video files are dropped)');
   const skip = linear.getAttribute('skipoffset');
@@ -149,8 +152,12 @@ export function readVast(xml: string): Level {
 }
 
 /** What one serialized <Verification> loads on the publisher's page, for the designer to see before exporting it. */
-export function verificationSummary(v: string): { vendor: string; scripts: string[] } {
+export function verificationSummary(v: string): { vendor: string; scripts: string[]; tracking: string[] } {
   let root: Element | undefined;
   try { root = new DOMParser().parseFromString(v, 'text/xml').documentElement; } catch { /* some parsers throw instead of returning a parsererror */ }
-  return { vendor: root?.getAttribute('vendor') || 'unknown vendor', scripts: urls(root, 'JavaScriptResource') };
+  return {
+    vendor: root?.getAttribute('vendor') || 'unknown vendor',
+    scripts: [...urls(root, 'JavaScriptResource'), ...urls(root, 'ExecutableResource')],
+    tracking: urls(kid(root, 'TrackingEvents'), 'Tracking'),
+  };
 }

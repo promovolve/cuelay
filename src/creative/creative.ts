@@ -45,6 +45,12 @@ const obj = (v: unknown, p: string): Obj =>
   typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : fail(p, 'must be an object');
 const arr = (v: unknown, p: string): unknown[] => (Array.isArray(v) ? v : fail(p, 'must be an array'));
 const str = (v: unknown, p: string): string => (typeof v === 'string' ? v : fail(p, 'must be a string'));
+/**
+ * A CSS colour (or gradient): it becomes `background` / `color`, so nothing in it may load a resource. A backslash
+ * is refused because CSS reads `u\72l(` as `url(`.
+ */
+const colour = (v: unknown, p: string): string =>
+  /\\|url\s*\(|image(-set)?\s*\(|element\s*\(|cross-fade\s*\(/i.test(str(v, p)) ? fail(p, 'must be a colour, not an image or a URL') : (v as string);
 const num = (v: unknown, p: string, min?: 'pos' | 'nonneg'): number => {
   if (typeof v !== 'number' || !Number.isFinite(v)) return fail(p, 'must be a finite number');
   if (min === 'pos' && v <= 0) fail(p, 'must be > 0');
@@ -68,7 +74,7 @@ function textStyle(v: unknown, p: string): void {
   str(s.family, `${p}.family`);
   num(s.size, `${p}.size`, 'pos');
   num(s.weight, `${p}.weight`, 'pos');
-  str(s.color, `${p}.color`);
+  colour(s.color, `${p}.color`);
   oneOf(s.align, ['left', 'center', 'right'], `${p}.align`);
   num(s.lineHeight, `${p}.lineHeight`, 'pos');
 }
@@ -93,8 +99,8 @@ function content(v: unknown, p: string): Obj {
       optional(c, 'skip', str, p);
       textStyle(c.text, `${p}.text`);
       const ch = obj(c.choice, `${p}.choice`);
-      str(ch.fill, `${p}.choice.fill`);
-      str(ch.color, `${p}.choice.color`);
+      colour(ch.fill, `${p}.choice.fill`);
+      colour(ch.color, `${p}.choice.color`);
       num(ch.radius, `${p}.choice.radius`, 'nonneg');
       break;
     }
@@ -123,10 +129,10 @@ function layer(v: unknown, p: string, eventIds: Set<string>): Obj {
   oneOf(l.enter, PRESETS, `${p}.enter`);
   oneOf(l.exit, PRESETS, `${p}.exit`);
   const s = obj(l.style, `${p}.style`);
-  optional(s, 'fill', str, `${p}.style`);
+  optional(s, 'fill', colour, `${p}.style`);
   optional(s, 'radius', (x, q) => num(x, q, 'nonneg'), `${p}.style`);
   optional(s, 'borderWidth', (x, q) => num(x, q, 'nonneg'), `${p}.style`);
-  optional(s, 'borderColor', str, `${p}.style`);
+  optional(s, 'borderColor', colour, `${p}.style`);
   optional(s, 'opacity', (x, q) => { if (num(x, q) < 0 || (x as number) > 1) fail(q, 'must be 0-1'); }, `${p}.style`);
   const c = content(l.content, `${p}.content`);
   if (c.kind === 'marquee' && 'event' in t) fail(`${p}.timing`, 'a marquee needs in/out timing');

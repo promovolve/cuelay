@@ -60,6 +60,13 @@ export function cleanSvg(text: string): { svg: string; removed: string[] } {
       if (unwrap) el.replaceWith(...el.childNodes);
     }
   };
+  // What the cleaner parsed must be what every reader parses. A DOCTYPE's internal subset can give elements
+  // attribute defaults (an onload, an xmlns) that some parsers apply and others don't, and a declared encoding
+  // other than UTF-8 makes a browser opening the file decode other characters than the ones checked here.
+  // Serializing drops both: the XML declaration is not written back, and entities are already text.
+  const encoding = /^﻿?\s*<\?xml\b[^>]*\bencoding\s*=\s*["']([^"']*)["']/i.exec(text)?.[1];
+  if (encoding !== undefined && !/^utf-?8$/i.test(encoding)) note(`encoding="${encoding}"`);
+  if (doc.doctype) { note('<!DOCTYPE>'); doc.doctype.remove(); }
   walk(doc);
   return { svg: removed.length ? new XMLSerializer().serializeToString(doc) : text, removed };
 }

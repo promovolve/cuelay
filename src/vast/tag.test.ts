@@ -67,6 +67,10 @@ describe('parseTag', () => {
     ['a javascript: agency click-through', o => { o.snapshot.linear.clickThrough = 'javascript:alert(1)'; }, /^t\.snapshot\.linear\.clickThrough/],
     ['an agency click-through hiding its scheme', o => { o.snapshot.linear.clickThrough = ' java\tscript:alert(1)'; }, /^t\.snapshot\.linear\.clickThrough/],
     ['a data: agency click-through', o => { o.snapshot.linear.clickThrough = 'data:text/html,x'; }, /^t\.snapshot\.linear\.clickThrough/],
+    // readVast drops these; a file must not bring back what a snapshot never keeps.
+    ['a VPAID media file', o => { o.snapshot.linear.mediaFiles[0] = { url: 'https://x.example/p.js', attrs: { type: 'application/javascript', apiFramework: 'VPAID' } }; }, /^t\.snapshot\.linear\.mediaFiles\[0\]: must be a playable video file/],
+    ['a VPAID-framework video', o => { o.snapshot.linear.mediaFiles[0].attrs.apiFramework = 'vpaid'; }, /^t\.snapshot\.linear\.mediaFiles\[0\]/],
+    ['a media file with no type', o => { delete o.snapshot.linear.mediaFiles[0].attrs.type; }, /^t\.snapshot\.linear\.mediaFiles\[0\]/],
   ];
   test('an agency click-through may start with a macro', () => {
     for (const u of ['[CLICK]https://brand.example/a', '%%CLICK_URL_UNESC%%https://brand.example/a', 'HTTPS://brand.example/a'])

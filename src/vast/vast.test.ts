@@ -3,11 +3,13 @@ import { parseTime, readVast, VastError, verificationSummary } from './vast';
 
 test('verificationSummary', () => {
   const l = readVast(INLINE);
-  expect(verificationSummary(l.m.verifications[0])).toEqual({ vendor: 'inline-vendor', scripts: ['https://verify.example/inline.js'] });
-  expect(verificationSummary('<Verification><JavaScriptResource> https://a.example/a.js </JavaScriptResource><JavaScriptResource/><ExecutableResource>x</ExecutableResource></Verification>'))
-    .toEqual({ vendor: 'unknown vendor', scripts: ['https://a.example/a.js'] });
-  expect(verificationSummary('<Verification vendor="v"/>')).toEqual({ vendor: 'v', scripts: [] });
-  expect(verificationSummary('not xml <')).toEqual({ vendor: 'unknown vendor', scripts: [] });
+  expect(verificationSummary(l.m.verifications[0])).toMatchObject({ vendor: 'inline-vendor', scripts: ['https://verify.example/inline.js'] });
+  // An ExecutableResource is run by the player too; its TrackingEvents are pixels viewers' browsers fire.
+  expect(verificationSummary('<Verification><JavaScriptResource> https://a.example/a.js </JavaScriptResource><JavaScriptResource/><ExecutableResource>https://b.example/b.bin</ExecutableResource>'
+    + '<TrackingEvents><Tracking event="verificationNotExecuted">https://t.example/vne?r=[REASON]</Tracking></TrackingEvents></Verification>'))
+    .toEqual({ vendor: 'unknown vendor', scripts: ['https://a.example/a.js', 'https://b.example/b.bin'], tracking: ['https://t.example/vne?r=[REASON]'] });
+  expect(verificationSummary('<Verification vendor="v"/>')).toEqual({ vendor: 'v', scripts: [], tracking: [] });
+  expect(verificationSummary('not xml <')).toEqual({ vendor: 'unknown vendor', scripts: [], tracking: [] });
 });
 import { INLINE, INLINE_URL, WRAPPER } from './fixtures';
 

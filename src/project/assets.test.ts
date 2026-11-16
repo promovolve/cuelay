@@ -63,3 +63,21 @@ test('cleanProject cleans only SVG assets and names what it removed', () => {
   expect(cleanProject(clean).project).toBe(clean);
   expect(cleanProject(clean).cleaned).toEqual([]);
 });
+
+test('a DOCTYPE is removed, so no browser can read defaults from it that the cleaner did not see', () => {
+  // Some XML parsers apply ATTLIST defaults (e.g. an onload) when the file is opened directly; the cleaner's parser may not.
+  const s = `<!DOCTYPE svg [<!ATTLIST svg onload CDATA "alert(1)"><!ENTITY w "40">]><svg xmlns="http://www.w3.org/2000/svg"><rect width="&w;" height="1"/></svg>`;
+  const r = cleanSvg(s);
+  expect(r.removed).toEqual(['<!DOCTYPE>']);
+  expect(r.svg).not.toMatch(/DOCTYPE|ATTLIST|onload/);
+  expect(new DOMParser().parseFromString(r.svg, 'image/svg+xml').querySelector('rect')!.getAttribute('width')).toBe('40'); // entities kept as text
+});
+
+test('an encoding other than UTF-8 is dropped, so every reader decodes what the cleaner checked', () => {
+  const s = `<?xml version="1.0" encoding="ISO-2022-JP"?><svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>`;
+  const r = cleanSvg(s);
+  expect(r.removed).toEqual(['encoding="ISO-2022-JP"']);
+  expect(r.svg).not.toMatch(/ISO-2022-JP/);
+  const ok = `<?xml version="1.0" encoding="utf-8"?><svg xmlns="http://www.w3.org/2000/svg"/>`;
+  expect(cleanSvg(ok)).toEqual({ svg: ok, removed: [] });
+});

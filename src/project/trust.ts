@@ -4,7 +4,7 @@ import { isHttpUrl } from '../protocol/messages';
 import { verificationSummary } from '../vast/vast';
 import type { Project } from './project';
 
-const USES = ['video', 'impression', 'tracking', 'click tracking', 'viewability', 'error', 'measurement script', 'image', 'font'] as const;
+const USES = ['overlay', 'video','impression', 'tracking', 'click tracking', 'viewability', 'error', 'measurement script', 'image', 'font'] as const;
 export type Use = typeof USES[number];
 export type TrustReport = {
   /** Scripts the exported VAST asks players to run on publishers' pages. Deduped by url, in tag order. */
@@ -28,6 +28,8 @@ export function trustReport(p: Project): TrustReport {
     for (const u of urls) hosts.set(host(u), (hosts.get(host(u)) ?? new Set()).add(use));
   };
 
+  // The export names baseUrl + overlay.html as the creative: whoever hosts it runs code in the player.
+  if (p.baseUrl) add('overlay', [p.baseUrl]);
   for (const t of p.tags) {
     const { linear, m } = t.snapshot;
     add('video', linear.mediaFiles.map(f => f.url));
@@ -39,6 +41,7 @@ export function trustReport(p: Project): TrustReport {
     for (const v of m.verifications) {
       const s = verificationSummary(v);
       for (const url of s.scripts) if (!scripts.has(url)) scripts.set(url, s.vendor);
+      add('tracking', s.tracking);
     }
     const click = t.clickThrough ?? linear.clickThrough;
     if (click) clicks.add(host(click));

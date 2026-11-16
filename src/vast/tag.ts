@@ -3,7 +3,7 @@
 import type { Creative } from '../creative/creative';
 import { NAME, usedVariables } from '../creative/variables';
 import type { Snapshot } from './snapshot';
-import { clickUrlOk } from './vast';
+import { clickUrlOk, playableMedia } from './vast';
 
 export type Tag = {
   /** File name of the exported VAST: `vast/{id}.xml`. Matches /^[a-z0-9][a-z0-9-]*$/. */
@@ -119,6 +119,9 @@ export function parseTag(v: unknown, path: string): Tag {
       if (!/^[A-Za-z_][\w.:-]*$/.test(k)) fail(`${p}.attrs`, `"${k}" is not an attribute name`);
       str(val, `${p}.attrs.${k}`);
     }
+    // The same rule readVast keeps files by: a file may not bring back a VPAID script as a "video".
+    const a = f.attrs as Record<string, string>;
+    if (!playableMedia(a.type, a.apiFramework)) fail(p, 'must be a playable video file (VPAID and non-video files are dropped)');
   });
   if (!(l.mediaFiles as unknown[]).length) fail(`${lp}.mediaFiles`, 'must have a video file');
 
