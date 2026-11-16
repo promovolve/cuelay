@@ -189,7 +189,8 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .layers-list .row-name[readonly] { background: none; border-color: transparent; pointer-events: none; }
 /* Out of the layout until needed, so a resting row (an indented one most of all) gives its name the full width. */
 .layers-list .row-actions { display: none; gap: 2px; }
-.layers-list li:hover .row-actions, .layers-list li[aria-selected=true] .row-actions, .layers-list li:focus-within .row-actions { display: flex; }
+/* Hover or keyboard focus only: a selected row at rest keeps its name readable in the narrow panel. */
+.layers-list li:hover .row-actions, .layers-list li:focus-visible .row-actions, .layers-list li:has(:focus-visible) .row-actions { display: flex; }
 .layers-list .row-actions button { padding: 0; width: 22px; height: 22px; line-height: 1; background: none; border-color: transparent; }
 .layers-list .row-actions button:hover:not(:disabled) { background: var(--bg); }
 /* Hide and lock: shown while on, so the state reads at a glance; on hover, focus or selection otherwise. */
@@ -198,8 +199,8 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
   display: grid; place-items: center; padding: 0; width: 20px; height: 22px; background: none; border-color: transparent; color: var(--muted);
 }
 .layers-list .row-toggle:hover { background: var(--bg); color: var(--text); }
-.layers-list .row-toggle[aria-pressed=false] { visibility: hidden; }
-.layers-list li:hover .row-toggle, .layers-list li[aria-selected=true] .row-toggle, .layers-list li:focus-within .row-toggle { visibility: visible; }
+.layers-list .row-toggle[aria-pressed=false] { display: none; }
+.layers-list li:hover .row-toggle, .layers-list li:focus-visible .row-toggle, .layers-list li:has(:focus-visible) .row-toggle { display: grid; }
 .layers-list .row-toggle[aria-pressed=true] { color: var(--text); }
 .layers-list li[data-hidden] .row-name, .layers-list li[data-hidden] .row-kind { opacity: .45; }
 
