@@ -173,6 +173,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         ${number('height', 'H', l.box.height, {}, n => box({ height: n }))}
       </div>`)}
     ${section('Constraints', html`
+      <p class="props-hint">When the player is another size than the design</p>
       ${select('h', 'Horizontal', l.box.h, PINS_H, v => box({ h: v as Pin }))}
       ${select('v', 'Vertical', l.box.v, PINS_V, v => box({ v: v as Pin }))}`)}
     ${section('Timing', html`

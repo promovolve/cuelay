@@ -221,6 +221,8 @@ details.props[open] { padding-bottom: 12px; }
 .props summary::after { content: ''; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) translate(-2px, -2px); margin-right: 4px; }
 .props:not([open]) summary::after { transform: rotate(-45deg); }
 .props summary:hover { color: var(--text); }
+/* One line under a heading, saying when the section matters. */
+.props-hint { margin: -2px 0 2px; color: var(--muted); font-size: 12px; line-height: 1.4; }
 .props .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
 .field { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 2px 6px; }
 .field > span { color: var(--muted); }
