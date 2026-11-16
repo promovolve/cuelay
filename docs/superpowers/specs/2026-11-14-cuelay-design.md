@@ -193,6 +193,18 @@ PLAYBACK (every view)
   video would cover it). The canvas draws the video and the bands at the
   scale for the playhead's instant, easing over the transition; while a
   shrink is at the playhead, a drag snaps to the shrunk video's final edges.
+  **Content in a band** (owner, 2026-11-16): any layer but a marquee or a
+  band can be shown *in* a band ("Shown: In Side band 1"). It stays where
+  it is on the canvas (moved inside the band if it was outside), its box
+  being where it shows once the video has shrunk. It shows exactly when its
+  band does: revealed and clipped with it as the video moves, never when the
+  player refuses. Its constraints are relative to the band. Changing the
+  shrink's scale, corner or layout moves it with its band. If the band is
+  deleted or stops being a band, the layer is no longer in it and stays
+  where it is, bound to the shrink (or put on the timeline with it, if the
+  shrink is deleted). A hidden band hides what is in it, in the editor and
+  in the export. On the canvas a press picks what is in a band before the
+  band.
 - **Viewer interactions**: click-through (per-layer click param), and
   **question cards** for brand lift (question + choices + skip), styled
   freely. A question card can pair with a Player-track pause. A card may
