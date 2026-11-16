@@ -83,7 +83,8 @@ export function setBox(p: Project, id: string, box: Partial<Box>): Project {
 export type Alignment = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
 
 /** Lines the layers up on one edge or the middle of the box around them all. Fewer than two: unchanged. */
-export function alignLayers(p: Project, ids: string[], to: Alignment): Project {
+export function alignLayers(p: Project, all: string[], to: Alignment): Project {
+  const ids = movable(p, all);
   const boxes = p.creative.layers.filter(l => ids.includes(l.id)).map(l => l.box);
   if (boxes.length < 2) return p;
   const horizontal = to === 'left' || to === 'center' || to === 'right';
@@ -95,7 +96,8 @@ export function alignLayers(p: Project, ids: string[], to: Alignment): Project {
 }
 
 /** Equal gaps along one axis; the first and the last stay. Fewer than three: unchanged. */
-export function distributeLayers(p: Project, ids: string[], axis: 'x' | 'y'): Project {
+export function distributeLayers(p: Project, all: string[], axis: 'x' | 'y'): Project {
+  const ids = movable(p, all);
   const size = axis === 'x' ? 'width' : 'height';
   const sorted = p.creative.layers.filter(l => ids.includes(l.id)).sort((a, b) => a.box[axis] - b.box[axis]);
   if (sorted.length < 3) return p;
@@ -108,7 +110,11 @@ export function distributeLayers(p: Project, ids: string[], axis: 'x' | 'y'): Pr
   return withLayers(p, p.creative.layers.map(l => (at.has(l.id) ? { ...l, box: { ...l.box, [axis]: at.get(l.id)! } } : l)));
 }
 
-export function moveLayers(p: Project, ids: string[], dx: number, dy: number): Project {
+/** A locked layer stays put: a drag, a nudge, align and distribute all leave it out. */
+const movable = (p: Project, ids: string[]): string[] => (p.locked?.length ? ids.filter(id => !p.locked!.includes(id)) : ids);
+
+export function moveLayers(p: Project, all: string[], dx: number, dy: number): Project {
+  const ids = movable(p, all);
   return withLayers(p, p.creative.layers.map(l =>
     ids.includes(l.id) ? { ...l, box: { ...l.box, x: Math.round(l.box.x + dx), y: Math.round(l.box.y + dy) } } : l));
 }

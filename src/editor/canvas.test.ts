@@ -144,6 +144,37 @@ test('a hidden layer is not drawn and not picked; a locked one is drawn but not 
   expect(store.version).toBe(0);
 });
 
+test('words typed in place survive a drag that starts straight after them', () => {
+  mount();
+  frame().dispatchEvent(new MouseEvent('dblclick', { clientX: 310, clientY: 210, bubbles: true }));
+  const t = host.querySelector<HTMLTextAreaElement>('textarea.cuelay-text-edit')!;
+  t.value = 'Typed';
+  t.dispatchEvent(new Event('input', { bubbles: true }));
+  down(30, 30); // box-1: the browser would blur the editor only after this press
+  move(60, 60);
+  up(60, 60);
+  expect((store.state.creative.layers.find(l => l.id === 'text-2')!.content as { text: string }).text).toBe('Typed');
+  expect(box('box-1')).toMatchObject({ x: 50, y: 50 });
+});
+
+test('a locked layer stays put when dragged along with others', () => {
+  mount(toggleLocked(project(), 'box-1'));
+  ui = { ...ui, selection: ['text-2', 'box-1'] };
+  canvas.update();
+  down(310, 210);
+  move(340, 230);
+  up(340, 230);
+  expect([box('text-2'), box('box-1')]).toMatchObject([{ x: 330, y: 220 }, { x: 20, y: 20 }]);
+});
+
+test('Space on a focused button in the canvas is the button’s, not a pan', () => {
+  mount();
+  const b = host.querySelector<HTMLButtonElement>('.zoom-control [data-zoom="in"]')!;
+  b.focus();
+  expect(b.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }))).toBe(true);
+  expect(host.hasAttribute('data-pan')).toBe(false);
+});
+
 test('double-click a text layer to edit its words in place: blur commits, Esc cancels', () => {
   mount();
   const dbl = (x: number, y: number) => frame().dispatchEvent(new MouseEvent('dblclick', { clientX: x, clientY: y, bubbles: true }));

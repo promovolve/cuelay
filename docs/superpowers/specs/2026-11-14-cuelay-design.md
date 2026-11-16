@@ -157,7 +157,9 @@ PLAYBACK (every view)
 - **Hide and lock** (owner, 2026-11-16: "go ahead with B", as in Figma and
   Photoshop). A hidden layer is not drawn and is left out of the preview
   and the export; the Export menu names the hidden layers. A locked layer
-  is not picked or moved on the canvas, and is still exported. Both are
+  stays put: not picked on the canvas, and not dragged, nudged, aligned or
+  distributed with a selection it is in (the properties fields still set
+  it). It is still exported. Both are
   saved in the project file (`hidden`, `locked`: layer ids), not in the
   creative.
 - **Constraints, not plain percentages** (a change from the Promovolve

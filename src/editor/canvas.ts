@@ -187,7 +187,8 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   /** Space held over the canvas (not in a field or a button) turns a drag into a pan. */
   function onSpace(e: KeyboardEvent): void {
     if (e.key !== ' ') return;
-    if (e.type === 'keyup' || !(e.target === document.body || (e.target instanceof Node && host.contains(e.target) && !(e.target instanceof HTMLTextAreaElement)))) {
+    const own = e.target instanceof Element && host.contains(e.target) && !e.target.closest('button, a, input, select, textarea, [role=button]');
+    if (e.type === 'keyup' || !(e.target === document.body || own)) {
       spaceHeld = false;
     } else {
       e.preventDefault(); // or the page scrolls
@@ -326,6 +327,11 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
 
   function onDown(e: PointerEvent): void {
     if (e.target instanceof Element && e.target.closest('.zoom-control')) return;
+    if (e.target instanceof Element && e.target.closest('.cuelay-text-edit')) return; // the words being typed: a press places the caret
+    // A field's pending change (the words typed on the canvas most of all) commits now, before this press
+    // takes the project it works from; the browser's own blur would come after, and the drag would undo it.
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active.matches('input, textarea, select')) active.blur();
     if (!o.ui().preview && !gesture && (e.button === 1 || (e.button === 0 && spaceHeld))) {
       e.preventDefault(); // a middle press would start the browser's autoscroll
       gesture = { pointer: e.pointerId, x: e.clientX, y: e.clientY, base: store.state, ids: [], moved: false, pan: current() };
@@ -333,7 +339,6 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
       return;
     }
     if (!editing() || e.button !== 0 || gesture) return;
-    if (e.target instanceof Element && e.target.closest('.cuelay-text-edit')) return; // the words being typed: a press places the caret
     const p = store.state;
     const ui = o.ui();
     const begin = (ids: string[], handle?: Handle): void => {
@@ -394,7 +399,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
       if (!l) return end();
       next = setBox(g.base, l.id, resized(l.box, g.handle, dx, dy));
     } else {
-      const moving = layers.filter(l => g.ids.includes(l.id));
+      const moving = layers.filter(l => g.ids.includes(l.id) && !g.base.locked?.includes(l.id)); // a locked layer stays put
       if (!moving.length) return end();
       const rect = union(moving.map(l => l.box));
       const s = snap({ ...rect, x: rect.x + dx, y: rect.y + dy }, layers.filter(l => !g.ids.includes(l.id) && visible(l)).map(l => l.box), g.base.creative.frame, 4 / scale); // 4 screen px

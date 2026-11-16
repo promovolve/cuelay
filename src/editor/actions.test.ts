@@ -17,6 +17,16 @@ describe('hide and lock', () => {
     expect(toggleHidden(p, 'nope')).toBe(p);
   });
 
+  test('a locked layer is not moved, aligned or distributed', () => {
+    const p = toggleLocked(three(), 'box-2');
+    const boxes = (q: Project) => q.creative.layers.map(l => [l.box.x, l.box.y]);
+    const at = boxes(p)[1];
+    expect(boxes(moveLayers(p, ['text-1', 'box-2'], 5, 5))[1]).toEqual(at);
+    expect(boxes(alignLayers(p, ['text-1', 'box-2', 'box-3'], 'right'))[1]).toEqual(at);
+    expect(boxes(distributeLayers(p, ['text-1', 'box-2', 'box-3'], 'x'))[1]).toEqual(at);
+    expect(boxes(moveLayers(p, ['text-1', 'box-2'], 5, 5))[0]).not.toEqual(boxes(p)[0]);
+  });
+
   test('a deleted layer leaves both lists', () => {
     const p = toggleLocked(toggleHidden(toggleHidden(three(), 'box-2'), 'text-1'), 'box-2');
     const q = deleteLayers(p, ['box-2']);
