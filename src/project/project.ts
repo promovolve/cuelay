@@ -8,10 +8,16 @@ import { fromBase64, toBase64 } from './base64';
 
 /** Referenced, never embedded. Without `url` it is a local file the user picks again after opening. */
 export type ReferenceVideo = { name: string; width: number; height: number; duration: number; url?: string };
+/**
+ * Layers the designer selects, moves and reorders together. Project data only: the creative, the
+ * export and the runtime never see it. `layers` is a set of layer ids that sit next to each other in
+ * `creative.layers`, which alone gives their z-order.
+ */
+export type Group = { id: string; name: string; layers: string[] };
 /** Asset keys are `assets/<name>`. `baseUrl` is '' until export setup. */
 export type Project = {
   version: 1; name: string; baseUrl: string; reference: ReferenceVideo | null;
-  creative: Creative; tags: Tag[]; assets: Record<string, Uint8Array>;
+  creative: Creative; tags: Tag[]; assets: Record<string, Uint8Array>; groups: Group[];
 };
 
 /** The message is `<path>: <problem>`. */
@@ -39,8 +45,42 @@ export function emptyProject(): Project {
   return {
     version: 1, name: 'Untitled', baseUrl: '', reference: null,
     creative: { version: 1, frame: { width: 640, height: 360 }, duration: 30, fonts: [], layers: [], events: [] },
-    tags: [], assets: {},
+    tags: [], assets: {}, groups: [],
   };
+}
+
+const filled = (v: unknown, p: string): string => str(v, p) || fail(p, 'must not be empty');
+
+/** A file from before groups has none. */
+function groups(v: unknown, creative: Creative): Group[] {
+  if (v === undefined) return [];
+  if (!Array.isArray(v)) fail('groups', 'must be an array');
+  const index = new Map(creative.layers.map((l, i) => [l.id, i]));
+  const ids = new Set<string>();
+  const owner = new Map<string, string>();
+  return (v as unknown[]).map((raw, i) => {
+    const at = `groups[${i}]`;
+    const g = obj(raw, at);
+    const id = filled(g.id, `${at}.id`);
+    if (ids.has(id)) fail(`${at}.id`, `duplicate "${id}"`);
+    ids.add(id);
+    const name = filled(g.name, `${at}.name`);
+    if (!Array.isArray(g.layers)) fail(`${at}.layers`, 'must be an array');
+    const layers = (g.layers as unknown[]).map((l, j) => {
+      const p = `${at}.layers[${j}]`;
+      const layer = filled(l, p);
+      if (!index.has(layer)) fail(p, `no layer "${layer}"`);
+      if (owner.get(layer) === id) fail(p, `duplicate "${layer}"`);
+      if (owner.has(layer)) fail(p, `"${layer}" is already in group "${owner.get(layer)}"`);
+      owner.set(layer, id);
+      return layer;
+    });
+    if (!layers.length) fail(`${at}.layers`, 'must not be empty');
+    // The panel draws a group as one block of rows, so its members can't be apart in the z-order.
+    const where = layers.map(l => index.get(l)!);
+    if (Math.max(...where) - Math.min(...where) + 1 !== layers.length) fail(`${at}.layers`, 'must be next to each other in the layer order');
+    return { id, name, layers };
+  });
 }
 
 function reference(v: unknown): ReferenceVideo | null {
@@ -84,7 +124,7 @@ export function parseProject(text: string): Project {
     const problem = assetProblem(key, assets[key]);
     if (problem) fail(path, problem);
   }
-  return { version: 1, name, baseUrl, reference: ref, creative, tags, assets };
+  return { version: 1, name, baseUrl, reference: ref, creative, tags, assets, groups: groups(p.groups, creative) };
 }
 
 /** The file text: JSON with the assets as base64. `parseProject(serializeProject(p))` deep-equals `p`. */

@@ -10,7 +10,8 @@ const tag = (): Tag => ({ id: 'site-a', name: 'Site A', snapshot: snapshotFixtur
 const project = (): Project => ({
   version: 1, name: 'Spring', baseUrl: 'https://cdn.example/spring/',
   reference: { name: 'spring.mp4', width: 640, height: 360, duration: 30, url: 'https://cdn.example/spring.mp4' },
-  creative: fixture(), tags: [tag()], assets: { 'assets/a.png': PNG_BYTES },
+  creative: fixture({ layers: ['a', 'b', 'c'].map(id => ({ ...fixture().layers[0], id })) }),
+  tags: [tag()], assets: { 'assets/a.png': PNG_BYTES }, groups: [],
 });
 /** The file as JSON, changed by `f`, back to text. */
 const file = (f: (o: any) => void): string => { const o = JSON.parse(serializeProject(project())); f(o); return JSON.stringify(o); };
@@ -20,6 +21,20 @@ test("a tag's variables survive save and open", () => {
   expect(parseProject(serializeProject(p))).toEqual(p);
   const bad = JSON.stringify({ ...JSON.parse(serializeProject(p)), tags: [{ ...JSON.parse(JSON.stringify(tag())), variables: { 'a b': 'x' } }] });
   expect(() => parseProject(bad)).toThrow('tags[0].variables: "a b" is not a variable name');
+});
+
+test('a file without groups opens', () => {
+  expect(parseProject(file(o => { delete o.groups; })).groups).toEqual([]);
+});
+
+test('groups survive save and open', () => {
+  const p = { ...project(), groups: [{ id: 'group-1', name: 'Logo lockup', layers: ['a', 'b'] }] };
+  expect(parseProject(serializeProject(p))).toEqual(p);
+});
+
+test('a layer listed twice in one group is refused', () => {
+  expect(() => parseProject(file(o => { o.groups = [{ id: 'g', name: 'G', layers: ['a', 'a'] }]; })))
+    .toThrow(new ProjectError('groups[0].layers[1]: duplicate "a"'));
 });
 
 test('round trip', () => {
@@ -60,6 +75,13 @@ describe('rejects', () => {
     ['a reference without a size', file(o => { delete o.reference.width; }), /^reference\.width/],
     ['a javascript: base url', file(o => { o.baseUrl = 'javascript:x'; }), /^baseUrl/],
     ['a name that is not a string', file(o => { o.name = 1; }), /^name/],
+    ['groups that are not an array', file(o => { o.groups = {}; }), /^groups: must be an array/],
+    ['a group without a name', file(o => { o.groups = [{ id: 'g', name: '', layers: ['a'] }]; }), /^groups\[0\]\.name: must not be empty/],
+    ['a group of a missing layer', file(o => { o.groups = [{ id: 'g', name: 'G', layers: ['zz'] }]; }), /^groups\[0\]\.layers\[0\]: no layer "zz"/],
+    ['an empty group', file(o => { o.groups = [{ id: 'g', name: 'G', layers: [] }]; }), /^groups\[0\]\.layers: must not be empty/],
+    ['a layer in two groups', file(o => { o.groups = [{ id: 'g', name: 'G', layers: ['a'] }, { id: 'h', name: 'H', layers: ['a'] }]; }), /^groups\[1\]\.layers\[0\]: "a" is already in group "g"/],
+    ['a duplicate group id', file(o => { o.groups = [{ id: 'g', name: 'G', layers: ['a'] }, { id: 'g', name: 'H', layers: ['b'] }]; }), /^groups\[1\]\.id: duplicate "g"/],
+    ['members that are not next to each other', file(o => { o.groups = [{ id: 'g', name: 'G', layers: ['a', 'c'] }]; }), /^groups\[0\]\.layers: must be next to each other in the layer order/],
   ];
   test.each(cases)('%s', (_, text, pattern) => {
     let thrown: unknown;
