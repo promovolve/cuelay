@@ -21,7 +21,7 @@ export type PanelEvents = {
   showThanks?(on: boolean): void;
 };
 
-const KIND: Record<Layer['content']['kind'], string> = { text: 'T', box: 'B', image: 'I', card: 'Q', marquee: 'M' };
+const KIND: Record<Layer['content']['kind'], string> = { text: 'T', box: 'B', image: 'I', card: 'Q', marquee: 'M', qr: 'R' };
 
 // Row drag, after Promovolve's wireRowDrag. One drag at a time, so the source lives here from dragstart
 // to dragend, and an aborted drag leaves nothing behind.

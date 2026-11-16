@@ -12,6 +12,9 @@ import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, place
 import type { Ui } from './app';
 import { wholeGroup } from './groups';
 import type { PanelEvents } from './layers-panel';
+import { clickUrl, qrFor, type QrProblem } from '../runtime/qr';
+import { tagClickThrough } from '../vast/tag';
+import { tagInView } from './tags';
 
 type Options = readonly (readonly [value: string, label: string])[];
 const PINS_H: readonly (readonly [Pin, string])[] = [['start', 'Left'], ['end', 'Right'], ['both', 'Left and right'], ['center', 'Centre'], ['scale', 'Scale']];
@@ -258,15 +261,38 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         ${number('border-width', 'Border', s.borderWidth ?? 0, { min: 0 }, n => style({ borderWidth: n }))}
         ${color('border-color', 'Colour', s.borderColor ?? '#ffffff', v => style({ borderColor: v }))}
       </div>`)}
+    ${c.kind === 'qr' ? section('QR code', html`
+      <div class="pair">
+        ${color('qr-color', 'Code', c.color, v => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, color: v } } : x)))}
+        ${color('qr-background', 'Background', c.background, v => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, background: v } } : x)))}
+      </div>
+      ${qrNote(p, l, ui)}`) : nothing}
     ${c.kind === 'card' ? nothing : section('Click', html`
-      <label class="field check"><input type="checkbox" data-field="click" .checked=${live(l.click !== undefined)}
+      ${c.kind === 'qr' ? nothing : html`<label class="field check"><input type="checkbox" data-field="click" .checked=${live(l.click !== undefined)}
         @change=${(e: Event) => {
           const clickable = (control(e) as HTMLInputElement).checked;
           set(x => { const { click: _, ...rest } = x; return clickable ? { ...rest, click: {} } : rest; });
-        }}><span>Opens a page when clicked</span></label>
-      ${l.click === undefined ? nothing : html`
+        }}><span>Opens a page when clicked</span></label>`}
+      ${l.click === undefined && c.kind !== 'qr' ? nothing : html`
         <label class="field stack"><span>URL</span>
-          <input type="url" data-field="click-url" placeholder="The tag's click-through" .value=${live(l.click.url ?? '')} @change=${clickUrl}></label>`}`)}`;
+          <input type="url" data-field="click-url" placeholder="The tag's click-through" .value=${live(l.click?.url ?? '')} @change=${clickUrl}></label>`}`)}`;
+}
+
+const QR_PROBLEMS: Record<QrProblem, string> = {
+  'no-url': 'No URL yet: set a click URL, or select a tag with a click-through',
+  'not-http': "Not an http(s) URL: the code isn't drawn",
+  'too-long': 'Too long for a QR code: use a shorter URL',
+  'no-encoder': 'The QR encoder is not loaded',
+};
+/** What the code encodes and how scannable it is. The URL is the layer's, else the click-through of the tag in view. */
+function qrNote(p: Project, l: Layer, ui: Ui): TemplateResult {
+  const tag = tagInView(p, ui);
+  const r = qrFor(clickUrl(l, tag && tagClickThrough(tag)));
+  const px = 'modules' in r ? Math.min(l.box.width, l.box.height) / (r.modules.length + 8) : 0;
+  return html`
+    ${l.click?.url === undefined && tag ? html`<p class="props-hint">The code shows ${tag.name}'s click-through</p>` : nothing}
+    <p class="note" data-field="qr-status">${'modules' in r ? `${r.modules.length} modules wide · ${px.toFixed(1)} px each` : QR_PROBLEMS[r.problem]}</p>
+    ${'modules' in r && px < 4 ? html`<p class="note">Small modules are hard to scan from a sofa: make the layer bigger or the URL shorter</p>` : nothing}`;
 }
 
 export function properties(p: Project, ui: Ui, on: PanelEvents): TemplateResult {

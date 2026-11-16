@@ -12,7 +12,10 @@ import { deleteTag, updateTag } from './actions';
 import type { Ui } from './app';
 import { section } from './properties';
 
-export type Source = { url: string } | { xml: string };
+/** The tag in the panel, else the first: ui.tag is cleared while a layer is selected, and a QR code still needs a click-through. */
+export const tagInView = (p: Project, ui: Ui): Tag | undefined => p.tags.find(t => t.id === ui.tag) ?? p.tags[0];
+
+export type Source ={ url: string } | { xml: string };
 /** Where the snapshot being taken stands. `blocked` is the URL the browser could not fetch. */
 export type TagSetup = { busy: boolean; blocked?: string; /** What is typed in the new tag's VAST URL field. */ url?: string };
 export type TagEvents = {

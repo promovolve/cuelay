@@ -25,6 +25,7 @@ const DEFAULTS = {
   image: { name: 'Image', width: 200, height: 200 },
   card: { name: 'Question', width: 280, height: 200 },
   marquee: { name: 'Marquee', width: 0, height: 48 }, // as wide as the frame
+  qr: { name: 'QR code', width: 200, height: 200 },
 };
 const BODY: TextStyle = { family: 'system-ui, sans-serif', size: 18, weight: 600, color: '#111827', align: 'left', lineHeight: 1.3 };
 
@@ -35,6 +36,7 @@ function newContent(kind: Content['kind'], src: string): Content {
     case 'image': return { kind, src, fit: 'contain' };
     case 'card': return { kind, question: 'Have you heard of this brand?', choices: ['Yes', 'No'], skip: 'Skip', text: BODY, choice: { fill: '#2563eb', color: '#ffffff', radius: 6 } };
     case 'marquee': return { kind, text: 'Your message here', style: { ...BODY, size: 24, color: '#ffffff', lineHeight: 1.2 } };
+    case 'qr': return { kind, color: '#000000', background: '#ffffff' };
   }
 }
 
@@ -63,7 +65,7 @@ export function addLayer(p: Project, kind: Content['kind'], o: { src?: string; w
       : { x, y, width, height, h: 'start', v: 'start' },
     timing: { in: 0, out: marquee ? Math.min(duration, 10) : duration },
     enter: marquee ? 'none' : 'fade', exit: marquee ? 'none' : 'fade',
-    style: { box: { fill: '#2563eb', radius: 8 }, card: { fill: '#ffffff', radius: 12 }, marquee: { fill: '#111827' }, text: {}, image: {} }[kind],
+    style: { box: { fill: '#2563eb', radius: 8 }, card: { fill: '#ffffff', radius: 12 }, marquee: { fill: '#111827' }, text: {}, image: {}, qr: {} }[kind],
     content: newContent(kind, o.src ?? ''),
   };
   return { project: withLayers(p, [...layers, layer]), id: layer.id };

@@ -324,11 +324,21 @@ test('addLayer card and marquee defaults', () => {
   expect(layer(addLayer(short, 'marquee').project, 'marquee-1').timing).toEqual({ in: 0, out: 6 });
 });
 
+test('addLayer qr: 200 x 200, centred, black on white, no click of its own', () => {
+  const { project, id } = addLayer(emptyProject(), 'qr');
+  expect(id).toBe('qr-1');
+  expect(layer(project, id)).toEqual({
+    id: 'qr-1', name: 'QR code 1', box: { x: 220, y: 80, width: 200, height: 200, h: 'start', v: 'start' },
+    timing: { in: 0, out: 30 }, enter: 'fade', exit: 'fade', style: {},
+    content: { kind: 'qr', color: '#000000', background: '#ffffff' },
+  });
+});
+
 test('every added kind survives parseCreative', () => {
   let p = emptyProject();
-  for (const kind of ['text', 'box', 'image', 'card', 'marquee'] as const) p = addLayer(p, kind, { src: 'assets/a.png' }).project;
+  for (const kind of ['text', 'box', 'image', 'card', 'marquee', 'qr'] as const) p = addLayer(p, kind, { src: 'assets/a.png' }).project;
   for (const type of ['shrink', 'pause', 'mute', 'fullscreen', 'extend'] as const) p = ok(addEvent(p, type, 2));
-  expect(p.creative.layers.map(l => l.content.kind)).toEqual(['text', 'box', 'image', 'card', 'marquee']);
+  expect(p.creative.layers.map(l => l.content.kind)).toEqual(['text', 'box', 'image', 'card', 'marquee', 'qr']);
   expect(p.creative.events.map(e => e.id)).toEqual(['shrink-1', 'pause-2', 'mute-3', 'fullscreen-4', 'extend-5']);
   expect(() => parseCreative(p.creative)).not.toThrow();
 });

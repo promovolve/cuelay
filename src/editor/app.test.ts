@@ -76,7 +76,7 @@ test('the toolbar: menus for the file, the video and the export; one Add group; 
   expect($('[data-menu="video"]').textContent!.trim()).toBe('Video');
   const add = $('.toolbar [role="group"][aria-label="Add a layer"]');
   expect([...add.querySelectorAll('button')].map(b => [b.dataset.action, b.getAttribute('aria-label')])).toEqual([
-    ['add-text', 'Add text'], ['add-box', 'Add a box'], ['add-image', 'Add an image'], ['add-card', 'Add a question'], ['add-marquee', 'Add a marquee'],
+    ['add-text', 'Add text'], ['add-box', 'Add a box'], ['add-image', 'Add an image'], ['add-card', 'Add a question'], ['add-marquee', 'Add a marquee'], ['add-qr', 'Add a QR code'],
   ]);
 });
 
@@ -353,13 +353,14 @@ test('every toolbar control says what it is when hovered; the icon buttons are n
   const controls = [...root.querySelectorAll<HTMLElement>('.toolbar button, .toolbar select, .toolbar label.check')].filter(c => !c.closest('[popover]'));
   expect(controls.length).toBeGreaterThan(10);
   for (const c of controls) expect([c.dataset.action ?? c.dataset.field ?? c.textContent, c.title]).not.toContainEqual('');
-  const icons = ['undo', 'redo', 'add-text', 'add-box', 'add-image', 'add-card', 'add-marquee'].map(a => $(`.toolbar [data-action="${a}"]`));
+  const icons = ['undo', 'redo', 'add-text', 'add-box', 'add-image', 'add-card', 'add-marquee', 'add-qr'].map(a => $(`.toolbar [data-action="${a}"]`));
   for (const b of icons) {
     expect(b.querySelector('svg')).not.toBeNull();
     expect(b.textContent!.trim()).toBe(''); // an icon, not a word
     expect(b.getAttribute('aria-label')).toBeTruthy();
   }
-  expect(icons.map(b => b.getAttribute('aria-label'))).toEqual(['Undo', 'Redo', 'Add text', 'Add a box', 'Add an image', 'Add a question', 'Add a marquee']);
+  expect(icons.map(b => b.getAttribute('aria-label'))).toEqual(['Undo', 'Redo', 'Add text', 'Add a box', 'Add an image', 'Add a question', 'Add a marquee', 'Add a QR code']);
+  expect($('.toolbar [data-action="add-qr"]').title).toBe('Add a QR code: viewers scan it to open where a click would go');
   expect($('.toolbar [data-action="undo"]').title).toMatch(/^Undo \((⌘|Ctrl\+)Z\)$/);
   expect($('.toolbar [data-action="add-marquee"]').title).toBe('Add a marquee: text that scrolls across');
   for (const a of ['save', 'preview']) expect($(`.toolbar [data-action="${a}"] svg`)).toBeNull(); // words where they carry meaning
@@ -843,7 +844,9 @@ test('add card, add marquee, add event at the playhead; an overlapping event sho
   expect(app.ui().selection).toEqual(['card-1']);
   click('add-marquee');
   expect(app.ui().selection).toEqual(['marquee-2']);
-  expect(layers().map(l => l.content.kind)).toEqual(['card', 'marquee']);
+  click('add-qr');
+  expect(app.ui().selection).toEqual(['qr-3']);
+  expect(layers().map(l => l.content.kind)).toEqual(['card', 'marquee', 'qr']);
 
   const add = $<HTMLSelectElement>('[data-field="add-event"]');
   expect([...add.options].map(o => o.value)).toEqual(['', 'shrink', 'pause', 'mute', 'fullscreen', 'extend', 'squeezeback']);

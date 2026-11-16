@@ -1,6 +1,7 @@
 // The editor shell (§6.1): toolbar, three columns, open/save, shortcuts. It owns the store (the project,
 // undoable) and the Ui (selection, playhead, frame size: not undoable), and redraws on a change of either.
 import { html, nothing, render, type TemplateResult } from 'lit-html';
+import '../qr/main'; // the canvas, panel and preview draw codes with the same encoder the export ships
 import { live } from 'lit-html/directives/live.js';
 import { exportBundle } from '../export/export';
 import { zip } from '../export/zip';
@@ -16,7 +17,7 @@ import { FetchError, snapshot as takeSnapshot, type Snapshot } from '../vast/sna
 import { tagAdParameters } from '../vast/write';
 import { addAsset, addEvent, addLayer, addSqueezeback, addTag, deleteEvent, deleteLayers, duplicateLayers, moveLayers, setBaseUrl, setBox, setReference, shippedCreative, updateLayer, updateTag } from './actions';
 import { FRAME_SIZES, MOD, mountCanvas, shownCreative } from './canvas';
-import { BOX, IMAGE, MARQUEE, QUESTION, REDO, TEXT, UNDO } from './icons';
+import { BOX, IMAGE, MARQUEE, QR, QUESTION, REDO, TEXT, UNDO } from './icons';
 import { mountDrop } from './drop';
 import * as files from './files';
 import { groupLayers, pressSelection, ungroup } from './groups';
@@ -590,6 +591,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
           <button data-action="add-image" aria-label="Add an image" title="Add an image (or drop one on the canvas)" @click=${run(addImage)}>${IMAGE}</button>
           <button data-action="add-card" aria-label="Add a question" title="Add a question: a brand-lift card the viewer answers" @click=${() => add('card')}>${QUESTION}</button>
           <button data-action="add-marquee" aria-label="Add a marquee" title="Add a marquee: text that scrolls across" @click=${() => add('marquee')}>${MARQUEE}</button>
+          <button data-action="add-qr" aria-label="Add a QR code" title="Add a QR code: viewers scan it to open where a click would go" @click=${() => add('qr')}>${QR}</button>
         </div>
         <div class="group">
           ${menu('video', r ? `Video: ${r.name}` : 'Video', 'The reference video: the ad’s video, to place the overlay on and preview with', html`

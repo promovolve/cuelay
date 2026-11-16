@@ -17,5 +17,7 @@ export const BOX = icon(svg`<rect x="2.5" y="3.5" width="11" height="9" rx="1.5"
 export const IMAGE = icon(svg`<rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="5.75" cy="6.5" r="1.25"/><path d="M14 11l-3.5-3.5L4 13"/>`, 16);
 /** A question card: a question line over two choices. */
 export const QUESTION = icon(svg`<rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M4.5 4.75h7"/><rect x="4.5" y="7" width="7" height="2" rx="1"/><rect x="4.5" y="10.5" width="7" height="2" rx="1"/>`, 16);
+/** A QR code: three finder squares and a few modules. */
+export const QR = icon(svg`<rect x="2" y="2" width="4.5" height="4.5"/><rect x="9.5" y="2" width="4.5" height="4.5"/><rect x="2" y="9.5" width="4.5" height="4.5"/><path d="M9.5 9.5h1.5M13 9.5v1.5M9.5 13h1.5M13 13h1"/>`, 16);
 /** A marquee: text running off to the left. */
 export const MARQUEE = icon(svg`<path d="M1.5 8h13"/><path d="M4 5.5L1.5 8 4 10.5"/><path d="M7 4.5h6.5M7 11.5h4.5"/>`, 16);

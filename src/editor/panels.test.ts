@@ -2,7 +2,10 @@
 import { html, render } from 'lit-html';
 import { layersPanel, type PanelEvents } from './layers-panel';
 import { properties } from './properties';
-import { addEvent, addLayer, addSqueezeback, eventName, bindLayer, placeInBand, setLayout, updateLayer } from './actions';
+import '../qr/main'; // the encoder the editor installs in app.ts, for the QR panel
+import { qrFor } from '../runtime/qr';
+import { plainSnapshot } from '../vast/fixtures';
+import { addEvent, addLayer, addSqueezeback, addTag, eventName, bindLayer, placeInBand, setLayout, updateLayer } from './actions';
 import { mountApp } from './app';
 import { Store } from './store';
 import type { Ui } from './app';
@@ -726,6 +729,54 @@ test('marquee: text and style, no timing select', () => {
   expect([has('align'), has('timing')]).toEqual([false, false]);
   expect([field('in').value, field('out').value]).toEqual(['0', '10']);
   expect(() => parseCreative(store.state.creative)).not.toThrow();
+});
+
+describe('qr layer panel', () => {
+  const qr = () => layer('qr-1').content as Extract<Layer['content'], { kind: 'qr' }>;
+  const status = () => field<HTMLElement>('qr-status').textContent;
+  const withUrl = (url: string, size = 200): Project =>
+    updateLayer(addLayer(emptyProject(), 'qr', { width: size, height: size }).project, 'qr-1', l => ({ ...l, click: { url } }));
+
+  test('colours commit', () => {
+    mount(addLayer(emptyProject(), 'qr').project, ['qr-1']);
+    change('qr-color', '#112233');
+    change('qr-background', '#eeeeee');
+    expect(qr()).toEqual({ kind: 'qr', color: '#112233', background: '#eeeeee' });
+  });
+
+  test('click: no checkbox, the URL field always shown', () => {
+    mount(addLayer(emptyProject(), 'qr').project, ['qr-1']);
+    expect($('.properties [data-field="click"]')).toBeNull();
+    change('click-url', 'https://shop.example/x');
+    expect(layer('qr-1').click).toEqual({ url: 'https://shop.example/x' });
+  });
+
+  test('no URL: the hint names the tag in view, else the status says to set one', () => {
+    mount(addTag(addLayer(emptyProject(), 'qr').project, plainSnapshot()).project, ['qr-1']);
+    expect($('.properties').textContent).toContain("The code shows Tag 1's click-through");
+    expect(status()).toMatch(/^\d+ modules wide/); // the tag's click-through is encoded
+    document.body.innerHTML = '';
+    mount(addLayer(emptyProject(), 'qr').project, ['qr-1']);
+    expect(status()).toBe('No URL yet: set a click URL, or select a tag with a click-through');
+  });
+
+  test('module count and size; small modules warn', () => {
+    const url = 'https://shop.example/x';
+    const n = (qrFor(url) as { modules: boolean[][] }).modules.length;
+    mount(withUrl(url), ['qr-1']);
+    expect(status()).toBe(`${n} modules wide · ${(200 / (n + 8)).toFixed(1)} px each`);
+    document.body.innerHTML = '';
+    mount(withUrl(url, 100), ['qr-1']);
+    expect($('.properties').textContent).toContain('Small modules are hard to scan from a sofa: make the layer bigger or the URL shorter');
+  });
+
+  test('problems', () => {
+    mount(withUrl('ftp://x.example/a'), ['qr-1']);
+    expect(status()).toBe("Not an http(s) URL: the code isn't drawn");
+    document.body.innerHTML = '';
+    mount(withUrl('https://x.example/' + 'a'.repeat(3000)), ['qr-1']);
+    expect(status()).toBe('Too long for a QR code: use a shorter URL');
+  });
 });
 
 test('markup stays text in a card and a marquee, in the properties and on the canvas', async () => {
