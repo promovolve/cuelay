@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { FRAME_SIZES, mountCanvas, shownCreative } from './canvas';
 import { CURATED, fontFile } from '../fonts/catalogue';
-import { addEvent, addLayer, bindLayer, setBox, toggleHidden, toggleLocked, updateLayer } from './actions';
+import { addEvent, addLayer, addLShape, bindLayer, setBox, toggleHidden, toggleLocked, updateLayer } from './actions';
 import { Store } from './store';
 import type { Ui } from './app';
 import { emptyProject, type Project } from '../project/project';
@@ -526,6 +526,35 @@ describe('player events at the playhead', () => {
     down(170, 30); // the box, now at x 156
     move(170 + 101, 30); // left edge 257: 1 from where the shrunk video was, but no shrink here
     expect([box('box-1').x, guides()]).toEqual([257, []]);
+  });
+
+  test('mid-transition the video and the bands are drawn at the scale for that instant', () => {
+    const made = addLShape(project(), 5);
+    if ('error' in made) throw new Error(made.error);
+    mount(made.project);
+    const side = () => host.querySelector<HTMLElement>(`.cuelay-stage [data-layer="${made.layers[0]}"]`)!;
+    at(5.5);
+    expect([rect()[2], side().style.width, side().dataset.phase]).toEqual(['512px', '20%', 'on']);
+    at(8.5); // way back: the same scale, the window long over
+    expect([rect()[2], side().style.width, side().dataset.phase]).toEqual(['512px', '20%', 'on']);
+    at(9);
+    expect([rect()[2], side().dataset.phase]).toEqual(['', 'after']);
+  });
+
+  test('a band has no handles and does not move', () => {
+    const made = addLShape(project(), 5);
+    if ('error' in made) throw new Error(made.error);
+    mount(made.project);
+    at(5.5);
+    const id = made.layers[0];
+    const before = { ...box(id) };
+    const x = before.x + before.width / 2, y = before.y + before.height / 2;
+    down(x, y);
+    move(x + 30, y + 20);
+    up(x + 30, y + 20);
+    expect(ui.selection).toEqual([id]);
+    expect(box(id)).toEqual(before);
+    expect(host.querySelector('[data-handle]')).toBeNull();
   });
 
   test('a frame size shrinks the video within that frame; the preview leaves the canvas alone', () => {

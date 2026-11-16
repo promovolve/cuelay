@@ -2,7 +2,7 @@
 import { html, render } from 'lit-html';
 import { layersPanel, type PanelEvents } from './layers-panel';
 import { properties } from './properties';
-import { addEvent, addLayer, bindLayer, updateLayer } from './actions';
+import { addEvent, addLayer, addLShape, eventName, bindLayer, updateLayer } from './actions';
 import { mountApp } from './app';
 import { Store } from './store';
 import type { Ui } from './app';
@@ -492,6 +492,22 @@ const event = (id: string) => store.state.creative.events.find(e => e.id === id)
 const has = (name: string) => root.querySelector(`.properties [data-field="${name}"]`) !== null;
 const press = (action: string) => $<HTMLButtonElement>(`.properties [data-action="${action}"]`).click();
 const options = (name: string) => [...field<HTMLSelectElement>(name).options].map(o => o.textContent!.trim());
+
+test('a shrink with bands offers the layout; a band says what places it', () => {
+  const made = addLShape(three(), 4);
+  if ('error' in made) throw new Error(made.error);
+  mount(made.project, [], made.id);
+  expect(options('layout')).toEqual(['Side full height', 'Bottom full width', 'Three pieces']);
+  expect(field('layout').querySelector('[selected]')!.getAttribute('value')).toBe('corner'); // happy-dom's .value lags the property binding
+  field('layout').value = 'horizontal';
+  field('layout').dispatchEvent(new Event('change', { bubbles: true }));
+  expect(store.state.creative.events.find(e => e.id === made.id)).toMatchObject({ layout: 'horizontal' });
+  mount(made.project, [made.layers[0]]);
+  expect($('.properties .props-hint').textContent).toBe(`Placed by ${eventName(made.project.creative.events.find(e => e.id === made.id)!)}: it fills the space the video leaves`);
+  expect([has('x'), has('h')]).toEqual([false, false]);
+  mount(withEvents(), [], 'shrink-3'); // no bands: no layout
+  expect(has('layout')).toBe(false);
+});
 
 test('event properties: at, duration, scale, corner, fallback; an overlap is refused on the field', () => {
   mount(bindLayer(withEvents(), 'box-2', 'pause-2'), [], 'shrink-3');

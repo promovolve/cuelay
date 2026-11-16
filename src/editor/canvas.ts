@@ -7,7 +7,7 @@ import { fontFile, type CuratedFont } from '../fonts/catalogue';
 import { usedFonts } from '../fonts/export-fonts';
 import type { Project } from '../project/project';
 import { Stage } from '../runtime/stage';
-import { layerPhase, windowPhase, type Phase } from '../runtime/timing';
+import { layerPhase, shrinkScaleAt, windowPhase, type Phase } from '../runtime/timing';
 import { eventName, eventWindow, MIN_SIZE, moveLayers, setBox, shippedCreative, shrunk, updateLayer } from './actions';
 import type { FrameSize, Ui } from './app';
 import { pressSelection, toggleSelection } from './groups';
@@ -273,6 +273,9 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
       drawn = p.creative;
       drawnHidden = p.hidden;
     }
+    // The video eases over a shrink's transitions, which run past its window: the bands follow its scale.
+    const scales = new Map<string, number>();
+    for (const e of p.creative.events) if (e.type === 'shrink') { const s = shrinkScaleAt(e, ui.time); scales.set(e.id, s); stage!.video(e.id, s); }
     stage!.update(ui.time, eventPhase);
 
     const selected = editing() ? p.creative.layers.filter(l => ui.selection.includes(l.id)) : [];
@@ -290,14 +293,15 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     const playing = ui.preview ? [] : p.creative.events.filter(e => e.type !== 'extend' && eventPhase(e.id) === 'on');
     const shrink = playing.find(e => e.type === 'shrink');
     shrinkOn = shrink?.type === 'shrink' ? shrink : undefined;
-    const r = shrinkOn && shrunk(size, shrinkOn.scale, shrinkOn.corner);
+    const eased = ui.preview ? undefined : p.creative.events.find((e): e is Extract<PlayerEvent, { type: 'shrink' }> => e.type === 'shrink' && (scales.get(e.id) ?? 1) < 1);
+    const r = eased && shrunk(size, scales.get(eased.id)!, eased.corner);
     Object.assign(video.style, r ? { left: `${r.x}px`, top: `${r.y}px`, width: `${r.width}px`, height: `${r.height}px` } : { left: '', top: '', width: '', height: '' });
     video.toggleAttribute('data-shrunk', !!r);
     render(html`
       ${selected.map(l => html`
         <div class="cuelay-outline" data-selected=${l.id} ?data-ghost=${ghosts.has(l.id)} ?data-locked=${!!p.locked?.includes(l.id)}
           style="left:${l.box.x}px;top:${l.box.y}px;width:${l.box.width}px;height:${l.box.height}px">
-          ${selected.length === 1 && pressable(l) ? HANDLES.map(h => html`<i data-handle=${h}></i>`) : nothing}
+          ${selected.length === 1 && pressable(l) && !l.band ? HANDLES.map(h => html`<i data-handle=${h}></i>`) : nothing}
           ${ghosts.has(l.id) ? html`<span class="cuelay-when">${shownWhen(l)}</span>` : nothing}
         </div>`)}
       ${guides.map(g => html`<div class="cuelay-guide" data-axis=${g.axis} data-at=${g.at} style="${g.axis === 'x' ? 'left' : 'top'}:${g.at}px"></div>`)}

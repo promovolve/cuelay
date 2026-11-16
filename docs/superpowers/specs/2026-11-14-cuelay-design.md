@@ -178,10 +178,17 @@ PLAYBACK (every view)
   fullscreen, extend ad duration. Each event has a **fallback** chosen by
   the designer: "show layers anyway over full video" or "skip this part".
   **L-shape** (owner, 2026-11-16): one choice in the Player track's + adds
-  a shrink at the playhead and two boxes bound to it, filling the side and
-  the bottom (top) the video leaves, set to skip if the player refuses
-  (bands over the full video would cover it). While a shrink is at the
-  playhead, a drag snaps to the shrunk video's edges.
+  a shrink at the playhead and three **bands**, layers bound to it that are
+  the pieces of the L the shrunk video leaves. The shrink's layout, after
+  `pj-simid-client`, is one of three: side full height, bottom full width,
+  or three pieces (side, bottom and corner). A band is placed by its shrink
+  from the resizes the player granted, not from a box the designer draws
+  (so it has no resize handles and does not move on a drag), and its
+  content is revealed at its final size. Bands show only while the video is
+  smaller, and are set to skip if the player refuses (bands over the full
+  video would cover it). The canvas draws the video and the bands at the
+  scale for the playhead's instant, easing over the transition; while a
+  shrink is at the playhead, a drag snaps to the shrunk video's final edges.
 - **Viewer interactions**: click-through (per-layer click param), and
   **question cards** for brand lift (question + choices + skip), styled
   freely. A question card can pair with a Player-track pause. A card may

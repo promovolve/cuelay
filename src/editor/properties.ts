@@ -3,11 +3,11 @@
 import { html, nothing, type TemplateResult } from 'lit-html';
 import { keyed } from 'lit-html/directives/keyed.js';
 import { live } from 'lit-html/directives/live.js';
-import { PRESETS, type Box, type BoxStyle, type Content, type Corner, type Fallback, type Layer, type Pin, type PlayerEvent, type TextStyle } from '../creative/creative';
+import { PRESETS, type BandLayout, type Box, type BoxStyle, type Content, type Corner, type Fallback, type Layer, type Pin, type PlayerEvent, type TextStyle } from '../creative/creative';
 import { CURATED } from '../fonts/catalogue';
 import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
-import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, setBox, updateEvent, updateLayer } from './actions';
+import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, setBox, setLayout, updateEvent, updateLayer } from './actions';
 import type { Ui } from './app';
 import { wholeGroup } from './groups';
 import type { PanelEvents } from './layers-panel';
@@ -19,6 +19,7 @@ const FAMILIES: Options = [['system-ui, sans-serif', 'Sans'], ['Georgia, serif',
 const ALIGN: Options = [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']];
 const FIT: Options = [['contain', 'Contain'], ['cover', 'Cover'], ['fill', 'Stretch']];
 const SAME: Options = PRESETS.map(x => [x, x] as const);
+const LAYOUTS: readonly (readonly [BandLayout, string])[] = [['vertical', 'Side full height'], ['horizontal', 'Bottom full width'], ['corner', 'Three pieces']];
 const CORNERS: readonly (readonly [Corner, string])[] = [['top-left', 'Top left'], ['top-right', 'Top right'], ['bottom-left', 'Bottom left'], ['bottom-right', 'Bottom right']];
 const FALLBACKS: readonly (readonly [Fallback, string])[] = [['showAnyway', 'Show layers anyway over the full video'], ['skip', 'Skip this part']];
 const DEFAULT_FILL = '#2563eb';
@@ -130,6 +131,7 @@ function eventPanel(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResult
       ${e.type !== 'shrink' ? nothing : html`
         ${number('scale', 'Scale %', Math.round(e.scale * 100), { min: 10, max: 90 }, n => set(x => (x.type === 'shrink' ? { ...x, scale: n / 100 } : x)))}
         ${select('corner', 'Corner', e.corner, CORNERS, v => set(x => (x.type === 'shrink' ? { ...x, corner: v as Corner } : x)))}
+        ${bound.some(l => l.band) ? select('layout', 'L-shape layout', e.layout ?? 'vertical', LAYOUTS, v => on.commit(q => setLayout(q, e.id, v as BandLayout))) : nothing}
         ${number('transition', 'Takes (s)',e.transition ?? 0, { min: 0, max: 2, step: 0.1 }, n => set(x => {
           if (x.type !== 'shrink') return x;
           const { transition: _, ...rest } = x;
@@ -154,6 +156,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
   });
   const card = (f: (c: Card) => Card): void => set(x => (x.content.kind === 'card' ? { ...x, content: f(x.content) } : x));
   const { timing: t, content: c, style: s } = l;
+  const placer = l.band && 'event' in t ? p.creative.events.find(e => e.id === t.event) : undefined;
 
   const clickUrl = (e: Event): void => {
     const el = control(e);
@@ -165,6 +168,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
 
   return html`
     <h2 class="props-title"><span>${l.name}</span><small>${c.kind}</small></h2>
+    ${l.band ? html`<p class="props-hint">Placed by ${placer ? eventName(placer) : 'its shrink'}: it fills the space the video leaves</p>` : html`
     ${section('Position', html`
       <div class="pair">
         ${number('x', 'X', l.box.x, {}, n => box({ x: n }))}
@@ -175,7 +179,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
     ${section('Constraints', html`
       <p class="props-hint">When the player is another size than the design</p>
       ${select('h', 'Horizontal', l.box.h, PINS_H, v => box({ h: v as Pin }))}
-      ${select('v', 'Vertical', l.box.v, PINS_V, v => box({ v: v as Pin }))}`)}
+      ${select('v', 'Vertical', l.box.v, PINS_V, v => box({ v: v as Pin }))}`)}`}
     ${section('Timing', html`
       ${c.kind === 'marquee' ? nothing : select('timing', 'Shown', 'event' in t ? t.event : '',
         [['', 'Timeline'], ...p.creative.events.map(e => [e.id, eventLabel(e)] as const)], v => on.commit(q => bindLayer(q, l.id, v || null)))}
