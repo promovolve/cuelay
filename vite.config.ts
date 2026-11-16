@@ -11,24 +11,29 @@ const ROOT = fileURLToPath(new URL('./', import.meta.url));
 // Every probe/*.xml is a VAST: vast.xml (capability probe), sample.xml (runtime sample).
 const VASTS = readdirSync(ROOT + 'probe').filter(f => f.endsWith('.xml')).map(f => `probe/${f}`);
 
-// `import runtimeJs from 'virtual:cuelay-runtime'`: src/runtime/main.ts as one minified IIFE (no chunks,
-// no imports), for the export to inline into overlay.html (§6.2: one small bundle).
-const RUNTIME_ID = '\0cuelay-runtime';
-const runtimeBundle = (): Plugin => ({
-  name: 'cuelay-runtime',
-  resolveId: id => (id === 'virtual:cuelay-runtime' ? RUNTIME_ID : undefined),
-  async load(id) {
-    if (id !== RUNTIME_ID) return;
+// `import js from 'virtual:<id>'`: `entry` as one minified IIFE (no chunks, no imports), for the export to
+// inline into overlay.html (§6.2: one small bundle). Two of them: the runtime, and the QR encoder (a
+// separate script so ads without a QR code do not carry it).
+const bundle = (id: string, entry: string, name: string): Plugin => ({
+  name: id,
+  resolveId: source => (source === `virtual:${id}` ? `\0${id}` : undefined),
+  async load(loaded) {
+    if (loaded !== `\0${id}`) return;
     const out = await build({
       configFile: false,
       logLevel: 'silent',
-      build: { write: false, minify: true, lib: { entry: ROOT + 'src/runtime/main.ts', formats: ['iife'], name: 'cuelay' } },
+      // Rolldown's own minifier, told to keep the /*! ... */ licence notices (it drops them otherwise).
+      build: { write: false, minify: false, rolldownOptions: { output: { minify: { codegen: { legalComments: 'inline' } } } }, lib: { entry: ROOT + entry, formats: ['iife'], name } },
     });
     const chunks = (Array.isArray(out) ? out : [out]).flatMap(o => ('output' in o ? o.output : [])).filter(c => c.type === 'chunk');
-    if (chunks.length !== 1) throw new Error(`runtime build gave ${chunks.length} chunks, want 1`);
+    if (chunks.length !== 1) throw new Error(`${id} build gave ${chunks.length} chunks, want 1`);
     return `export default ${JSON.stringify(chunks[0].code)}`;
   },
 });
+const bundles = (): Plugin[] => [
+  bundle('cuelay-runtime', 'src/runtime/main.ts', 'cuelay'),
+  bundle('cuelay-qr', 'src/qr/main.ts', 'cuelayQrBundle'),
+];
 
 const TYPES: Record<string, string> = { '.xml': 'application/xml', '.html': 'text/html', '.txt': 'text/plain', '.png': 'image/png', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 
@@ -85,7 +90,7 @@ const probeVast = (): Plugin => ({
 // HTTPS (self-signed) by default so phones on the LAN can load the probe;
 // HTTP=1 serves plain http, which is enough for desktop on localhost.
 export default defineConfig({
-  plugins: process.env.HTTP ? [probeVast(), runtimeBundle()] : [basicSsl(), probeVast(), runtimeBundle()],
+  plugins: process.env.HTTP ? [probeVast(), ...bundles()] : [basicSsl(), probeVast(), ...bundles()],
   base: './', // the built probe works under any bucket prefix
   build: { rollupOptions: { input: { probe: 'probe/index.html', creative: 'probe/creative.html', overlay: 'probe/overlay.html', editor: 'editor/index.html' } } },
   // CORS for the VAST is set by probeVast; Vite's own `*` would break IMA's credentialed fetch.

@@ -4,7 +4,13 @@ declare module 'node:fs' {
 }
 
 declare module 'virtual:cuelay-runtime' {
-  /** src/runtime/main.ts built as one minified IIFE (vite.config.ts, runtimeBundle). */
+  /** src/runtime/main.ts built as one minified IIFE (vite.config.ts, bundle). */
+  const code: string;
+  export default code;
+}
+
+declare module 'virtual:cuelay-qr' {
+  /** src/qr/main.ts built as one minified IIFE (vite.config.ts, bundle): sets globalThis.cuelayQr. */
   const code: string;
   export default code;
 }

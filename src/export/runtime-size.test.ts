@@ -7,6 +7,7 @@ const gzipSize = async (s: string) =>
 test('runtime is one small file', async () => {
   expect(runtimeJs.length).toBeGreaterThan(1000);
   expect(await gzipSize(runtimeJs)).toBeLessThanOrEqual(12 * 1024);
+  expect(runtimeJs).not.toContain('Project Nayuki');
   expect(runtimeJs).not.toMatch(/\bimport\s*\(/);
   expect(runtimeJs).not.toMatch(/^\s*import\s/m);
 });
