@@ -81,6 +81,31 @@ test('panel lists top layer first and selects', () => {
   expect(store.version).toBe(0);
 });
 
+test('arrow keys go through the rows, selecting each; Enter on the selected row renames it', () => {
+  mount();
+  const press = (id: string, key: string) => {
+    const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    row(id).dispatchEvent(e);
+    return e;
+  };
+  row('image-3').click();
+  const down = press('image-3', 'ArrowDown');
+  expect(down.defaultPrevented).toBe(true); // not a nudge, not a scroll
+  expect(ui.selection).toEqual(['box-2']);
+  expect(document.activeElement).toBe(row('box-2'));
+  press('box-2', 'ArrowDown');
+  expect(ui.selection).toEqual(['text-1']);
+  press('text-1', 'ArrowDown'); // the last row: stays
+  expect(ui.selection).toEqual(['text-1']);
+  press('text-1', 'ArrowUp');
+  expect(ui.selection).toEqual(['box-2']);
+  expect(nameOf('box-2').readOnly).toBe(true);
+  press('box-2', 'Enter');
+  expect(nameOf('box-2').readOnly).toBe(false);
+  expect(document.activeElement).toBe(nameOf('box-2'));
+  expect(store.version).toBe(0);
+});
+
 test('an empty project says so', () => {
   mount(emptyProject());
   expect(rows().length).toBe(0);

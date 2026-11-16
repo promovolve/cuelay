@@ -77,7 +77,23 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
   /** The parts every row has. `ids` is what a click on the row selects. */
   const row = (ids: string[], name: string, label: string, kind: TemplateResult, apply: (name: string) => void, actions: TemplateResult) => ({
     click: (e: MouseEvent) => select(e, ids),
-    key: (e: KeyboardEvent) => { if (e.key === 'Enter' && e.target === e.currentTarget) select(e, ids); },
+    // On the row itself (not its name being typed): Up/Down go to the next row and select it; Enter
+    // selects, and on the row already selected, renames it.
+    key: (e: KeyboardEvent) => {
+      if (e.target !== e.currentTarget) return;
+      const li = e.currentTarget as HTMLElement;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        e.stopPropagation(); // not a nudge of the selection
+        const all = [...li.parentElement!.querySelectorAll<HTMLElement>('li[role="option"]')];
+        const next = all[all.indexOf(li) + (e.key === 'ArrowDown' ? 1 : -1)];
+        next?.focus();
+        next?.click();
+      } else if (e.key === 'Enter') {
+        const only = ids.length === ui.selection.length && ids.every(id => ui.selection.includes(id));
+        if (only) rename(e); else select(e, ids);
+      }
+    },
     body: html`
       ${kind}
       <input class="row-name" readonly tabindex="-1" aria-label=${label} title=${name} .value=${name}
