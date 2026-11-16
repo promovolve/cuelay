@@ -131,7 +131,7 @@ export function deleteLayers(p: Project, ids: string[]): Project {
     : p.groups;
   let out: Project = { ...withLayers(p, p.creative.layers.filter(l => !ids.includes(l.id))), groups };
   for (const list of ['hidden', 'locked'] as const) out = setList(out, list, (p[list] ?? []).filter(id => !ids.includes(id)));
-  return out;
+  return synced(out);
 }
 
 /** `hidden` or `locked`, as given; the key goes when the list is empty, so a file never holds an empty one. */
@@ -151,7 +151,7 @@ export const toggleLocked = (p: Project, id: string): Project => toggle(p, 'lock
 /** The creative the preview plays and the export ships: without the hidden layers. */
 export function shippedCreative(p: Project): Creative {
   const hidden = p.hidden ?? [];
-  return hidden.length ? { ...p.creative, layers: p.creative.layers.filter(l => !hidden.includes(l.id)) } : p.creative;
+  return hidden.length ? { ...p.creative, layers: p.creative.layers.filter(l => !hidden.includes(l.id) && !(l.inBand && hidden.includes(l.inBand))) } : p.creative;
 }
 
 /**
@@ -311,7 +311,20 @@ function addBand(p: Project, shrink: Extract<PlayerEvent, { type: 'shrink' }>, p
 }
 
 const synced = (p: Project): Project => ({ ...p, creative: syncBands(p.creative) });
-const dropBand = ({ band: _, ...l }: Layer): Layer => l;
+const dropBand = ({ band: _, inBand: __, ...l }: Layer): Layer => l;
+
+/**
+ * Shows a layer in a band: bound to the band's shrink, its box fitted inside the band's (synced) box, which is
+ * where it shows once the video has shrunk. Not for a marquee or a band, nor into what is not a band.
+ */
+export function placeInBand(p: Project, layerId: string, bandId: string): Project {
+  const l = p.creative.layers.find(x => x.id === layerId);
+  const b = p.creative.layers.find(x => x.id === bandId);
+  if (!l || !b?.band || l.band || l.content.kind === 'marquee' || !('event' in b.timing)) return p;
+  const w = Math.min(l.box.width, b.box.width), h = Math.min(l.box.height, b.box.height);
+  const box = { ...l.box, width: w, height: h, x: Math.max(b.box.x, Math.min(l.box.x, b.box.x + b.box.width - w)), y: Math.max(b.box.y, Math.min(l.box.y, b.box.y + b.box.height - h)) };
+  return synced(updateLayer(p, layerId, x => ({ ...x, box, inBand: bandId, timing: { event: (b.timing as { event: string }).event } })));
+}
 
 /**
  * An L-shaped ad: a shrink at `at` that moves the video into a corner, and three boxes bound to it that
@@ -360,7 +373,7 @@ export function deleteEvent(p: Project, id: string): Project {
   const e = p.creative.events.find(x => x.id === id);
   if (!e) return p;
   const layers = p.creative.layers.map(l => ('event' in l.timing && l.timing.event === id ? { ...dropBand(l), timing: eventWindow(p, e) } : l));
-  return { ...p, creative: { ...p.creative, layers, events: p.creative.events.filter(x => x !== e) } };
+  return synced({ ...p, creative: { ...p.creative, layers, events: p.creative.events.filter(x => x !== e) } });
 }
 
 /** Tenths of a second, inside the video, at least 0.1 s long. */
@@ -369,17 +382,17 @@ export function setTiming(p: Project, id: string, t: { in: number; out: number }
   // Floored: in a 29.97 s video the last start is 29.8, so that out (29.9) is still inside it.
   const start = Math.max(0, Math.min(tenth(t.in), Math.floor((duration - 0.1) * 10 + 1e-6) / 10));
   const out = Math.max(tenth(start + 0.1), Math.min(tenth(t.out), duration));
-  return updateLayer(p, id, l => ({ ...dropBand(l), timing: { in: start, out } }));
+  return synced(updateLayer(p, id, l => ({ ...dropBand(l), timing: { in: start, out } })));
 }
 
 /** Binds a layer to an event, or (null) puts a bound layer back on the timeline where its event is. */
 export function bindLayer(p: Project, id: string, eventId: string | null): Project {
   const event = (x: string) => p.creative.events.find(e => e.id === x);
-  return updateLayer(p, id, l => {
+  return synced(updateLayer(p, id, l => {
     if (eventId !== null) return l.content.kind === 'marquee' || !event(eventId) ? l : { ...dropBand(l), timing: { event: eventId } };
     const e = 'event' in l.timing ? event(l.timing.event) : undefined;
     return e ? { ...dropBand(l), timing: eventWindow(p, e) } : l;
-  });
+  }));
 }
 
 // Tags. A tag exists only once its first snapshot worked, and every edit is checked with parseTag, so the

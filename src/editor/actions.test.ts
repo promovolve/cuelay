@@ -1,5 +1,5 @@
 import {
-  addAsset, addEvent, addLayer, addLShape, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventProblem, eventWindow, moveLayers, reorder,
+  addAsset, addEvent, addLayer, addLShape, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventProblem, eventWindow, moveLayers, placeInBand, reorder,
   setBox, setLayout, setReference, setTiming, updateEvent, updateLayer,
   addTag, deleteTag, setBaseUrl, updateTag, eventName, alignLayers, distributeLayers, toggleHidden, toggleLocked, shippedCreative,
 } from './actions';
@@ -600,4 +600,47 @@ describe('tags', () => {
     expect((setBaseUrl(p, 'https://cdn.example/c/') as Project).baseUrl).toBe('https://cdn.example/c/');
     expect((setBaseUrl(p, '') as Project).baseUrl).toBe('');
   });
+});
+
+const withText = () => {
+  const r = lshape();
+  const t = addLayer(r.project, 'text');
+  return { ...r, project: t.project, text: t.id };
+};
+test('placeInBand binds to the band\'s shrink and fits the box inside the band', () => {
+  const r = withText();
+  const side = r.project.creative.layers.find(l => l.id === r.layers[0])!.box;
+  const q = setBox(r.project, r.text, { ...r.project.creative.layers.find(l => l.id === r.text)!.box, x: 20, y: 480, width: 900, height: 60 });
+  const p = placeInBand(q, r.text, r.layers[0]);
+  const l = p.creative.layers.find(x => x.id === r.text)!;
+  expect([l.inBand, l.timing]).toEqual([r.layers[0], { event: 'shrink-1' }]);
+  expect(l.box).toMatchObject({ x: side.x, width: side.width, y: side.y + side.height - 60, height: 60 });
+  expect(() => parseCreative(p.creative)).not.toThrow();
+});
+test('placeInBand leaves a marquee, a band, or a non-band target alone', () => {
+  const r = withText();
+  const m = addLayer(r.project, 'marquee');
+  expect(placeInBand(m.project, m.id, r.layers[0])).toBe(m.project);
+  expect(placeInBand(r.project, r.layers[1], r.layers[0])).toBe(r.project);
+  expect(placeInBand(r.project, r.text, r.text)).toBe(r.project);
+});
+test('a layer leaves its band when the band is deleted, unbound or its shrink deleted; the file still parses', () => {
+  const r = withText();
+  const p = placeInBand(r.project, r.text, r.layers[0]);
+  const box = p.creative.layers.find(x => x.id === r.text)!.box;
+  for (const q of [deleteLayers(p, [r.layers[0]]), bindLayer(p, r.layers[0], null), setTiming(p, r.layers[0], { in: 1, out: 2 }), deleteEvent(p, 'shrink-1')]) {
+    const l = q.creative.layers.find(x => x.id === r.text)!;
+    expect('inBand' in l).toBe(false);
+    expect(l.box).toEqual(box);
+    expect(() => parseCreative(q.creative)).not.toThrow();
+  }
+  const own = bindLayer(p, r.text, null);
+  expect('inBand' in own.creative.layers.find(x => x.id === r.text)!).toBe(false);
+});
+test('a hidden band hides what is in it from the shipped creative', () => {
+  const r = withText();
+  const p = toggleHidden(placeInBand(r.project, r.text, r.layers[0]), r.layers[0]);
+  const shipped = shippedCreative(p);
+  expect(shipped.layers.map(l => l.id)).not.toContain(r.text);
+  expect(() => parseCreative(shipped)).not.toThrow();
 });
