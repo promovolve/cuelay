@@ -39,6 +39,8 @@ type Gesture = {
   pointer: number; x: number; y: number;
   /** The project when the gesture began: every move is computed from it, not from the last move. */
   base: Project; ids: string[]; handle?: Handle; moved: boolean;
+  /** A pan (Space or the middle button): where the frame was when it began. */
+  pan?: { zoom: number; x: number; y: number };
   /** A press on empty space: where it began, in frame units, and the selection Shift keeps. */
   band?: { x: number; y: number; keep: string[] };
 };
@@ -85,14 +87,19 @@ function playerNote(e: PlayerEvent): string {
 export function fitFrame(host: HTMLElement, el: HTMLElement, size: { width: number; height: number }): number {
   const fit = Math.min((host.clientWidth - 2 * MARGIN) / size.width, (host.clientHeight - 2 * MARGIN) / size.height);
   const scale = fit > 0 ? fit : 1;
-  Object.assign(el.style, {
-    width: `${size.width}px`, height: `${size.height}px`, transform: `scale(${scale})`,
-    left: `${Math.max(MARGIN, (host.clientWidth - size.width * scale) / 2)}px`,
-    top: `${Math.max(MARGIN, (host.clientHeight - size.height * scale) / 2)}px`,
-  });
-  el.style.setProperty('--k', String(scale));
+  place(el, size, { zoom: scale, x: Math.max(MARGIN, (host.clientWidth - size.width * scale) / 2), y: Math.max(MARGIN, (host.clientHeight - size.height * scale) / 2) });
   return scale;
 }
+
+/** How the frame sits in the canvas: its scale, and its top-left corner in the canvas's pixels. */
+type View = { zoom: number; x: number; y: number };
+function place(el: HTMLElement, size: { width: number; height: number }, v: View): void {
+  Object.assign(el.style, { width: `${size.width}px`, height: `${size.height}px`, transform: `scale(${v.zoom})`, left: `${v.x}px`, top: `${v.y}px` });
+  el.style.setProperty('--k', String(v.zoom));
+}
+/** The steps the zoom buttons and keys go through. A pinch can stop anywhere between the ends. */
+const ZOOMS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
+const MOD = typeof navigator !== 'undefined' && /Mac|iP/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 
 function union(boxes: Box[]): Rect {
   const x = Math.min(...boxes.map(b => b.x));
@@ -114,6 +121,8 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   update(): void;
   /** A point in the window, in the frame's own pixels. */
   toFrame(clientX: number, clientY: number): { x: number; y: number };
+  /** A scale (1 = 100%), the next step in or out, or back to fit; about the client point given, or the canvas's middle. */
+  zoom(to: number | 'in' | 'out' | 'fit', at?: { clientX: number; clientY: number }): void;
   destroy(): void;
 } {
   const { store } = o;
@@ -133,6 +142,60 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   let drawn: Creative | undefined;
   let drawnHidden: string[] | undefined;
   let scale = 1;
+  /** Zoomed or panned; fitted to the canvas when not. Editor-only, never saved; a new frame size fits again. */
+  let view: View | undefined;
+  let viewSize = '';
+  let spaceHeld = false;
+
+  const control = host.appendChild(document.createElement('div'));
+  control.className = 'zoom-control';
+  control.setAttribute('role', 'group');
+  control.setAttribute('aria-label', 'Zoom');
+  control.innerHTML = `<button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out (${MOD}−)">−</button>`
+    + `<button type="button" data-zoom="fit" title="Zoom to fit (${MOD}0)"></button>`
+    + `<button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in (${MOD}=)">+</button>`;
+  const fitButton = control.querySelector<HTMLButtonElement>('[data-zoom="fit"]')!;
+  control.addEventListener('click', e => {
+    const z = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-zoom]')?.dataset.zoom : undefined;
+    if (z) zoom(z as 'in' | 'out' | 'fit');
+  });
+
+  /** Where the frame is now, fitted or not. */
+  const current = (): View => view ?? { zoom: scale, x: parseFloat(frame.style.left) || 0, y: parseFloat(frame.style.top) || 0 };
+  function zoom(to: number | 'in' | 'out' | 'fit', at?: { clientX: number; clientY: number }): void {
+    if (to === 'fit') { view = undefined; return update(); }
+    const z = to === 'in' ? ZOOMS.find(s => s > scale + 1e-6) ?? ZOOMS.at(-1)!
+      : to === 'out' ? [...ZOOMS].reverse().find(s => s < scale - 1e-6) ?? ZOOMS[0]
+      : Math.min(ZOOMS.at(-1)!, Math.max(ZOOMS[0], to));
+    const h = host.getBoundingClientRect();
+    const hx = at ? at.clientX - h.left : host.clientWidth / 2;
+    const hy = at ? at.clientY - h.top : host.clientHeight / 2;
+    const v = current();
+    // The frame point under (hx, hy) stays under it.
+    view = { zoom: z, x: hx - (hx - v.x) * z / v.zoom, y: hy - (hy - v.y) * z / v.zoom };
+    update();
+  }
+  function onWheel(e: WheelEvent): void {
+    if (o.ui().preview) return;
+    e.preventDefault(); // neither the page's zoom nor a scroll
+    const line = e.deltaMode === 1 ? 16 : 1;
+    if (e.ctrlKey || e.metaKey) return zoom(scale * Math.exp(-Math.max(-50, Math.min(50, e.deltaY * line)) / 100), e);
+    const v = current();
+    view = { ...v, x: v.x - e.deltaX * line, y: v.y - e.deltaY * line };
+    update();
+  }
+  /** Space held over the canvas (not in a field or a button) turns a drag into a pan. */
+  function onSpace(e: KeyboardEvent): void {
+    if (e.key !== ' ') return;
+    if (e.type === 'keyup' || !(e.target === document.body || (e.target instanceof Node && host.contains(e.target) && !(e.target instanceof HTMLTextAreaElement)))) {
+      spaceHeld = false;
+    } else {
+      e.preventDefault(); // or the page scrolls
+      spaceHeld = true;
+    }
+    host.toggleAttribute('data-pan', spaceHeld);
+  }
+  const offSpace = (): void => { spaceHeld = false; host.removeAttribute('data-pan'); };
   let gesture: Gesture | null = null;
   let guides: Guide[] = [];
   /** The selection band being dragged, in frame units. */
@@ -192,7 +255,12 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     const ui = o.ui();
     const size = ui.frame === 'design' ? p.creative.frame : FRAME_SIZES[ui.frame];
 
-    scale = fitFrame(host, frame, size);
+    const key = `${size.width}x${size.height}`;
+    if (key !== viewSize) { viewSize = key; view = undefined; }
+    if (view) { place(frame, size, view); scale = view.zoom; } else scale = fitFrame(host, frame, size);
+    fitButton.textContent = `${Math.round(scale * 100)}%`;
+    fitButton.setAttribute('aria-label', `Zoom ${fitButton.textContent}. Zoom to fit`);
+    fitButton.toggleAttribute('data-fit', !view);
 
     const src = o.videoUrl();
     if (src === null) video.removeAttribute('src');
@@ -257,6 +325,13 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   }
 
   function onDown(e: PointerEvent): void {
+    if (e.target instanceof Element && e.target.closest('.zoom-control')) return;
+    if (!o.ui().preview && !gesture && (e.button === 1 || (e.button === 0 && spaceHeld))) {
+      e.preventDefault(); // a middle press would start the browser's autoscroll
+      gesture = { pointer: e.pointerId, x: e.clientX, y: e.clientY, base: store.state, ids: [], moved: false, pan: current() };
+      try { frame.setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
+      return;
+    }
     if (!editing() || e.button !== 0 || gesture) return;
     if (e.target instanceof Element && e.target.closest('.cuelay-text-edit')) return; // the words being typed: a press places the caret
     const p = store.state;
@@ -293,6 +368,10 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   function onMove(e: PointerEvent): void {
     const g = gesture;
     if (!g || e.pointerId !== g.pointer) return;
+    if (g.pan) {
+      view = { ...g.pan, x: g.pan.x + e.clientX - g.x, y: g.pan.y + e.clientY - g.y };
+      return update();
+    }
     let dx = (e.clientX - g.x) / scale;
     let dy = (e.clientY - g.y) / scale;
     if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 3) return; // a click (with jitter) is not an edit
@@ -341,6 +420,10 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
 
   host.addEventListener('pointerdown', onDown);
   host.addEventListener('dblclick', onDouble);
+  host.addEventListener('wheel', onWheel, { passive: false });
+  document.addEventListener('keydown', onSpace);
+  document.addEventListener('keyup', onSpace);
+  window.addEventListener('blur', offSpace);
   frame.addEventListener('pointermove', onMove);
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) frame.addEventListener(type, end);
   const resize = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => update());
@@ -353,10 +436,16 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
       const r = frame.getBoundingClientRect();
       return { x: (clientX - r.left) / scale, y: (clientY - r.top) / scale };
     },
+    zoom,
     destroy() {
       resize?.disconnect();
       host.removeEventListener('pointerdown', onDown);
       host.removeEventListener('dblclick', onDouble);
+      host.removeEventListener('wheel', onWheel);
+      document.removeEventListener('keydown', onSpace);
+      document.removeEventListener('keyup', onSpace);
+      window.removeEventListener('blur', offSpace);
+      control.remove();
       stage?.destroy();
       frame.remove();
     },

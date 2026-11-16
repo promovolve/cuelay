@@ -290,8 +290,21 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .props .choice .field { grid-template-columns: 14px minmax(0, 1fr); }
 .props .bound { margin: 0; padding-left: 18px; }
 
+/* Zoom: bottom-right of the canvas, over the frame when they meet. The percentage fits again. */
+.zoom-control {
+  position: absolute; right: 8px; bottom: 8px; z-index: 6; display: flex;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 12px rgb(0 0 0 / .35);
+}
+.zoom-control button { background: none; border: 0; border-radius: 5px; min-width: 28px; height: 26px; padding: 0 6px; color: var(--text); }
+.zoom-control [data-zoom=fit] { min-width: 48px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.zoom-control [data-zoom=fit]:not([data-fit]) { color: var(--text); }
+.zoom-control button:hover { background: var(--raised); }
+/* Space held: the next drag pans. */
+.canvas[data-pan], .canvas[data-pan] * { cursor: grab !important; }
+.canvas[data-pan]:active, .canvas[data-pan]:active * { cursor: grabbing !important; }
+
 /* Preview: takes the canvas column; the editing frame is hidden under it. */
-.canvas[data-previewing] > .cuelay-frame { display: none; }
+.canvas[data-previewing] > .cuelay-frame, .canvas[data-previewing] > .zoom-control { display: none; }
 .canvas[data-dropping]::after {
   content: 'Drop an image, a video or a .cuelay file'; position: absolute; inset: 8px; z-index: 10; pointer-events: none;
   display: flex; align-items: center; justify-content: center; border: 2px dashed var(--accent); border-radius: 8px;

@@ -560,3 +560,72 @@ test('toFrame maps a client point to frame coordinates', () => {
   frame().getBoundingClientRect = () => ({ left: 100, top: 50, width: 1280, height: 720, right: 1380, bottom: 770, x: 100, y: 50, toJSON: () => ({}) });
   expect(canvas.toFrame(300, 250)).toEqual({ x: 100, y: 100 });
 });
+
+describe('zoom and pan', () => {
+  const view = () => ({ k: Number(frame().style.getPropertyValue('--k')), left: parseFloat(frame().style.left), top: parseFloat(frame().style.top) });
+  const zoomBtn = (z: string) => host.querySelector<HTMLButtonElement>(`.zoom-control [data-zoom="${z}"]`)!;
+  const wheel = (o: WheelEventInit) => {
+    const e = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...o });
+    // happy-dom's WheelEvent is not a MouseEvent: no keys or point. A browser's is.
+    for (const k of ['ctrlKey', 'metaKey', 'clientX', 'clientY'] as const) Object.defineProperty(e, k, { value: o[k] ?? (k.endsWith('Key') ? false : 0) });
+    return frame().dispatchEvent(e);
+  };
+  const space = (type: 'keydown' | 'keyup') => document.body.dispatchEvent(new KeyboardEvent(type, { key: ' ', bubbles: true, cancelable: true }));
+
+  test('the control steps through the zoom levels and its percentage fits again', () => {
+    mount(); // a host with no size fits at 100%
+    expect([zoomBtn('fit').textContent, zoomBtn('fit').hasAttribute('data-fit')]).toEqual(['100%', true]);
+    zoomBtn('in').click();
+    expect([view().k, zoomBtn('fit').textContent, zoomBtn('fit').hasAttribute('data-fit')]).toEqual([1.5, '150%', false]);
+    expect(frame().style.transform).toBe('scale(1.5)');
+    expect(canvas.toFrame(150, 75)).toEqual({ x: 100, y: 50 }); // pointer maths follows the zoom
+    zoomBtn('out').click();
+    zoomBtn('out').click();
+    expect(view().k).toBe(0.75);
+    canvas.zoom(8);
+    zoomBtn('in').click();
+    expect(view().k).toBe(8); // the top step
+    zoomBtn('fit').click();
+    expect([view().k, view().left, zoomBtn('fit').hasAttribute('data-fit')]).toEqual([1, 24, true]);
+    expect(store.version).toBe(0); // the view is not the project
+  });
+
+  test('Ctrl or Cmd with the wheel (a pinch) zooms about the pointer; the wheel alone pans', () => {
+    mount();
+    const before = view();
+    expect(wheel({ ctrlKey: true, deltaY: -50, clientX: 200, clientY: 100 })).toBe(false); // not the page's zoom
+    const after = view();
+    expect(after.k).toBeCloseTo(Math.exp(0.5));
+    // The frame point under the pointer stays under it.
+    expect((200 - after.left) / after.k).toBeCloseTo((200 - before.left) / before.k);
+    expect((100 - after.top) / after.k).toBeCloseTo((100 - before.top) / before.k);
+    wheel({ deltaX: 30, deltaY: 40 });
+    expect(view()).toEqual({ k: after.k, left: after.left - 30, top: after.top - 40 });
+  });
+
+  test('Space-drag and middle-drag pan, and neither selects nor moves a layer', () => {
+    mount();
+    space('keydown');
+    expect(host.hasAttribute('data-pan')).toBe(true);
+    down(30, 30); // over box-1
+    move(80, 90);
+    up(80, 90);
+    expect([view().left, view().top]).toEqual([24 + 50, 24 + 60]);
+    space('keyup');
+    expect(host.hasAttribute('data-pan')).toBe(false);
+    down(30, 30, { button: 1 });
+    fire('pointermove', 20, 30, { button: 1 });
+    fire('pointerup', 20, 30, { button: 1 });
+    expect([view().left, view().top]).toEqual([24 + 40, 24 + 60]);
+    expect([ui.selection, store.version]).toEqual([[], 0]);
+    expect(box('box-1')).toMatchObject({ x: 20, y: 20 });
+  });
+
+  test('a new frame size fits again', () => {
+    mount();
+    canvas.zoom(2);
+    ui = { ...ui, frame: Object.keys(FRAME_SIZES)[0] as Ui['frame'] };
+    canvas.update();
+    expect(zoomBtn('fit').hasAttribute('data-fit')).toBe(true);
+  });
+});

@@ -152,7 +152,8 @@ PLAYBACK (every view)
 
 - **Canvas** = the player frame with the reference video frame at the
   playhead as backdrop. Layers, groups, numeric X/Y/W/H, guides, snapping,
-  multi-select, undo.
+  multi-select, undo. Zoom and pan as in Figma (Ctrl/⌘+wheel or pinch,
+  ⌘=/−/0/1, wheel or Space-drag to pan); the view is not saved.
 - **Hide and lock** (owner, 2026-11-16: "go ahead with B", as in Figma and
   Photoshop). A hidden layer is not drawn and is left out of the preview
   and the export; the Export menu names the hidden layers. A locked layer

@@ -468,6 +468,13 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       if (e.shiftKey) store.redo(); else store.undo();
       return;
     }
+    // The canvas view, not the page's zoom: = and + in, - out, 1 for 100%, 0 to fit.
+    const zoomTo = mod && ({ '=': 'in', '+': 'in', '-': 'out', '1': 1, '0': 'fit' } as const)[e.key as '='];
+    if (zoomTo) {
+      e.preventDefault();
+      canvas?.zoom(zoomTo);
+      return;
+    }
     if (e.key === 'Escape' && (ui.selection.length || ui.event !== undefined)) {
       setUi({ selection: [], event: undefined });
       return;
