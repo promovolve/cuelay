@@ -1,6 +1,7 @@
 // Every change the editor makes to a project: pure functions that return a new project and share
 // what did not change (undo keeps the old one).
-import type { Box, Content, Corner, Creative, Layer, PlayerEvent, TextStyle } from '../creative/creative';
+import { bandsOf, syncBands } from '../creative/bands';
+import type { BandLayout, BandPiece, Box, Content, Corner, Creative, Layer, PlayerEvent, TextStyle } from '../creative/creative';
 import { baseUrlProblem } from '../export/export';
 import type { Group, Project, ReferenceVideo } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
@@ -110,8 +111,9 @@ export function distributeLayers(p: Project, all: string[], axis: 'x' | 'y'): Pr
   return withLayers(p, p.creative.layers.map(l => (at.has(l.id) ? { ...l, box: { ...l.box, [axis]: at.get(l.id)! } } : l)));
 }
 
-/** A locked layer stays put: a drag, a nudge, align and distribute all leave it out. */
-const movable = (p: Project, ids: string[]): string[] => (p.locked?.length ? ids.filter(id => !p.locked!.includes(id)) : ids);
+/** A locked layer stays put: a drag, a nudge, align and distribute all leave it out; so does a band, placed by its shrink. */
+const movable = (p: Project, ids: string[]): string[] =>
+  ids.filter(id => !p.locked?.includes(id) && !p.creative.layers.some(l => l.id === id && l.band));
 
 export function moveLayers(p: Project, all: string[], dx: number, dy: number): Project {
   const ids = movable(p, all);
@@ -228,7 +230,7 @@ export function setReference(p: Project, r: ReferenceVideo): Project {
     // A layer that started after the new end keeps a last 0.1 s rather than an empty window.
     return { ...l, timing: { in: Math.max(0, Math.min(l.timing.in, r.duration - 0.1)), out: r.duration } };
   });
-  return { ...p, reference: r, creative: { ...p.creative, frame: { width: r.width, height: r.height }, duration: r.duration, layers } };
+  return { ...p, reference: r, creative: syncBands({ ...p.creative, frame: { width: r.width, height: r.height }, duration: r.duration, layers }) };
 }
 
 export function addAsset(p: Project, path: string, bytes: Uint8Array): Project {
@@ -289,32 +291,55 @@ export function shrunk(size: { width: number; height: number }, scale: number, c
   return { x: corner.endsWith('right') ? size.width - width : 0, y: corner.startsWith('bottom') ? size.height - height : 0, width, height };
 }
 
+/** A band's name: the piece, and which side of the video the horizontal one lies on. */
+const bandName = (piece: BandPiece, corner: Corner): string =>
+  piece === 'vertical' ? 'Side band' : piece === 'corner' ? 'Corner band' : `${corner.startsWith('bottom') ? 'Top' : 'Bottom'} band`;
+
+/** A new band layer bound to the shrink; its box is set by syncBands. */
+function addBand(p: Project, shrink: Extract<PlayerEvent, { type: 'shrink' }>, piece: BandPiece): { project: Project; id: string } {
+  const l = addLayer(p, 'box');
+  const n = /-(\d+)$/.exec(l.id)![1];
+  const project = updateLayer(l.project, l.id, x => ({
+    ...x, name: `${bandName(piece, shrink.corner)} ${n}`, band: piece, timing: { event: shrink.id }, enter: 'none', exit: 'none', style: { fill: '#111827' },
+  }));
+  return { project, id: l.id };
+}
+
+const synced = (p: Project): Project => ({ ...p, creative: syncBands(p.creative) });
+const dropBand = ({ band: _, ...l }: Layer): Layer => l;
+
 /**
- * An L-shaped ad: a shrink at `at` and two boxes bound to it, filling the side and the bottom (or top) the
- * video leaves. Skipped where the player refuses the shrink, since the bands would cover the video.
- * ponytail: the bands are placed once; a later change to the shrink's size or corner leaves them where
- * they are (the canvas snaps to the shrunk video's edges to put them right).
+ * An L-shaped ad: a shrink at `at` that moves the video into a corner, and three boxes bound to it that
+ * fill the L it leaves. The bands are placed by their shrink (syncBands) and kept in step with it.
  */
 export function addLShape(p: Project, at: number): { project: Project; id: string; layers: string[] } | { error: string } {
   const made = addEvent(p, 'shrink', at);
   if ('error' in made) return made;
   const e = made.project.creative.events.find(x => x.id === made.id) as Extract<PlayerEvent, { type: 'shrink' }>;
-  const shrink = { ...e, fallback: 'skip' as const };
+  const shrink = { ...e, transition: 1, layout: 'corner' as const };
   let q = withEvents(made.project, made.project.creative.events.map(x => (x === e ? shrink : x)));
-  const { frame } = q.creative;
-  const v = shrunk(frame, shrink.scale, shrink.corner);
-  const bands = [
-    { name: 'Side band', box: { x: v.x ? 0 : v.width, y: 0, width: frame.width - v.width, height: frame.height } },
-    { name: `${shrink.corner.startsWith('bottom') ? 'Top' : 'Bottom'} band`, box: { x: v.x, y: v.y ? 0 : v.height, width: v.width, height: frame.height - v.height } },
-  ];
   const ids: string[] = [];
-  for (const b of bands) {
-    const l = addLayer(q, 'box');
-    const n = /-(\d+)$/.exec(l.id)![1];
-    q = updateLayer(l.project, l.id, x => ({ ...x, name: `${b.name} ${n}`, box: { ...b.box, h: 'scale', v: 'scale' }, timing: { event: shrink.id }, style: { fill: '#111827' } }));
-    ids.push(l.id);
+  for (const piece of ['vertical', 'horizontal', 'corner'] as const) {
+    const b = addBand(q, shrink, piece);
+    q = b.project;
+    ids.push(b.id);
   }
-  return { project: q, id: shrink.id, layers: ids };
+  return { project: synced(q), id: shrink.id, layers: ids };
+}
+
+/** Changes how a shrink's bands tile the L. To `corner` adds the corner band if there is none; away from it, that band is an ordinary bound layer. */
+export function setLayout(p: Project, shrinkId: string, layout: BandLayout): Project {
+  const s = p.creative.events.find(x => x.id === shrinkId);
+  if (s?.type !== 'shrink') return p;
+  const { layout: _, ...rest } = s;
+  const shrink = layout === 'vertical' ? rest : { ...rest, layout };
+  let q = withEvents(p, p.creative.events.map(x => (x === s ? shrink : x)));
+  if (layout === 'corner') {
+    if (!bandsOf(q.creative, shrinkId).some(l => l.band === 'corner')) q = addBand(q, shrink, 'corner').project;
+  } else {
+    q = withLayers(q, q.creative.layers.map(l => (l.band === 'corner' && 'event' in l.timing && l.timing.event === shrinkId ? dropBand(l) : l)));
+  }
+  return synced(q);
 }
 
 export function updateEvent(p: Project, id: string, f: (e: PlayerEvent) => PlayerEvent): Project | { error: string } {
@@ -322,14 +347,14 @@ export function updateEvent(p: Project, id: string, f: (e: PlayerEvent) => Playe
   if (!old) return p;
   const e = f(old);
   const error = eventProblem(p, e);
-  return error ? { error } : withEvents(p, p.creative.events.map(o => (o === old ? e : o)));
+  return error ? { error } : synced(withEvents(p, p.creative.events.map(o => (o === old ? e : o))));
 }
 
 /** Layers bound to the event keep showing when it did: a layer never names a missing event. */
 export function deleteEvent(p: Project, id: string): Project {
   const e = p.creative.events.find(x => x.id === id);
   if (!e) return p;
-  const layers = p.creative.layers.map(l => ('event' in l.timing && l.timing.event === id ? { ...l, timing: eventWindow(p, e) } : l));
+  const layers = p.creative.layers.map(l => ('event' in l.timing && l.timing.event === id ? { ...dropBand(l), timing: eventWindow(p, e) } : l));
   return { ...p, creative: { ...p.creative, layers, events: p.creative.events.filter(x => x !== e) } };
 }
 
@@ -346,9 +371,9 @@ export function setTiming(p: Project, id: string, t: { in: number; out: number }
 export function bindLayer(p: Project, id: string, eventId: string | null): Project {
   const event = (x: string) => p.creative.events.find(e => e.id === x);
   return updateLayer(p, id, l => {
-    if (eventId !== null) return l.content.kind === 'marquee' || !event(eventId) ? l : { ...l, timing: { event: eventId } };
+    if (eventId !== null) return l.content.kind === 'marquee' || !event(eventId) ? l : { ...dropBand(l), timing: { event: eventId } };
     const e = 'event' in l.timing ? event(l.timing.event) : undefined;
-    return e ? { ...l, timing: eventWindow(p, e) } : l;
+    return e ? { ...dropBand(l), timing: eventWindow(p, e) } : l;
   });
 }
 

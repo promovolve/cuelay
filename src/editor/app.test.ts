@@ -865,13 +865,13 @@ test('add card, add marquee, add event at the playhead; an overlapping event sho
   expect(app.ui().error).toBeUndefined();
 });
 
-test('L-shape from the Player +: a shrink at the playhead with its two bands, the bands selected; an overlap refused', () => {
+test('L-shape from the Player +: a shrink at the playhead with its three bands, the bands selected; an overlap refused', () => {
   mount();
   seek(4);
   change('[data-field="add-event"]', 'l-shape');
   expect(events().map(e => [e.id, e.type, 'at' in e && e.at])).toEqual([['shrink-1', 'shrink', 4]]);
-  expect(layers().map(l => [l.name, l.timing])).toEqual([['Side band 1', { event: 'shrink-1' }], ['Bottom band 2', { event: 'shrink-1' }]]);
-  expect(app.ui().selection).toEqual(['box-1', 'box-2']);
+  expect(layers().map(l => [l.name, l.timing])).toEqual([['Side band 1', { event: 'shrink-1' }], ['Bottom band 2', { event: 'shrink-1' }], ['Corner band 3', { event: 'shrink-1' }]]);
+  expect(app.ui().selection).toEqual(['box-1', 'box-2', 'box-3']);
   const before = app.store.state;
   change('[data-field="add-event"]', 'l-shape');
   expect(app.store.state).toBe(before);
