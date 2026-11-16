@@ -80,7 +80,7 @@ test("the Player row's + adds an event at the playhead", () => {
   expect(add.getAttribute('aria-label')).toBe('Add a Player event at the playhead');
   expect([...add.options].map(o => [o.value, o.textContent])).toEqual([
     ['', '+'], ['shrink', 'Shrink'], ['pause', 'Pause'], ['mute', 'Mute'], ['fullscreen', 'Fullscreen'], ['extend', 'Extend'],
-    ['l-shape', 'L-shape: shrink + 2 bands'],
+    ['squeezeback', 'Squeezeback: shrink + bands'],
   ]);
   add.value = 'mute';
   add.dispatchEvent(new Event('change', { bubbles: true }));

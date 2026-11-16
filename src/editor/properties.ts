@@ -132,7 +132,7 @@ function eventPanel(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResult
       ${e.type !== 'shrink' ? nothing : html`
         ${number('scale', 'Scale %', Math.round(e.scale * 100), { min: 10, max: 90 }, n => set(x => (x.type === 'shrink' ? { ...x, scale: n / 100 } : x)))}
         ${select('corner', 'Corner', e.corner, CORNERS, v => set(x => (x.type === 'shrink' ? { ...x, corner: v as Corner } : x)))}
-        ${bound.some(l => l.band) ? select('layout', 'L-shape layout', e.layout ?? 'vertical', LAYOUTS, v => on.commit(q => setLayout(q, e.id, v as BandLayout))) : nothing}
+        ${bound.some(l => l.band) ? select('layout', 'Squeezeback layout', e.layout ?? 'vertical', LAYOUTS, v => on.commit(q => setLayout(q, e.id, v as BandLayout))) : nothing}
         ${number('transition', 'Takes (s)',e.transition ?? 0, { min: 0, max: 2, step: 0.1 }, n => set(x => {
           if (x.type !== 'shrink') return x;
           const { transition: _, ...rest } = x;

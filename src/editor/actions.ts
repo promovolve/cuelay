@@ -326,10 +326,10 @@ export function placeInBand(p: Project, layerId: string, bandId: string): Projec
 }
 
 /**
- * An L-shaped ad: a shrink at `at` that moves the video into a corner, and three boxes bound to it that
+ * A squeezeback: a shrink at `at` that moves the video into a corner, and three boxes bound to it that
  * fill the L it leaves. The bands are placed by their shrink (syncBands) and kept in step with it.
  */
-export function addLShape(p: Project, at: number): { project: Project; id: string; layers: string[] } | { error: string } {
+export function addSqueezeback(p: Project, at: number): { project: Project; id: string; layers: string[] } | { error: string } {
   const made = addEvent(p, 'shrink', at);
   if ('error' in made) return made;
   const e = made.project.creative.events.find(x => x.id === made.id) as Extract<PlayerEvent, { type: 'shrink' }>;

@@ -177,7 +177,8 @@ PLAYBACK (every view)
   takes, 0–2 s: eased resizes a frame apart), pause, mute/unmute,
   fullscreen, extend ad duration. Each event has a **fallback** chosen by
   the designer: "show layers anyway over full video" or "skip this part".
-  **L-shape** (owner, 2026-11-16): one choice in the Player track's + adds
+  **Squeezeback** (owner, 2026-11-16; called "L-shape" before the owner
+  chose the broadcast name): one choice in the Player track's + adds
   a shrink at the playhead and three **bands**, layers bound to it that are
   the pieces of the L the shrunk video leaves. The shrink's layout, after
   `pj-simid-client`, is one of three: side full height, bottom full width,

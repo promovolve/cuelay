@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { FRAME_SIZES, mountCanvas, shownCreative } from './canvas';
 import { CURATED, fontFile } from '../fonts/catalogue';
-import { addEvent, addLayer, addLShape, bindLayer, placeInBand, setBox, setLayout, toggleHidden, toggleLocked, updateLayer } from './actions';
+import { addEvent, addLayer, addSqueezeback, bindLayer, placeInBand, setBox, setLayout, toggleHidden, toggleLocked, updateLayer } from './actions';
 import { Store } from './store';
 import type { Ui } from './app';
 import { emptyProject, type Project } from '../project/project';
@@ -529,7 +529,7 @@ describe('player events at the playhead', () => {
   });
 
   test('mid-transition the video and the bands are drawn at the scale for that instant', () => {
-    const made = addLShape(project(), 5);
+    const made = addSqueezeback(project(), 5);
     if ('error' in made) throw new Error(made.error);
     mount(made.project);
     const side = () => host.querySelector<HTMLElement>(`.cuelay-stage [data-layer="${made.layers[0]}"]`)!;
@@ -542,7 +542,7 @@ describe('player events at the playhead', () => {
   });
 
   test('on the way back the bands are shown, the note is there and a drag snaps; whole again, the bands are outside their time', () => {
-    const made = addLShape(project(), 5);
+    const made = addSqueezeback(project(), 5);
     if ('error' in made) throw new Error(made.error);
     const id = made.layers[0];
     mount(made.project, { selection: [id] });
@@ -560,7 +560,7 @@ describe('player events at the playhead', () => {
   });
 
   test('while shown, each band with a size is named on the canvas, selected or not', () => {
-    const made = addLShape(project(), 5);
+    const made = addSqueezeback(project(), 5);
     if ('error' in made) throw new Error(made.error);
     const names = () => [...host.querySelectorAll('.cuelay-band-name')].map(n => n.textContent);
     mount(made.project);
@@ -574,7 +574,7 @@ describe('player events at the playhead', () => {
   });
 
   test('a press inside a band picks the layer in it, and nothing in the corner band shows outside its layout', () => {
-    const made = addLShape(project(), 5);
+    const made = addSqueezeback(project(), 5);
     if ('error' in made) throw new Error(made.error);
     const text = 'text-2';
     let p = placeInBand(made.project, text, made.layers[1]);
@@ -594,7 +594,7 @@ describe('player events at the playhead', () => {
   });
 
   test('a plain layer below a band does not beat the band under a press', () => {
-    const made = addLShape(project(), 5);
+    const made = addSqueezeback(project(), 5);
     if ('error' in made) throw new Error(made.error);
     const id = made.layers[0];
     const r = made.project.creative.layers.find(l => l.id === id)!.box;
@@ -607,7 +607,7 @@ describe('player events at the playhead', () => {
   });
 
   test('a plain layer above a band is picked over what is in the band under it', () => {
-    const made = addLShape(project(), 5);
+    const made = addSqueezeback(project(), 5);
     if ('error' in made) throw new Error(made.error);
     const text = 'text-2';
     const q = placeInBand(made.project, text, made.layers[1]);
@@ -621,7 +621,7 @@ describe('player events at the playhead', () => {
   });
 
   test('a corner band the layout leaves out is not pressable', () => {
-    const made = addLShape(project(), 5);
+    const made = addSqueezeback(project(), 5);
     if ('error' in made) throw new Error(made.error);
     const corner = made.layers[2];
     const p = setLayout(made.project, made.id, 'vertical');
@@ -634,7 +634,7 @@ describe('player events at the playhead', () => {
   });
 
   test('band names are drawn only on the design frame', () => {
-    const made = addLShape(project(), 5);
+    const made = addSqueezeback(project(), 5);
     if ('error' in made) throw new Error(made.error);
     mount(made.project);
     at(6);
@@ -644,7 +644,7 @@ describe('player events at the playhead', () => {
   });
 
   test('a layer in a hidden band is not on the canvas to press', () => {
-    const made = addLShape(project(), 5);
+    const made = addSqueezeback(project(), 5);
     if ('error' in made) throw new Error(made.error);
     const text = 'text-2';
     const p = toggleHidden(placeInBand(made.project, text, made.layers[1]), made.layers[1]);
@@ -657,7 +657,7 @@ describe('player events at the playhead', () => {
   });
 
   test('a band has no handles and does not move', () => {
-    const made = addLShape(project(), 5);
+    const made = addSqueezeback(project(), 5);
     if ('error' in made) throw new Error(made.error);
     mount(made.project);
     at(5.5);

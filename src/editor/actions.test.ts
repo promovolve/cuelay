@@ -1,5 +1,5 @@
 import {
-  addAsset, addEvent, addLayer, addLShape, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventProblem, eventWindow, moveLayers, placeInBand, reorder,
+  addAsset, addEvent, addLayer, addSqueezeback, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventProblem, eventWindow, moveLayers, placeInBand, reorder,
   setBox, setLayout, setReference, setTiming, updateEvent, updateLayer,
   addTag, deleteTag, setBaseUrl, updateTag, eventName, alignLayers, distributeLayers, toggleHidden, toggleLocked, shippedCreative,
 } from './actions';
@@ -344,14 +344,14 @@ test('addEvent at the playhead', () => {
   expect(ok(addEvent(deleted, 'mute', 0)).creative.events.map(e => e.id)).toEqual(['pause-2', 'mute-3']);
 });
 
-const lshape = () => {
-  const r = addLShape(setReference(emptyProject(), { name: 'v', width: 1000, height: 500, duration: 30 }), 4.26);
+const squeezeback = () => {
+  const r = addSqueezeback(setReference(emptyProject(), { name: 'v', width: 1000, height: 500, duration: 30 }), 4.26);
   if ('error' in r) throw new Error(r.error);
   return r;
 };
 
-test('addLShape: a shrink and three bands filling the L the video leaves, shown with it', () => {
-  const r = lshape();
+test('addSqueezeback: a shrink and three bands filling the L the video leaves, shown with it', () => {
+  const r = squeezeback();
   expect(event(r.project, r.id)).toEqual({ id: 'shrink-1', type: 'shrink', at: 4.3, duration: 3, scale: 0.6, corner: 'top-left', transition: 1, layout: 'corner', fallback: 'skip' });
   const bands = r.project.creative.layers;
   expect(r.layers).toEqual(bands.map(l => l.id));
@@ -363,7 +363,7 @@ test('addLShape: a shrink and three bands filling the L the video leaves, shown 
   expect(bands.map(l => l.content.kind)).toEqual(['box', 'box', 'box']);
   expect(bands.every(l => l.enter === 'none' && l.exit === 'none')).toBe(true);
   expect(() => parseCreative(r.project.creative)).not.toThrow();
-  expect(addLShape(r.project, 5)).toMatchObject({ error: expect.stringMatching(/^Overlaps Shrink 1/) });
+  expect(addSqueezeback(r.project, 5)).toMatchObject({ error: expect.stringMatching(/^Overlaps Shrink 1/) });
 });
 
 describe("a shrink's video eases back for its transition after it ends", () => {
@@ -375,10 +375,10 @@ describe("a shrink's video eases back for its transition after it ends", () => {
   };
   const ok = (r: unknown) => { if (typeof r === 'object' && r && 'error' in r) throw new Error(String((r as any).error)); return r as Project; };
 
-  test('a shrink or L-shape starting where the tail still runs is refused', () => {
+  test('a shrink or squeezeback starting where the tail still runs is refused', () => {
     const p = ok(withA());
     expect(addEvent(p, 'shrink', 8)).toMatchObject({ error: expect.stringMatching(/^Overlaps Shrink 1/) });
-    expect(addLShape(p, 8)).toMatchObject({ error: expect.stringMatching(/^Overlaps Shrink 1/) });
+    expect(addSqueezeback(p, 8)).toMatchObject({ error: expect.stringMatching(/^Overlaps Shrink 1/) });
     expect(addEvent(p, 'shrink', 9)).not.toHaveProperty('error');
     expect(addEvent(p, 'pause', 8)).not.toHaveProperty('error');
   });
@@ -392,7 +392,7 @@ describe("a shrink's video eases back for its transition after it ends", () => {
 });
 
 test('switching layouts keeps the same three bands: the corner one waits, without size, for the corner layout', () => {
-  const r = lshape();
+  const r = squeezeback();
   const v = setLayout(r.project, 'shrink-1', 'vertical');
   expect('layout' in event(v, 'shrink-1')).toBe(false);
   expect(v.creative.layers.map(l => [l.id, l.band])).toEqual(r.project.creative.layers.map(l => [l.id, l.band]));
@@ -404,18 +404,18 @@ test('switching layouts keeps the same three bands: the corner one waits, withou
 });
 
 test('setLayout to corner adds a corner band only when the shrink has none', () => {
-  const r = lshape();
+  const r = squeezeback();
   const without = deleteLayers(r.project, [r.layers[2]]);
   const c = setLayout(setLayout(without, 'shrink-1', 'vertical'), 'shrink-1', 'corner');
   expect(c.creative.layers.filter(l => l.band === 'corner')).toHaveLength(1);
 });
 
-test('the L-shape bands have visible fills, one shade per piece', () => {
-  expect(lshape().project.creative.layers.map(l => l.style.fill)).toEqual(['#334155', '#475569', '#64748b']);
+test('the squeezeback bands have visible fills, one shade per piece', () => {
+  expect(squeezeback().project.creative.layers.map(l => l.style.fill)).toEqual(['#334155', '#475569', '#64748b']);
 });
 
 test("changing the shrink's scale or corner moves its bands", () => {
-  const r = lshape();
+  const r = squeezeback();
   const q = ok(updateEvent(r.project, 'shrink-1', e => ({ ...e, scale: 0.5, corner: 'bottom-right' } as PlayerEvent)));
   expect(q.creative.layers[0].box).toEqual({ x: 0, y: 250, width: 500, height: 250, h: 'scale', v: 'scale' });
   expect(q.creative.layers[2].box).toMatchObject({ x: 0, y: 0, width: 500, height: 250 });
@@ -427,7 +427,7 @@ test("changing the shrink's scale or corner moves its bands", () => {
 });
 
 test('deleting the shrink keeps the bands as ordinary layers', () => {
-  const q = deleteEvent(lshape().project, 'shrink-1');
+  const q = deleteEvent(squeezeback().project, 'shrink-1');
   expect(q.creative.layers).toHaveLength(3);
   for (const l of q.creative.layers) {
     expect('band' in l).toBe(false);
@@ -437,7 +437,7 @@ test('deleting the shrink keeps the bands as ordinary layers', () => {
 });
 
 test('unbinding a band, or binding it elsewhere, makes it an ordinary layer', () => {
-  const r = lshape();
+  const r = squeezeback();
   const off = bindLayer(r.project, r.layers[0], null);
   expect('band' in off.creative.layers[0]).toBe(false);
   const p = ok(addEvent(r.project, 'pause', 20));
@@ -448,7 +448,7 @@ test('unbinding a band, or binding it elsewhere, makes it an ordinary layer', ()
 });
 
 test('setTiming on a band makes it an ordinary layer that still parses', () => {
-  const r = lshape();
+  const r = squeezeback();
   const q = setTiming(r.project, r.layers[0], { in: 1, out: 2 });
   expect('band' in q.creative.layers[0]).toBe(false);
   expect(q.creative.layers[0].timing).toEqual({ in: 1, out: 2 });
@@ -456,7 +456,7 @@ test('setTiming on a band makes it an ordinary layer that still parses', () => {
 });
 
 test('moveLayers leaves a band where its shrink put it', () => {
-  const r = lshape();
+  const r = squeezeback();
   const q = moveLayers(r.project, r.layers, 7, 9);
   expect(q.creative.layers.map(l => l.box)).toEqual(r.project.creative.layers.map(l => l.box));
 });
@@ -603,7 +603,7 @@ describe('tags', () => {
 });
 
 const withText = () => {
-  const r = lshape();
+  const r = squeezeback();
   const t = addLayer(r.project, 'text');
   return { ...r, project: t.project, text: t.id };
 };

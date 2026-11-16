@@ -2,7 +2,7 @@
 import { html, render } from 'lit-html';
 import { layersPanel, type PanelEvents } from './layers-panel';
 import { properties } from './properties';
-import { addEvent, addLayer, addLShape, eventName, bindLayer, placeInBand, setLayout, updateLayer } from './actions';
+import { addEvent, addLayer, addSqueezeback, eventName, bindLayer, placeInBand, setLayout, updateLayer } from './actions';
 import { mountApp } from './app';
 import { Store } from './store';
 import type { Ui } from './app';
@@ -494,7 +494,7 @@ const press = (action: string) => $<HTMLButtonElement>(`.properties [data-action
 const options = (name: string) => [...field<HTMLSelectElement>(name).options].map(o => o.textContent!.trim());
 
 test('a shrink with bands offers the layout; a band says what places it', () => {
-  const made = addLShape(three(), 4);
+  const made = addSqueezeback(three(), 4);
   if ('error' in made) throw new Error(made.error);
   mount(made.project, [], made.id);
   expect(options('layout')).toEqual(['Side full height', 'Bottom full width', 'Three pieces']);
@@ -512,7 +512,7 @@ test('a shrink with bands offers the layout; a band says what places it', () => 
 });
 
 test('Shown offers the bands; picking one puts the layer in it', () => {
-  const made = addLShape(three(), 2);
+  const made = addSqueezeback(three(), 2);
   if ('error' in made) throw new Error(made.error);
   const id = made.project.creative.layers.find(l => !l.band)!.id;
   mount(made.project, [id]);
@@ -526,7 +526,7 @@ test('Shown offers the bands; picking one puts the layer in it', () => {
 });
 
 test('Shown offers only the bands the layout gives a place; a layer left in a placeless one says so', () => {
-  const made = addLShape(three(), 2);
+  const made = addSqueezeback(three(), 2);
   if ('error' in made) throw new Error(made.error);
   const id = made.project.creative.layers.find(l => !l.band)!.id;
   const corner = made.project.creative.layers.find(l => l.id === made.layers[2])!;
