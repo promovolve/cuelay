@@ -409,6 +409,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     select: ids => setUi({ selection: ids }),
     commit: f => store.commit(f),
     replaceImage: id => run(() => replaceImage(id))(),
+    refuse: message => setUi({ error: message }),
   };
   const tagEvents: TagEvents = {
     select: tag => setUi({ tag }),

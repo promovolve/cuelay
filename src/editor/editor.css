@@ -119,6 +119,8 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
   display: flex; align-items: center; gap: 6px; padding: 3px 4px 3px 6px; border-radius: 5px; cursor: default;
   border: 1px solid transparent;
 }
+.layers-bar { padding: 6px 6px 0; }
+.layers-list li.in-group { margin-left: 16px; }
 .layers-list li:hover { background: var(--raised); }
 .layers-list li[aria-selected=true] { background: #223553; border-color: #2f4f80; }
 .layers-list .row-kind {

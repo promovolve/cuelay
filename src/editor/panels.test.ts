@@ -18,6 +18,7 @@ let root: HTMLElement;
 let store: Store<Project>;
 let ui: Ui;
 let replaced: string[];
+let refused: string[];
 
 /** text-1, box-2, image-3 (bottom to top). */
 function three(): Project {
@@ -36,7 +37,9 @@ function mount(p = three(), selection: string[] = [], event?: string): void {
     select: ids => { ui = { ...ui, selection: ids }; draw(); },
     commit: f => store.commit(f),
     replaceImage: id => { replaced.push(id); },
+    refuse: message => { refused.push(message); },
   };
+  refused = [];
   const draw = () => render(html`
     <div class="layers">${layersPanel(store.state, ui, on)}</div>
     <div class="properties">${properties(store.state, ui, on)}</div>`, root);
@@ -584,4 +587,123 @@ test('markup stays text in a card and a marquee, in the properties and on the ca
   expect($('.canvas [data-layer="card-1"] button').textContent).toBe(EVIL);
   expect($('.canvas [data-layer="marquee-2"] span').textContent).toBe(EVIL);
   app.destroy();
+});
+
+describe('groups', () => {
+  /** Layers `a b c d` (bottom to top), with `b` and `c` in the group "Logo lockup". */
+  function lockup(name = 'Logo lockup'): Project {
+    const p = three();
+    const layers = [...'abcd'].map(id => ({ ...p.creative.layers[1], id, name: id }));
+    return { ...p, creative: { ...p.creative, layers }, groups: [{ id: 'group-1', name, layers: ['b', 'c'] }] };
+  }
+  const groupRow = (id = 'group-1') => $(`.layers [data-group="${id}"]`);
+  const groupName = () => groupRow().querySelector<HTMLInputElement>('.row-name')!;
+  const groupAct = (action: string) => groupRow().querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!;
+  const group = () => $<HTMLButtonElement>('.layers [data-action="group"]');
+  const shiftClick = (el: HTMLElement) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+  const disabled = (id: string, action: string) => row(id).querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!.disabled;
+
+  test('a group shows as a row with its layers under it', () => {
+    mount(lockup());
+    const list = [...root.querySelectorAll<HTMLElement>('.layers li')];
+    expect(list.map(r => r.dataset.layer ?? `group:${r.dataset.group}`)).toEqual(['d', 'group:group-1', 'c', 'b', 'a']);
+    expect(groupName().value).toBe('Logo lockup');
+    expect(groupRow().querySelector('.row-kind')!.textContent).toBe('G');
+    expect(list.map(r => r.classList.contains('in-group'))).toEqual([false, false, true, true, false]);
+  });
+
+  test('clicking a group row selects its layers; shift adds or removes them', () => {
+    mount(lockup(), ['a']);
+    expect(groupRow().getAttribute('aria-selected')).toBe('false');
+    groupRow().click();
+    expect(ui.selection).toEqual(['c', 'b']);
+    expect(groupRow().getAttribute('aria-selected')).toBe('true');
+    show({ selection: ['a', 'b'] });
+    expect(groupRow().getAttribute('aria-selected')).toBe('false');
+    shiftClick(groupRow());
+    expect(ui.selection).toEqual(['a', 'b', 'c']);
+    shiftClick(groupRow());
+    expect(ui.selection).toEqual(['a']);
+    groupRow().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(ui.selection).toEqual(['c', 'b']);
+    expect(store.version).toBe(0);
+  });
+
+  test('clicking a member row selects that layer alone', () => {
+    mount(lockup());
+    row('b').click();
+    expect(ui.selection).toEqual(['b']);
+    expect(row('b').getAttribute('aria-selected')).toBe('true');
+    expect(row('c').getAttribute('aria-selected')).toBe('false');
+    expect(groupRow().getAttribute('aria-selected')).toBe('false');
+  });
+
+  test('Group groups the selection', () => {
+    mount(three(), ['box-2']);
+    expect(group().disabled).toBe(true);
+    show({ selection: ['image-3', 'text-1'] });
+    expect(group().disabled).toBe(false);
+    group().click();
+    expect(store.state.groups).toEqual([{ id: 'group-1', name: 'Group 1', layers: ['text-1', 'image-3'] }]);
+    expect(ids()).toEqual(['box-2', 'text-1', 'image-3']);
+    expect(ui.selection).toEqual(['image-3', 'text-1']);
+    expect(store.version).toBe(1);
+
+    show({ selection: ['image-3', 'box-2'] });
+    group().click();
+    expect(refused).toEqual(["A layer in a group can't be grouped again: groups don't nest"]);
+    expect(store.version).toBe(1);
+  });
+
+  test("the group row's buttons", () => {
+    mount(lockup(), ['a']);
+    groupAct('up').click();
+    expect(ids()).toEqual(['a', 'd', 'b', 'c']);
+    expect(groupAct('up').disabled).toBe(true);
+    expect(groupAct('down').disabled).toBe(false);
+    groupAct('down').click();
+    groupAct('down').click();
+    expect(ids()).toEqual(['b', 'c', 'a', 'd']);
+    expect(groupAct('down').disabled).toBe(true);
+    expect(ui.selection).toEqual(['a']); // a row's buttons do not select the row
+    expect(store.version).toBe(3);
+
+    groupRow().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(groupName().readOnly).toBe(false);
+    groupName().value = 'Lockup';
+    groupName().dispatchEvent(new Event('change', { bubbles: true }));
+    expect(store.state.groups[0].name).toBe('Lockup');
+    expect(groupName().readOnly).toBe(true);
+    expect(store.version).toBe(4);
+    groupRow().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    groupName().value = '  ';
+    groupName().dispatchEvent(new Event('change', { bubbles: true }));
+    expect(groupName().value).toBe('Lockup'); // a group keeps a name
+    expect(store.version).toBe(4);
+    for (const b of groupRow().querySelectorAll('button')) expect(b.getAttribute('aria-label')).toMatch(/ Lockup$/);
+
+    groupAct('ungroup').click();
+    expect(store.state.groups).toEqual([]);
+    expect(ids()).toEqual(['b', 'c', 'a', 'd']);
+    expect(root.querySelector('.layers [data-group]')).toBeNull();
+    expect(root.querySelector('.layers .in-group')).toBeNull();
+  });
+
+  test("a member's up and down stop at the block's edges", () => {
+    mount(lockup());
+    expect([disabled('c', 'up'), disabled('c', 'down')]).toEqual([true, false]);
+    expect([disabled('b', 'up'), disabled('b', 'down')]).toEqual([false, true]);
+    expect([disabled('d', 'up'), disabled('d', 'down')]).toEqual([true, false]);
+    expect([disabled('a', 'up'), disabled('a', 'down')]).toEqual([false, true]);
+    act('b', 'up');
+    expect(ids()).toEqual(['a', 'c', 'b', 'd']);
+    act('a', 'up');
+    expect(ids()).toEqual(['c', 'b', 'a', 'd']);
+  });
+
+  test('group names are text', () => {
+    mount(lockup('<b>x</b>'), ['b', 'c']);
+    expect(groupName().value).toBe('<b>x</b>');
+    expect(root.querySelector('b')).toBeNull();
+  });
 });

@@ -351,6 +351,32 @@ test('shortcuts', () => {
   expect(app.store.version).toBe(v);
 });
 
+describe('groups', () => {
+  const row = (id: string) => $(`.layers [data-layer="${id}"]`);
+  const shiftClick = (el: HTMLElement) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+  const order = () => layers().map(l => l.id);
+  const groups = () => app.store.state.groups;
+  /** text-1, box-2, box-3 (bottom to top), box-3 selected. */
+  function three(): void {
+    mount();
+    click('add-text'); click('add-box'); click('add-box');
+  }
+
+  test('a Group the panel refuses is explained in the banner', () => {
+    three();
+    shiftClick(row('box-2'));
+    click('group');
+    expect(groups()).toEqual([{ id: 'group-1', name: 'Group 1', layers: ['box-2', 'box-3'] }]);
+    expect(app.ui().selection).toEqual(['box-3', 'box-2']);
+    row('text-1').click();
+    shiftClick(row('box-2'));
+    const steps = app.store.version;
+    click('group');
+    expect($('[role="alert"]').textContent).toMatch(/groups don't nest/);
+    expect(app.store.version).toBe(steps);
+  });
+});
+
 test('warns before leaving with unsaved changes', () => {
   mount();
   const leave = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; };

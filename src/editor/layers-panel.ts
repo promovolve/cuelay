@@ -1,10 +1,12 @@
-// The layers panel (§6.1): the top layer first. A template of the project and the Ui; every change goes
-// out through PanelEvents. Names are bound as values and text, never as HTML.
+// The layers panel (§6.1): the top layer first, and a group as a row with its layers under it. A
+// template of the project and the Ui; every change goes out through PanelEvents. Names are bound as
+// values and text, never as HTML.
 import { html, type TemplateResult } from 'lit-html';
 import type { Layer } from '../creative/creative';
-import type { Project } from '../project/project';
+import type { Group, Project } from '../project/project';
 import { deleteLayers, duplicateLayers, reorder, updateLayer } from './actions';
 import type { Ui } from './app';
+import { groupLayers, groupOf, pressSelection, renameGroup, reorderGroup, ungroup, wholeGroup } from './groups';
 
 export type PanelEvents = {
   select(ids: string[]): void;
@@ -12,6 +14,8 @@ export type PanelEvents = {
   commit(f: (p: Project) => Project): void;
   /** Pick another image for an image layer (the app owns the file dialog and the assets). */
   replaceImage?(id: string): void;
+  /** Why a change was not made, for the banner. */
+  refuse?(message: string): void;
 };
 
 const KIND: Record<Layer['content']['kind'], string> = { text: 'T', box: 'B', image: 'I', card: 'Q', marquee: 'M' };
@@ -19,13 +23,21 @@ const KIND: Record<Layer['content']['kind'], string> = { text: 'T', box: 'B', im
 export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult {
   const layers = [...p.creative.layers].reverse();
   if (!layers.length) return html`<p class="empty">No layers yet. Add text, a box or an image.</p>`;
-  const last = layers.length - 1;
 
-  const select = (e: MouseEvent | KeyboardEvent, id: string): void =>
-    on.select(!e.shiftKey ? [id] : ui.selection.includes(id) ? ui.selection.filter(x => x !== id) : [...ui.selection, id]);
-  const button = (l: Layer, action: string, label: string, glyph: string, disabled: boolean, f: () => void) => html`
-    <button data-action=${action} title=${label} aria-label=${`${label} ${l.name}`} ?disabled=${disabled}
+  /** A click selects `ids`; with Shift it adds them, or removes them when all are selected already. */
+  const select = (e: MouseEvent | KeyboardEvent, ids: string[]): void =>
+    on.select(!e.shiftKey ? ids
+      : ids.every(id => ui.selection.includes(id)) ? ui.selection.filter(x => !ids.includes(x))
+      : [...ui.selection, ...ids.filter(id => !ui.selection.includes(id))]);
+  const button = (name: string, action: string, label: string, glyph: string, disabled: boolean, f: () => void) => html`
+    <button data-action=${action} title=${label} aria-label=${`${label} ${name}`} ?disabled=${disabled}
       @click=${(e: Event) => { e.stopPropagation(); f(); }}>${glyph}</button>`;
+  const group = (): void => {
+    const r = groupLayers(p, ui.selection);
+    if ('error' in r) { on.refuse?.(r.error); return; }
+    on.commit(() => r.project);
+    on.select(pressSelection(r.project, r.project.groups[r.project.groups.length - 1].layers[0]));
+  };
 
   // Renaming is local to the row's input: read-only (and click-through) until a double-click.
   const rename = (e: Event): void => {
@@ -34,40 +46,70 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
     input.focus();
     input.select();
   };
-  const renamed = (e: Event, l: Layer): void => {
+  const renamed = (e: Event, old: string, apply: (name: string) => void): void => {
     const input = e.target as HTMLInputElement;
     const name = input.value.trim();
     input.readOnly = true;
-    if (!name || name === l.name) { input.value = l.name; return; }
-    on.commit(q => updateLayer(q, l.id, x => ({ ...x, name })));
+    if (!name || name === old) { input.value = old; return; }
+    apply(name);
   };
-  const nameKey = (e: KeyboardEvent, l: Layer): void => {
+  const nameKey = (e: KeyboardEvent, old: string): void => {
     const input = e.target as HTMLInputElement;
     if (input.readOnly) return;
-    if (e.key === 'Escape') { input.value = l.name; input.readOnly = true; input.blur(); }
+    if (e.key === 'Escape') { input.value = old; input.readOnly = true; input.blur(); }
     if (e.key === 'Enter') input.blur(); // a blur with a changed value fires change
   };
+  /** The parts every row has. `ids` is what a click on the row selects. */
+  const row = (ids: string[], name: string, label: string, kind: TemplateResult, apply: (name: string) => void, actions: TemplateResult) => ({
+    click: (e: MouseEvent) => select(e, ids),
+    key: (e: KeyboardEvent) => { if (e.key === 'Enter' && e.target === e.currentTarget) select(e, ids); },
+    body: html`
+      ${kind}
+      <input class="row-name" readonly tabindex="-1" aria-label=${label} .value=${name}
+        @change=${(e: Event) => renamed(e, name, apply)} @keydown=${(e: KeyboardEvent) => nameKey(e, name)}
+        @blur=${(e: Event) => { (e.target as HTMLInputElement).readOnly = true; }}>
+      <span class="row-actions">${actions}</span>`,
+  });
 
+  const groupRow = (g: Group): TemplateResult => {
+    const r = row(pressSelection(p, g.layers[0]), g.name, 'Group name', html`<span class="row-kind" title="group">G</span>`,
+      name => on.commit(q => renameGroup(q, g.id, name)), html`
+        ${button(g.name, 'up', 'Bring forward', '↑', reorderGroup(p, g.id, 'up') === p, () => on.commit(q => reorderGroup(q, g.id, 'up')))}
+        ${button(g.name, 'down', 'Send backward', '↓', reorderGroup(p, g.id, 'down') === p, () => on.commit(q => reorderGroup(q, g.id, 'down')))}
+        ${button(g.name, 'ungroup', 'Ungroup', '⇲', false, () => on.commit(q => ungroup(q, g.id)))}`);
+    return html`
+      <li data-group=${g.id} role="option" tabindex="0" aria-selected=${String(wholeGroup(p, ui.selection) === g)}
+        @click=${r.click} @dblclick=${rename} @keydown=${r.key}>${r.body}</li>`;
+  };
+  // Disabled where the action would change nothing: a grouped layer stops at its group's edges.
+  const layerRow = (l: Layer, grouped: boolean): TemplateResult => {
+    const r = row([l.id], l.name, 'Layer name', html`<span class="row-kind" title=${l.content.kind}>${KIND[l.content.kind]}</span>`,
+      name => on.commit(q => updateLayer(q, l.id, x => ({ ...x, name }))), html`
+        ${button(l.name, 'up', 'Bring forward', '↑', reorder(p, l.id, 'up') === p, () => on.commit(q => reorder(q, l.id, 'up')))}
+        ${button(l.name, 'down', 'Send backward', '↓', reorder(p, l.id, 'down') === p, () => on.commit(q => reorder(q, l.id, 'down')))}
+        ${button(l.name, 'duplicate', 'Duplicate', '⊕', false, () => {
+          let made: string[] = [];
+          on.commit(q => { const d = duplicateLayers(q, [l.id]); made = d.ids; return d.project; });
+          on.select(made);
+        })}
+        ${button(l.name, 'delete', 'Delete', '×', false, () => on.commit(q => deleteLayers(q, [l.id])))}`);
+    return html`
+      <li data-layer=${l.id} class=${grouped ? 'in-group' : ''} role="option" tabindex="0" aria-selected=${String(ui.selection.includes(l.id))}
+        @click=${r.click} @dblclick=${rename} @keydown=${r.key}>${r.body}</li>`;
+  };
+
+  // A group's layers are next to each other, so its row goes above the first of them.
+  let open: Group | undefined;
   return html`
+    <div class="layers-bar">
+      <button data-action="group" title="Group the selected layers (Ctrl/⌘+G)" ?disabled=${ui.selection.length < 2} @click=${group}>Group</button>
+    </div>
     <ul class="layers-list" role="listbox" aria-multiselectable="true" aria-label="Layers">
-      ${layers.map((l, i) => html`
-        <li data-layer=${l.id} role="option" tabindex="0" aria-selected=${String(ui.selection.includes(l.id))}
-          @click=${(e: MouseEvent) => select(e, l.id)} @dblclick=${rename}
-          @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter' && e.target === e.currentTarget) select(e, l.id); }}>
-          <span class="row-kind" title=${l.content.kind}>${KIND[l.content.kind]}</span>
-          <input class="row-name" readonly tabindex="-1" aria-label="Layer name" .value=${l.name}
-            @change=${(e: Event) => renamed(e, l)} @keydown=${(e: KeyboardEvent) => nameKey(e, l)}
-            @blur=${(e: Event) => { (e.target as HTMLInputElement).readOnly = true; }}>
-          <span class="row-actions">
-            ${button(l, 'up', 'Bring forward', '↑', i === 0, () => on.commit(q => reorder(q, l.id, 'up')))}
-            ${button(l, 'down', 'Send backward', '↓', i === last, () => on.commit(q => reorder(q, l.id, 'down')))}
-            ${button(l, 'duplicate', 'Duplicate', '⊕', false, () => {
-              let made: string[] = [];
-              on.commit(q => { const d = duplicateLayers(q, [l.id]); made = d.ids; return d.project; });
-              on.select(made);
-            })}
-            ${button(l, 'delete', 'Delete', '×', false, () => on.commit(q => deleteLayers(q, [l.id])))}
-          </span>
-        </li>`)}
+      ${layers.map(l => {
+        const g = groupOf(p, l.id);
+        const head = g && g !== open ? groupRow(g) : '';
+        open = g;
+        return html`${head}${layerRow(l, !!g)}`;
+      })}
     </ul>`;
 }
