@@ -166,6 +166,63 @@ test('drag an event; an overlap stops it at the last valid place', () => {
   expect(store.canUndo).toBe(false);
 });
 
+/** An event's [start, length]. */
+const span = (id: string) => { const e = store.state.creative.events.find(x => x.id === id) as { at: number; duration: number }; return [e.at, e.duration]; };
+
+test('drag an event edge changes its start or its length, one undo step each', () => {
+  mount();
+  const drag = (id: string, edge: 'in' | 'out', from: number, to: number) => {
+    down(`${ev(id)} [data-edge="${edge}"]`, X(from));
+    move(to);
+    up();
+    return span(id);
+  };
+  expect(drag('pause-1', 'out', 7, X(9))).toEqual([4, 5]);
+  expect(drag('pause-1', 'out', 9, X(2))).toEqual([4, 0.1]); // never before its start
+  expect(drag('pause-2', 'in', 10, X(12))).toEqual([12, 1]); // its end stays
+  expect(drag('pause-2', 'in', 12, 5000)).toEqual([12.9, 0.1]);
+  expect(drag('pause-2', 'in', 12.9, X(5))).toEqual([5, 8]);
+  expect(ui.selection).toEqual([]);
+  for (let i = 0; i < 5; i++) store.undo();
+  expect([span('pause-1'), span('pause-2')]).toEqual([[4, 3], [10, 3]]);
+  expect(store.canUndo).toBe(false);
+});
+
+test('an extend has no edges; the other events have both', () => {
+  const r = addEvent(project(), 'extend', 0);
+  if ('error' in r) throw new Error(r.error);
+  mount(r.project);
+  expect($(ev(r.id)).querySelector('[data-edge]')).toBeNull();
+  expect([...$(ev('pause-1')).querySelectorAll('[data-edge]')].map(i => (i as HTMLElement).dataset.edge)).toEqual(['in', 'out']);
+  expect($(ev('pause-1')).textContent!.trim()).toBe('pause');
+});
+
+test('an event edge snaps to the playhead within 6 px', () => {
+  mount(project(), { time: 20 });
+  down(`${ev('pause-2')} [data-edge="out"]`, X(13));
+  move(X(20) - 4);
+  up();
+  expect(span('pause-2')).toEqual([10, 10]);
+});
+
+test('a refused drag says why in the banner, and the event stays at the last valid place', () => {
+  mount();
+  down(ev('pause-2'), X(11));
+  move(X(11) - 70); // 6.5–9.5 overlaps pause-1 (4–7)
+  expect(at('pause-2')).toBe(10);
+  expect(ui.error).toBe('Overlaps the pause at 4.0–7.0 s');
+  up();
+  down(`${ev('pause-2')} [data-edge="out"]`, X(13));
+  move(5000);
+  up();
+  expect(span('pause-2')).toEqual([10, 20]); // as far as the video goes
+  down(`${ev('pause-1')} [data-edge="out"]`, X(7));
+  move(X(11));
+  expect(span('pause-1')).toEqual([4, 3]);
+  expect(ui.error).toBe('Overlaps the pause at 10.0–30.0 s');
+  up();
+});
+
 test('an event start snaps to the playhead within 6 px', () => {
   mount(project(), { time: 20 });
   down(ev('pause-2'), X(11));
@@ -232,6 +289,15 @@ test('what lies past the end of a shorter video is still drawn on the track', ()
   click(ev('pause-2'));
   expect(ui.event).toBe('pause-2');
   expect(place(ev('pause-1'))).toEqual(['300px', '225px']); // inside the video: unchanged
+});
+
+test("the end of an event that starts after a shorter video's end can't be pulled into it", () => {
+  mount(setReference(project(), { name: 'v', width: 640, height: 360, duration: 8 })); // pause-2 is 10–13
+  down(`${ev('pause-2')} [data-edge="out"]`, 600);
+  move(560);
+  up();
+  expect(span('pause-2')).toEqual([10, 3]);
+  expect(ui.error).toBe('Ends after the video (8 s)');
 });
 
 test('pointercancel ends the gesture', () => {

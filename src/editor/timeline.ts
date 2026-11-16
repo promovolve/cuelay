@@ -59,7 +59,9 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
         <div class="tl-event ${e.type === 'extend' ? 'tl-extend' : ''} ${ui.event === e.id ? 'selected' : ''}" data-event=${e.id} ?data-beyond=${beyond}
           role="button" tabindex="0" title=${beyond ? 'Past the end of the video' : e.type}
           style=${e.type === 'extend' ? 'right:0px' : span(eventWindow(store.state, e))}
-          @keydown=${(key: KeyboardEvent) => { if (key.key === 'Enter') selectEvent(e.id); }}>${e.type === 'extend' ? `+${e.by} s` : e.type}</div>`;
+          @keydown=${(key: KeyboardEvent) => { if (key.key === 'Enter') selectEvent(e.id); }}>${e.type === 'extend'
+            ? `+${e.by} s` // its length is set in the properties, and it sits at the end
+            : html`${e.type}<i data-edge="in"></i><i data-edge="out"></i>`}</div>`;
     };
     const row = (l: Layer) => {
       const t = l.timing;
@@ -140,11 +142,25 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
     } else if (g.on === 'event') {
       const old = events.find(x => x.id === g.id);
       if (!old || old.type === 'extend') return; // an extend is edited in the properties
-      const at = tenth(snap(Math.max(0, tenth(old.at + dt))));
-      // A refused place (an overlap, past the end) is not applied: the event stays at the last valid one.
-      next = updateEvent(g.base, old.id, x => (x.type === 'extend' ? x : { ...x, at }));
+      const end = tenth(old.at + old.duration);
+      let at = old.at;
+      let length = old.duration;
+      if (g.edge === 'in') {
+        at = Math.max(0, Math.min(snap(tenth(old.at + dt)), tenth(end - 0.1)));
+        length = tenth(end - at); // the end stays
+      } else if (g.edge === 'out') {
+        length = tenth(Math.max(snap(tenth(end + dt)), tenth(at + 0.1)) - at);
+        // As far as the video goes; one that starts after a shorter video's end is refused below, with the reason.
+        if (at + length > duration && duration - at >= 0.1) length = tenth(duration - at);
+      } else {
+        at = tenth(snap(Math.max(0, tenth(old.at + dt))));
+      }
+      next = updateEvent(g.base, old.id, x => (x.type === 'extend' ? x : { ...x, at, duration: length }));
     }
-    if (!next || 'error' in next) return;
+    // A refused place (an overlap, past the end) is not applied: the event stays at the last valid one, and
+    // the banner says why. A change to the project clears the banner.
+    if (next && 'error' in next) { if (o.ui().error !== next.error) o.setUi({ error: next.error }); return; }
+    if (!next) return;
     const project = next;
     if (g.committed) store.replace(() => project); else store.commit(() => project);
     g.committed = true;
