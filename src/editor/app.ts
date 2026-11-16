@@ -15,7 +15,8 @@ import type { Content, PlayerEvent } from '../creative/creative';
 import { FetchError, snapshot as takeSnapshot, type Snapshot } from '../vast/snapshot';
 import { tagAdParameters } from '../vast/write';
 import { addAsset, addEvent, addLayer, addTag, deleteEvent, deleteLayers, duplicateLayers, moveLayers, setBaseUrl, setBox, setReference, shippedCreative, updateLayer, updateTag } from './actions';
-import { FRAME_SIZES, mountCanvas, shownCreative } from './canvas';
+import { FRAME_SIZES, MOD, mountCanvas, shownCreative } from './canvas';
+import { BOX, IMAGE, MARQUEE, QUESTION, REDO, TEXT, UNDO } from './icons';
 import { mountDrop } from './drop';
 import * as files from './files';
 import { groupLayers, pressSelection, ungroup } from './groups';
@@ -141,8 +142,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     return html`<p class="menu-note hidden-note">${names.length === 1 ? '1 hidden layer' : `${names.length} hidden layers`} won’t be in the ad: ${names.join(', ')}</p>`;
   };
   /** A toolbar button and the popover it opens under itself (light-dismissed). A button pressed inside closes it. */
-  const menu = (name: string, label: string, body: TemplateResult) => html`
-    <button data-menu=${name} popovertarget="menu-${name}" aria-haspopup="true">${label}</button>
+  const menu = (name: string, label: string, title: string, body: TemplateResult) => html`
+    <button data-menu=${name} popovertarget="menu-${name}" aria-haspopup="true" title=${title}>${label}</button>
     <div class="menu" id="menu-${name}" popover
       @toggle=${(e: Event) => {
         if ((e as Event & { newState?: string }).newState !== 'open') return;
@@ -565,43 +566,44 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
         <input class="name" data-field="name" aria-label="Project name" .value=${p.name}
           @change=${(e: Event) => store.commit(q => ({ ...q, name: value(e).trim() || 'Untitled' }))}>
         <div class="group">
-          ${menu('file', 'File', html`
+          ${menu('file', 'File', 'New or open a project', html`
             <button data-action="new" @click=${newProject}>New</button>
             <button data-action="open" @click=${run(open)}>Open…</button>`)}
-          <button data-action="save" class=${dirty() ? 'primary' : ''} title=${dirty() ? 'Unsaved changes' : ''} @click=${run(save)}>Save</button>
+          <button data-action="save" class=${dirty() ? 'primary' : ''} title=${dirty() ? 'Save: there are unsaved changes' : 'Save the project file'} @click=${run(save)}>Save</button>
         </div>
-        <div class="group">
-          <button data-action="undo" ?disabled=${!store.canUndo} @click=${() => store.undo()}>Undo</button>
-          <button data-action="redo" ?disabled=${!store.canRedo} @click=${() => store.redo()}>Redo</button>
+        <div class="group icons">
+          <button data-action="undo" aria-label="Undo" title="Undo (${MOD}Z)" ?disabled=${!store.canUndo} @click=${() => store.undo()}>${UNDO}</button>
+          <button data-action="redo" aria-label="Redo" title="Redo (⇧${MOD}Z)" ?disabled=${!store.canRedo} @click=${() => store.redo()}>${REDO}</button>
         </div>
-        <div class="group" role="group" aria-label="Add a layer">
+        <div class="group icons" role="group" aria-label="Add a layer">
           <span class="group-label" aria-hidden="true">Add</span>
-          <button data-action="add-text" @click=${() => add('text')}>Text</button>
-          <button data-action="add-box" @click=${() => add('box')}>Box</button>
-          <button data-action="add-image" @click=${run(addImage)}>Image</button>
-          <button data-action="add-card" @click=${() => add('card')}>Question</button>
-          <button data-action="add-marquee" @click=${() => add('marquee')}>Marquee</button>
+          <button data-action="add-text" aria-label="Add text" title="Add text" @click=${() => add('text')}>${TEXT}</button>
+          <button data-action="add-box" aria-label="Add a box" title="Add a box: a shape, a button's background" @click=${() => add('box')}>${BOX}</button>
+          <button data-action="add-image" aria-label="Add an image" title="Add an image (or drop one on the canvas)" @click=${run(addImage)}>${IMAGE}</button>
+          <button data-action="add-card" aria-label="Add a question" title="Add a question: a brand-lift card the viewer answers" @click=${() => add('card')}>${QUESTION}</button>
+          <button data-action="add-marquee" aria-label="Add a marquee" title="Add a marquee: text that scrolls across" @click=${() => add('marquee')}>${MARQUEE}</button>
         </div>
         <div class="group">
-          ${menu('video', r ? `Video: ${r.name}` : 'Video', html`
+          ${menu('video', r ? `Video: ${r.name}` : 'Video', 'The reference video: the ad’s video, to place the overlay on and preview with', html`
             <p class="menu-note">The ad's video, to place the overlay on and preview with.</p>
             <button data-action="reference-file" @click=${run(referenceFile)}>Pick a video file…</button>
             <input class="url" type="url" data-field="reference-url" aria-label="Reference video URL" placeholder="or paste an MP4 URL"
               .value=${r?.url ?? ''} @change=${(e: Event) => run(() => referenceUrl(value(e).trim()))()}>`)}
           ${r && videoUrl() === null ? html`<span class="hint">Pick ${r.name} again to see it</span>` : nothing}
-          <select data-field="frame" aria-label="Frame size" @change=${(e: Event) => setUi({ frame: value(e) as FrameSize })}>
+          <select data-field="frame" aria-label="Frame size" title="See the design in a player of another size" @change=${(e: Event) => setUi({ frame: value(e) as FrameSize })}>
             <option value="design" ?selected=${ui.frame === 'design'} .selected=${ui.frame === 'design'}>Design ${p.creative.frame.width}×${p.creative.frame.height}</option>
             ${Object.entries(FRAME_SIZES).map(([k, s]) => html`<option value=${k} ?selected=${ui.frame === k} .selected=${ui.frame === k}>${s.label} ${s.width}×${s.height}</option>`)}
           </select>
         </div>
         <div class="group">
           <button data-action="preview" class=${ui.preview ? 'primary' : ''} ?disabled=${videoUrl() === null}
-            title=${videoUrl() === null ? 'Set a reference video to preview' : ''} @click=${togglePreview}>${ui.preview ? 'Stop preview' : 'Preview'}</button>
-          <label class="check"><input type="checkbox" data-field="refuse" .checked=${refusing}
+            title=${videoUrl() === null ? 'Set a reference video to preview' : ui.preview ? 'Stop the preview' : 'Play the ad as a player would, from the playhead'}
+            @click=${togglePreview}>${ui.preview ? 'Stop preview' : 'Preview'}</button>
+          <label class="check" title="Preview with a player that refuses every request (pause, shrink, …), to check each event's fallback"><input type="checkbox" data-field="refuse" .checked=${refusing}
             @change=${(e: Event) => { refusing = (e.target as HTMLInputElement).checked; preview?.refuse(refusing); }}>Refusing player</label>
         </div>
         <div class="group end">
-          ${menu('export', exporting ? 'Exporting…' : 'Export', html`
+          ${menu('export', exporting ? 'Exporting…' : 'Export', 'Export the ad: the overlay and a VAST tag for each place it runs', html`
             <label class="field stack"><span>Hosted at: the URL the exported files will be served from</span>
               <input class="url" type="url" data-field="base-url" aria-label="Base URL"
                 placeholder="https://cdn.example/campaign/" .value=${live(p.baseUrl)} @change=${changeBaseUrl}></label>

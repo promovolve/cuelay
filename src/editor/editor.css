@@ -46,6 +46,9 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .toolbar .hint { color: var(--guide); }
 .toolbar .group.end { margin-left: auto; }
 .toolbar .group-label { color: var(--muted); margin-right: 2px; }
+/* Icon buttons: square, the icon centred; the name is in the tooltip and the aria-label. */
+.toolbar .group.icons { gap: 2px; }
+.toolbar .group.icons button { display: grid; place-items: center; width: 30px; align-self: stretch; padding: 0; }
 /* A menu button: its popover opens under it (app.ts places it), in the top layer, and closes on an outside press. */
 [data-menu]::after { content: '▾'; margin-left: 5px; color: var(--muted); font-size: 10px; }
 .cuelay-editor .menu {

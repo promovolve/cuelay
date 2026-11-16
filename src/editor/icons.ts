@@ -1,0 +1,21 @@
+import { html, svg, type SVGTemplateResult, type TemplateResult } from 'lit-html';
+
+/** A 16-unit line icon in the current text colour. Decorative: its button carries the name. */
+const icon = (body: SVGTemplateResult, size = 14): TemplateResult =>
+  html`<svg viewBox="0 0 16 16" width=${size} height=${size} fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+
+// The layer rows.
+export const EYE = icon(svg`<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>`);
+export const EYE_OFF = icon(svg`<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z"/><path d="M2.5 13.5l11-11"/>`);
+export const LOCK = icon(svg`<rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2"/>`);
+
+// The toolbar.
+export const UNDO = icon(svg`<path d="M5.5 4L2.5 7l3 3"/><path d="M2.5 7h7a4 4 0 010 8H7"/>`, 16);
+export const REDO = icon(svg`<path d="M10.5 4l3 3-3 3"/><path d="M13.5 7h-7a4 4 0 000 8H9"/>`, 16);
+export const TEXT = icon(svg`<path d="M3 3.5h10M8 3.5v9.5M6 13h4"/>`, 16);
+export const BOX = icon(svg`<rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/>`, 16);
+export const IMAGE = icon(svg`<rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="5.75" cy="6.5" r="1.25"/><path d="M14 11l-3.5-3.5L4 13"/>`, 16);
+/** A question card: a question line over two choices. */
+export const QUESTION = icon(svg`<rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M4.5 4.75h7"/><rect x="4.5" y="7" width="7" height="2" rx="1"/><rect x="4.5" y="10.5" width="7" height="2" rx="1"/>`, 16);
+/** A marquee: text running off to the left. */
+export const MARQUEE = icon(svg`<path d="M1.5 8h13"/><path d="M4 5.5L1.5 8 4 10.5"/><path d="M7 4.5h6.5M7 11.5h4.5"/>`, 16);

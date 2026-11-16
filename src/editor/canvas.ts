@@ -99,7 +99,8 @@ function place(el: HTMLElement, size: { width: number; height: number }, v: View
 }
 /** The steps the zoom buttons and keys go through. A pinch can stop anywhere between the ends. */
 const ZOOMS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
-const MOD = typeof navigator !== 'undefined' && /Mac|iP/.test(navigator.platform) ? '⌘' : 'Ctrl+';
+/** How a shortcut's modifier is written in a tooltip: ⌘ on a Mac, Ctrl+ elsewhere. */
+export const MOD = typeof navigator !== 'undefined' && /Mac|iP/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 
 function union(boxes: Box[]): Rect {
   const x = Math.min(...boxes.map(b => b.x));
