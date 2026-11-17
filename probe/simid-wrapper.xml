@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Does a player take a SIMID file from a Wrapper? If so, Cuelay's ad service can return this Wrapper
+     around the agency's tag as it is, and the player fetches the agency's chain itself (viewer's IP, cookies).
+     Pass: the "CUELAY" label shows over the agency's video, and "px cuelay-imp" logs on the dev server.
+     VAST 4.2's schema has no MediaFiles in a Wrapper's Linear, so a player may ignore this, or reject the ad.
+     Result, 2026-11-17, IMA HTML5 3.799.0, Chrome desktop: ignored. The agency's ad plays and cuelay-imp fires,
+     but no overlay loads (sample.xml, the same overlay in an InLine, shows it). So the ad service must rewrite
+     the InLine itself: proxy every Wrapper hop. -->
+<VAST version="4.2">
+  <Ad id="cuelay-wrapper">
+    <Wrapper>
+      <AdSystem>Cuelay</AdSystem>
+      <VASTAdTagURI><![CDATA[{{BASE}}agency-inline.xml]]></VASTAdTagURI>
+      <Impression><![CDATA[{{BASE}}px/cuelay-imp]]></Impression>
+      <Creatives>
+        <Creative>
+          <Linear>
+            <MediaFiles>
+              <InteractiveCreativeFile type="text/html" apiFramework="SIMID" variableDuration="true"><![CDATA[{{BASE}}overlay.html]]></InteractiveCreativeFile>
+            </MediaFiles>
+          </Linear>
+        </Creative>
+      </Creatives>
+    </Wrapper>
+  </Ad>
+</VAST>
