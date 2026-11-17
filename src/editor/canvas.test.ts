@@ -415,7 +415,7 @@ test('preview sizes disable editing', () => {
   expect(store.version).toBe(0);
   expect(ui.selection).toEqual(['box-1']);
   // The stage is laid out by the pins, as the runtime does it.
-  expect(host.querySelector<HTMLElement>('[data-layer="box-1"]')!.style.left).toBe('20px');
+  expect(host.querySelector<HTMLElement>('[data-layer="box-1"]')!.style.left).toBe('calc(20 * var(--u, 1px))');
   ui = { ...ui, frame: 'design' };
   canvas.update();
   expect(frame().style.width).toBe('640px');

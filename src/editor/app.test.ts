@@ -768,7 +768,7 @@ test('the canvas is mounted in the centre column and follows the project and the
   at('pointerdown', b.x + 1, b.y + 1); at('pointermove', b.x + 31, b.y + 1); at('pointerup', b.x + 31, b.y + 1);
   expect(app.ui().selection).toEqual(['box-1']);
   expect(layers()[0].box.x).toBe(b.x + 30);
-  expect(layer().style.left).toBe(`${b.x + 30}px`);
+  expect(layer().style.left).toBe(`calc(${b.x + 30} * var(--u, 1px))`);
   key('z', { metaKey: true }); // undoes the drag, not the layer
   expect(layers()[0].box.x).toBe(b.x);
 

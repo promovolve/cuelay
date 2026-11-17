@@ -36,6 +36,14 @@ test('renders layers in order with constraint css', () => {
   expect(el('t2').style.right).toBe(boxCss(c.layers[1].box, c.frame).right);
 });
 
+test('a design pixel is the frame fitted into the player (a 640×360 QR at x 402 stays on a 361px iPhone player)', () => {
+  const c = fixture();
+  new Stage(c, root);
+  const stage = root.querySelector<HTMLElement>('.cuelay-stage')!;
+  expect(stage.style.getPropertyValue('--u')).toBe(`min(calc(100cqw / ${c.frame.width}), calc(100cqh / ${c.frame.height}))`);
+  expect(el('t1').style.width).toBe(`calc(${c.layers[0].box.width} * var(--u, 1px))`);
+});
+
 test('text is never HTML', () => {
   const c = fixture();
   const t = c.layers[0];
@@ -178,7 +186,7 @@ test("marquee crosses once, right to left, on the video's clock", () => {
   expect(at(25)).toEqual(['0%', 'translateX(-100%)']);
   expect(at(15)).toEqual(['50%', 'translateX(-50%)']);
   expect(span.textContent).toBe('Sale now on');
-  expect(el('m1').querySelector<HTMLElement>('.cuelay-inner')!.style.fontSize).toBe('16px');
+  expect(el('m1').querySelector<HTMLElement>('.cuelay-inner')!.style.fontSize).toBe('calc(16 * var(--u, 1px))');
   expect(STAGE_CSS).toContain('.cuelay-marquee>span{position:absolute');
 });
 

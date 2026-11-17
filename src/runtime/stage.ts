@@ -2,7 +2,7 @@
 // Every creative string goes through textContent or a style property; nothing is parsed as HTML.
 import type { BandLayout, BandPiece, Creative, Layer, TextStyle } from '../creative/creative';
 import { bandRect } from '../creative/bands';
-import { boxCss } from './layout';
+import { boxCss, u } from './layout';
 import { clickUrl, renderQrLayer } from './qr';
 import { layerPhase, type Phase, type Shrink } from './timing';
 
@@ -32,10 +32,10 @@ export const STAGE_CSS = [
     `${L}[data-phase=after][data-exit=${name}]{${exit}}`,
   ]),
   '.cuelay-inner{width:100%;height:100%;box-sizing:border-box;overflow:hidden}',
-  '.cuelay-card{display:flex;flex-direction:column;gap:8px;padding:12px}',
+  `.cuelay-card{display:flex;flex-direction:column;gap:${u(8)};padding:${u(12)}}`,
   '.cuelay-card p{margin:0}',
-  '.cuelay-card button{font:inherit;border:0;padding:8px 12px;cursor:pointer}',
-  '.cuelay-card .cuelay-skip{background:none;color:inherit;opacity:.8;text-decoration:underline;padding:4px 8px;align-self:center}',
+  `.cuelay-card button{font:inherit;border:0;padding:${u(8)} ${u(12)};cursor:pointer}`,
+  `.cuelay-card .cuelay-skip{background:none;color:inherit;opacity:.8;text-decoration:underline;padding:${u(4)} ${u(8)};align-self:center}`,
   // A thanked card shows only its thank-you, faded in where the question was.
   '.cuelay-thanks{display:none}',
   '.cuelay-card[data-thanks]{justify-content:center}',
@@ -57,7 +57,7 @@ const pct = (f: number): number => Math.round(f * 1e6) / 1e4;
 
 function applyText(el: HTMLElement, s: TextStyle): void {
   Object.assign(el.style, {
-    fontFamily: s.family, fontSize: `${s.size}px`, fontWeight: String(s.weight),
+    fontFamily: s.family, fontSize: u(s.size), fontWeight: String(s.weight),
     color: s.color, textAlign: s.align, lineHeight: String(s.lineHeight),
   });
 }
@@ -82,6 +82,9 @@ export class Stage {
     document.head.appendChild(this.sheet);
     this.container = document.createElement('div');
     this.container.className = 'cuelay-stage';
+    // One design pixel in this player: the frame fitted inside the stage. 1px at the design size, so a 640×360
+    // design on a 361×203 player draws everything at 0.56 (IMA on iPhone), and pins only decide the spare space.
+    this.container.style.setProperty('--u', `min(calc(100cqw / ${creative.frame.width}), calc(100cqh / ${creative.frame.height}))`);
     // What is in a band goes inside it (after the bands exist, whatever the array order); one whose band is not in this creative is not drawn.
     for (const layer of creative.layers) if (!layer.inBand) this.container.appendChild(this.renderLayer(layer));
     for (const layer of creative.layers) {
@@ -189,8 +192,8 @@ export class Stage {
     // A band's box style goes on the outer, so the whole band is filled while it grows.
     const boxEl = band ? outer : inner;
     if (s.fill !== undefined) boxEl.style.background = s.fill;
-    if (s.radius !== undefined) boxEl.style.borderRadius = `${s.radius}px`;
-    if (s.borderWidth !== undefined) boxEl.style.border = `${s.borderWidth}px solid ${s.borderColor ?? 'currentColor'}`;
+    if (s.radius !== undefined) boxEl.style.borderRadius = u(s.radius);
+    if (s.borderWidth !== undefined) boxEl.style.border = `${u(s.borderWidth)} solid ${s.borderColor ?? 'currentColor'}`;
     if (s.opacity !== undefined) boxEl.style.opacity = String(s.opacity);
     if (band) {
       outer.dataset.band = band.piece;
@@ -243,7 +246,7 @@ export class Stage {
           b.textContent = label;
           // Skip is not an answer: a quiet text button in the card's colour, not a choice.
           if (choice === 'skip') b.className = 'cuelay-skip';
-          else Object.assign(b.style, { background: c.choice.fill, color: c.choice.color, borderRadius: `${c.choice.radius}px` });
+          else Object.assign(b.style, { background: c.choice.fill, color: c.choice.color, borderRadius: u(c.choice.radius) });
           b.addEventListener('click', () => { if (this.on(layer) && !inner.hasAttribute('data-thanks')) this.handlers.answer?.(layer, choice); });
         };
         c.choices.forEach((label, i) => button(label, i));

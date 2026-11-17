@@ -472,7 +472,7 @@ describe('add image', () => {
     x.value = '5';
     x.dispatchEvent(new Event('change', { bubbles: true }));
     expect(layers()[0].box.x).toBe(5);
-    expect($('.canvas [data-layer="box-1"]').style.left).toBe('5px');
+    expect($('.canvas [data-layer="box-1"]').style.left).toBe('calc(5 * var(--u, 1px))');
     app.store.undo();
     expect(layers()[0].box.x).toBe(220);
     // A key pressed in a row's read-only name is a shortcut, not typing.
