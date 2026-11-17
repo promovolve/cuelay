@@ -1,0 +1,173 @@
+// <cuelay-video tag="…/vast/tag-1.xml">: Cuelay's own player, as one HTML element. It plays the files an export
+// already writes (the tag's VAST for the video and click-through, overlay.html for the creative JSON) with no IMA
+// and no iframe. The overlay runtime talks SIMID in-process to a player that is this element, as the editor preview
+// does (src/editor/preview.ts), so every event and fallback behaves as in a real player. Its Shadow DOM keeps the
+// page's CSS out of the ad and the ad's out of the page.
+// Prototype: it fires a `cuelay` event per beacon (detail: the line) and sends px/v-<name> to the dev server.
+import { parseCreative, type Creative } from '../src/creative/creative';
+import { FakePlayer } from '../src/protocol/fake-player';
+import type { Dimensions } from '../src/protocol/messages';
+import { SimidSession } from '../src/protocol/session';
+import { mountOverlay } from '../src/runtime/overlay';
+
+type Ad = { videoUrl: string; creative: Creative; clickThrough?: string; adParameters: string };
+
+/** The ad from an exported tag: the VAST's MP4 and click-through, the creative JSON inside its overlay.html. */
+async function loadAd(tagUrl: string): Promise<Ad> {
+  const get = async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`); return r.text(); };
+  const vast = new DOMParser().parseFromString(await get(tagUrl), 'application/xml');
+  const text = (sel: string) => vast.querySelector(sel)?.textContent?.trim() || undefined;
+  const videoUrl = text('MediaFile[type="video/mp4"]');
+  const overlay = text('InteractiveCreativeFile[apiFramework="SIMID"]');
+  if (!videoUrl || !overlay) throw new Error('the tag has no MP4 or no SIMID file');
+  const overlayUrl = new URL(overlay, tagUrl).href;
+  const page = new DOMParser().parseFromString(await get(overlayUrl), 'text/html');
+  const creative = parseCreative(JSON.parse(page.getElementById('cuelay-creative')?.textContent ?? ''));
+  // Fonts and images are relative to overlay.html; this page is somewhere else.
+  const abs = (src: string) => new URL(src, overlayUrl).href;
+  for (const f of creative.fonts) f.src = abs(f.src);
+  for (const l of creative.layers) if (l.content.kind === 'image') l.content.src = abs(l.content.src);
+  return { videoUrl, creative, clickThrough: text('ClickThrough'), adParameters: text('AdParameters') ?? '{}' };
+}
+
+const CSS = `
+:host { display: block; }
+.box { position: relative; width: 100%; overflow: hidden; background: #000; border-radius: inherit; }
+video { position: absolute; object-fit: contain; }
+.overlay { position: absolute; inset: 0; }
+.box > button { position: absolute; z-index: 2; border: 0; border-radius: 16px; padding: 6px 12px;
+  font: 600 13px system-ui, sans-serif; background: rgba(0,0,0,.7); color: #fff; cursor: pointer; }
+.sound { left: 8px; bottom: 8px; }
+.replay { left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 16px; padding: 10px 18px; }`;
+
+/** Video ad measurement's bar: half the player on screen for 2 continuous seconds of play. */
+const VIEW_RATIO = 0.5;
+const VIEW_SECONDS = 2;
+
+class CuelayVideo extends HTMLElement {
+  private stop: (() => void) | undefined;
+
+  connectedCallback(): void {
+    if (this.stop) return;
+    const tag = this.getAttribute('tag');
+    if (!tag) return this.say('ad not shown: no tag attribute');
+    const shadow = this.shadowRoot ?? this.attachShadow({ mode: 'open' });
+    shadow.replaceChildren(Object.assign(document.createElement('style'), { textContent: CSS }));
+    this.stop = () => {}; // mounting
+    this.mount(shadow, new URL(tag, location.href).href).catch(e => this.say(`ad not shown: ${e instanceof Error ? e.message : e}`));
+  }
+
+  disconnectedCallback(): void { this.stop?.(); this.stop = undefined; }
+
+  private say(line: string): void { this.dispatchEvent(new CustomEvent('cuelay', { detail: line, bubbles: true })); }
+
+  private beacon(name: string): void {
+    this.say(name);
+    navigator.sendBeacon?.(new URL(`px/v-${name.split(' ')[0]}`, location.href));
+  }
+
+  private async mount(shadow: ShadowRoot, tagUrl: string): Promise<void> {
+    const ad = await loadAd(tagUrl);
+    if (!this.stop) return; // removed while loading
+    const { width: W, height: H } = ad.creative.frame;
+
+    const box = shadow.appendChild(document.createElement('div'));
+    box.className = 'box';
+    box.style.aspectRatio = `${W} / ${H}`;
+    const video = box.appendChild(document.createElement('video'));
+    video.muted = true; // muted autoplay is the only autoplay browsers allow
+    video.playsInline = true;
+    video.preload = 'auto';
+    const root = box.appendChild(document.createElement('div'));
+    root.className = 'overlay';
+    const sound = box.appendChild(document.createElement('button'));
+    sound.className = 'sound';
+    sound.textContent = '🔇 Tap for sound';
+
+    // In design units, so the video's place holds at any size.
+    const place = (d: Dimensions) => Object.assign(video.style, {
+      left: `${(d.x / W) * 100}%`, top: `${(d.y / H) * 100}%`, width: `${(d.width / W) * 100}%`, height: `${(d.height / H) * 100}%`,
+    });
+    const whole: Dimensions = { x: 0, y: 0, width: W, height: H };
+    place(whole);
+
+    let inView = false, heldByAd = false, soundOn = false, extended = false, over = false;
+    const play = () => { if (inView && !heldByAd && !over) video.play()?.catch(e => this.say(`could not play: ${e instanceof Error ? e.message : e}`)); };
+    const finish = () => {
+      if (over) return;
+      over = true;
+      video.pause();
+      this.beacon('complete');
+      const again = box.appendChild(document.createElement('button'));
+      again.className = 'replay';
+      again.textContent = '↻ Replay';
+      again.onclick = () => { this.disconnectedCallback(); this.connectedCallback(); };
+    };
+
+    let session!: SimidSession;
+    const later = (f: () => void) => queueMicrotask(f);
+    const player = new FakePlayer({
+      post: data => later(() => session.handle({ data })),
+      // adHandles: the overlay opens the click-through itself, inside the viewer's tap. Fullscreen needs a tap too,
+      // so it isn't offered: a fullscreen event falls back as with a player that forbids it.
+      env: { creativeDimensions: whole, videoDimensions: whole, navigationSupport: 'adHandles', fullscreenAllowed: false, muted: true },
+      onLog: line => this.say(`overlay: ${line}`),
+      onGranted: (type, args) => {
+        switch (type) {
+          case 'Creative:requestPause': heldByAd = true; video.pause(); break;
+          case 'Creative:requestPlay': heldByAd = false; play(); break;
+          case 'Creative:requestResize': place(args.mediaDimensions as Dimensions); break;
+          // A mute's end goes back to what the viewer chose: unmuting without their tap would stop the video.
+          case 'Creative:requestChangeVolume': video.muted = args.muted === true || !soundOn; break;
+          case 'Creative:requestChangeAdDuration': extended = true; break;
+          case 'Creative:requestStop': case 'Creative:requestSkip': finish(); break;
+          case 'Creative:clickThru': this.beacon(`click ${String(args.url ?? '')}`); break;
+        }
+      },
+    });
+    const overlay = mountOverlay({
+      root,
+      read: () => JSON.parse(JSON.stringify(ad.creative)),
+      connect: h => (session = new SimidSession({ post: data => later(() => player.handle({ data })) }, h)),
+    });
+
+    sound.onclick = () => { soundOn = true; video.muted = false; sound.remove(); this.beacon('unmute'); };
+    video.addEventListener('timeupdate', () => player.timeupdate(video.currentTime));
+    video.addEventListener('play', () => player.notify('Media:play'));
+    video.addEventListener('pause', () => player.notify('Media:pause'));
+    video.addEventListener('durationchange', () => player.notify('Media:durationchange', { duration: video.duration }));
+    video.addEventListener('ended', () => { player.notify('Media:ended'); if (!extended) finish(); });
+
+    // Plays only while half of it is on screen; a view is 2 continuous seconds of that.
+    let started = false, seen = 0, viewed = false;
+    const io = new IntersectionObserver(([e]) => {
+      inView = e.intersectionRatio >= VIEW_RATIO;
+      if (inView) play(); else if (!video.paused) video.pause();
+    }, { threshold: [0, VIEW_RATIO, 1] });
+    const viewing = setInterval(() => {
+      const playing = inView && !video.paused;
+      if (playing && !started) { started = true; this.beacon('start'); }
+      seen = playing ? seen + 0.1 : 0;
+      if (!viewed && seen >= VIEW_SECONDS) { viewed = true; this.beacon('view'); }
+    }, 100);
+
+    this.stop = () => {
+      io.disconnect();
+      clearInterval(viewing);
+      overlay.destroy();
+      video.pause();
+      video.removeAttribute('src');
+      video.load(); // lets go of the download
+      box.remove();
+    };
+
+    video.src = ad.videoUrl;
+    await session.start();
+    await player.init(ad.adParameters, ad.clickThrough);
+    await player.startCreative();
+    this.beacon('loaded');
+    io.observe(this);
+  }
+}
+
+if (!customElements.get('cuelay-video')) customElements.define('cuelay-video', CuelayVideo);

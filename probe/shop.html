@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cuelay video in a shop page</title>
+  <style>
+    body { margin: 0; font: 15px system-ui, sans-serif; color: #1f2937; background: #f3f4f6; }
+    header { background: #b91c1c; color: #fff; padding: 12px 16px; font-weight: 800; font-size: 20px; }
+    main { max-width: 960px; margin: 0 auto; padding: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
+    .product { background: #fff; border-radius: 8px; padding: 12px; }
+    .product i { display: block; aspect-ratio: 1; background: #e5e7eb; border-radius: 6px; margin-bottom: 8px; }
+    .product b { display: block; color: #b91c1c; margin-top: 4px; }
+    .ad { grid-column: 1 / -1; background: #fff; border-radius: 8px; padding: 12px; }
+    .ad small { color: #6b7280; display: block; margin-bottom: 6px; }
+    /* A retailer's own rules like these can't reach inside the ad: <cuelay-video> keeps its parts in a shadow root. */
+    button { all: unset; }
+    cuelay-video { border-radius: 6px; }
+    #log { position: fixed; right: 8px; bottom: 8px; width: min(420px, calc(100% - 16px)); max-height: 30vh; overflow: auto;
+      margin: 0; padding: 8px; background: rgba(17,24,39,.9); color: #e5e7eb; font: 11px ui-monospace, monospace; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <header>Fake Mart · Snacks</header>
+  <main>
+    <div class="product"><i></i>Rice crackers, 12 pack<b>¥398</b></div>
+    <div class="product"><i></i>Seaweed chips<b>¥248</b></div>
+    <div class="product"><i></i>Chocolate wafers<b>¥298</b></div>
+    <div class="product"><i></i>Salted peanuts<b>¥198</b></div>
+    <div class="product"><i></i>Potato chips, lightly salted<b>¥158</b></div>
+    <div class="product"><i></i>Matcha cookies<b>¥450</b></div>
+    <div class="product"><i></i>Dried mango<b>¥380</b></div>
+    <div class="product"><i></i>Rice crackers, soy<b>¥328</b></div>
+    <!-- Sponsored slot: one exported tag. -->
+    <div class="ad"><small>Sponsored</small><cuelay-video tag="sample.xml"></cuelay-video></div>
+    <div class="product"><i></i>Almond fish<b>¥268</b></div>
+    <div class="product"><i></i>Sweet potato sticks<b>¥310</b></div>
+    <div class="product"><i></i>Gummy grapes<b>¥128</b></div>
+    <div class="product"><i></i>Senbei assortment<b>¥680</b></div>
+    <div class="product"><i></i>Yuzu candy<b>¥220</b></div>
+    <div class="product"><i></i>Corn snack<b>¥98</b></div>
+    <div class="product"><i></i>Kinako mochi<b>¥360</b></div>
+    <div class="product"><i></i>Green tea KitKat<b>¥398</b></div>
+  </main>
+  <pre id="log"></pre>
+  <script type="module">
+    import './cuelay-video.ts';
+    const out = document.getElementById('log');
+    document.addEventListener('cuelay', e => {
+      out.textContent += `${(performance.now() / 1000).toFixed(2)}s ${e.detail}\n`;
+      out.scrollTop = out.scrollHeight;
+    });
+  </script>
+</body>
+</html>
