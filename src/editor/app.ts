@@ -624,6 +624,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             ${hiddenNote(p)}
             <button data-action="export" class="primary" ?disabled=${!p.tags.length || !p.baseUrl || exporting}
               title=${!p.tags.length ? 'Add a tag to export' : !p.baseUrl ? 'Set the base URL to export' : ''} @click=${exportZip}>${exporting ? 'Exporting…' : 'Export'}</button>`)}
+          <span class="build" data-field="build" title="The commit this editor was built from">${__BUILD__}</span>
         </div>
       </header>
       ${ui.preview ? html`<ol class="preview-log" aria-label="What the player did">${previewLog.map(line => html`<li>${line}</li>`)}</ol>` : nothing}

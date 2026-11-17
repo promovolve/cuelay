@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, resolve } from 'node:path';
@@ -7,6 +8,15 @@ import { defineConfig, type Plugin } from 'vitest/config';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 
 const ROOT = fileURLToPath(new URL('./', import.meta.url));
+
+// The commit the editor was built from, "-dirty" with uncommitted changes: the toolbar shows it, so a
+// stale upload (an old editor exporting an old runtime) is obvious at a glance.
+const BUILD = (() => {
+  try {
+    const git = (args: string) => execSync(`git ${args}`, { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    return git('rev-parse --short HEAD') + (git('status --porcelain') ? '-dirty' : '');
+  } catch { return 'unknown'; }
+})();
 
 // Every probe/*.xml is a VAST: vast.xml (capability probe), sample.xml (runtime sample).
 const VASTS = readdirSync(ROOT + 'probe').filter(f => f.endsWith('.xml')).map(f => `probe/${f}`);
@@ -99,6 +109,7 @@ const probeVast = (): Plugin => ({
 export default defineConfig({
   plugins: process.env.HTTP ? [probeVast(), ...bundles()] : [basicSsl(), probeVast(), ...bundles()],
   base: './', // the built probe works under any bucket prefix
+  define: { __BUILD__: JSON.stringify(BUILD) },
   build: { rollupOptions: { input: { probe: 'probe/index.html', creative: 'probe/creative.html', overlay: 'probe/overlay.html', editor: 'editor/index.html' } } },
   // CORS for the VAST is set by probeVast; Vite's own `*` would break IMA's credentialed fetch.
   server: { cors: false },

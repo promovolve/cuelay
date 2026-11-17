@@ -45,6 +45,7 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .toolbar .url { width: 170px; }
 .toolbar .hint { color: var(--guide); }
 .toolbar .group.end { margin-left: auto; }
+.toolbar .build { color: var(--muted); font: 11px ui-monospace, monospace; }
 .toolbar .group-label { color: var(--muted); margin-right: 2px; }
 /* Icon buttons: square, the icon centred; the name is in the tooltip and the aria-label. */
 .toolbar .group.icons { gap: 2px; }

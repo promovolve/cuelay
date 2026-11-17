@@ -3,6 +3,9 @@ declare module 'node:fs' {
   export function readFileSync(path: string | URL): Uint8Array;
 }
 
+/** The commit the editor was built from, "-dirty" with uncommitted changes (vite.config.ts, BUILD). */
+declare const __BUILD__: string;
+
 declare module 'virtual:cuelay-runtime' {
   /** src/runtime/main.ts built as one minified IIFE (vite.config.ts, bundle). */
   const code: string;
