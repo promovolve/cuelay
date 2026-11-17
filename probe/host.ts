@@ -68,7 +68,8 @@ loader.addEventListener(google.ima.AdErrorEvent.Type.AD_ERROR, onError, false);
 
 function onError(e: any) {
   const err = e.getError();
-  log(`AdError ${err.getErrorCode()} (vast ${err.getVastErrorCode()}): ${err.getMessage()}`);
+  const inner = err.getInnerError?.();
+  log(`AdError ${err.getErrorCode()} (vast ${err.getVastErrorCode()}): ${err.getMessage()}${inner ? ` | inner: ${inner.message ?? inner}` : ''}`);
   manager?.destroy();
 }
 
