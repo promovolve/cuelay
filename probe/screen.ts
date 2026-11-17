@@ -2,9 +2,10 @@
 // each `changed` Endcapt pushes, and at the slot's midnight. The token stays in localStorage and in headers only.
 import './cuelay-video';
 import { parseScreenState, type Ad } from './slot';
-import { parseSse } from './sse';
+import { readSse } from './sse';
 
 const KEY = 'endcapt-screen-token';
+const IDLE_MS = 60_000; // Endcapt pings every 25 s: two missed pings and some mean the stream is dead
 const market = new URLSearchParams(location.search).get('market')?.replace(/\/$/, '');
 const player = document.querySelector('cuelay-video') as HTMLElement & { playlist: Ad[] | undefined };
 const form = document.getElementById('pair') as HTMLFormElement;
@@ -37,18 +38,10 @@ async function refresh(): Promise<void> {
   refetchAt = setTimeout(() => refresh().catch(failed), Math.min(wait, 2 ** 31 - 1));
 }
 
-/** Reads /screen/events until it ends; a failed state fetch keeps the last list. */
+/** Reads /screen/events until it ends or goes silent; a failed state fetch keeps the last list. */
 async function listen(): Promise<void> {
   const r = await call('/screen/events');
-  const reader = r.body!.pipeThrough(new TextDecoderStream()).getReader();
-  let rest = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return;
-    const parsed = parseSse(rest + value);
-    rest = parsed.rest;
-    for (const name of parsed.events) if (name === 'changed') await refresh().catch(failed);
-  }
+  await readSse(r.body!, IDLE_MS, async name => { if (name === 'changed') await refresh().catch(failed); });
 }
 
 function failed(e: unknown): void {

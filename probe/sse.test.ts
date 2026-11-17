@@ -1,4 +1,4 @@
-import { parseSse } from './sse';
+import { parseSse, readSse } from './sse';
 
 test('a complete event is named', () => {
   expect(parseSse('event: changed\ndata: {}\n\n')).toEqual({ events: ['changed'], rest: '' });
@@ -17,4 +17,20 @@ test('a heartbeat is no event, and an unnamed one is a message', () => {
 
 test('CRLF line ends work too', () => {
   expect(parseSse('event: changed\r\ndata: {}\r\n\r\n')).toEqual({ events: ['changed'], rest: '' });
+});
+
+const body = (chunks: string[], hang: boolean) => new ReadableStream<Uint8Array<ArrayBuffer>>({
+  start(c) { for (const s of chunks) c.enqueue(new TextEncoder().encode(s)); if (!hang) c.close(); },
+});
+
+test('readSse hands over each event and ends with the stream', async () => {
+  const seen: string[] = [];
+  await readSse(body(['event: changed\ndata: {}\n\n', ': ping\n\n'], false), 1000, n => { seen.push(n); });
+  expect(seen).toEqual(['changed']);
+});
+
+test('readSse gives up on a stream that goes silent', async () => {
+  const seen: string[] = [];
+  await expect(readSse(body(['event: changed\ndata: {}\n\n'], true), 50, n => { seen.push(n); })).rejects.toThrow(/no data/);
+  expect(seen).toEqual(['changed']);
 });
