@@ -33,7 +33,7 @@ export type PreviewOptions = {
 function describeLog(c: Creative, line: string): string {
   const refused = /^refused (end )?(\S+) (\S+?):/.exec(line);
   const e = refused && c.events.find(x => x.id === refused[3]);
-  if (refused && e) {
+  if (refused && e && e.type !== 'scanned') {
     return refused[1] ? `Player refused to end ${eventName(e)}`
       : `Player refused ${eventName(e)}: ${e.fallback === 'skip' ? 'its layers are skipped' : 'its layers show anyway, over the full video'}`;
   }

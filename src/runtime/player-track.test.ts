@@ -331,3 +331,18 @@ test('destroy during an active pause sends nothing after', async () => {
   await vi.advanceTimersByTimeAsync(60_000);
   expect(player.received).toHaveLength(count);
 });
+
+test('scanned layers show for their duration and restart on a second scan', async () => {
+  const { track, player } = await setup([{ id: 'scan', type: 'scanned', duration: 5 }]);
+  track.tick(1);
+  expect(track.phase('scan', 1)).toBe('before');
+  track.scanned();
+  expect(track.phase('scan', 1)).toBe('on');
+  await vi.advanceTimersByTimeAsync(4000);
+  track.scanned();
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(track.phase('scan', 9)).toBe('on');
+  await vi.advanceTimersByTimeAsync(1100);
+  expect(track.phase('scan', 10)).toBe('after');
+  expect(player.received.filter(m => m.type.startsWith('SIMID:Creative:request'))).toEqual([]);
+});

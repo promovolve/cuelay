@@ -128,7 +128,8 @@ function eventFields(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResul
   };
   const bound = p.creative.layers.filter(l => 'event' in l.timing && l.timing.event === e.id);
   return section('Player event', html`
-      ${e.type === 'extend' ? number('by', 'Adds (s)', e.by, { min: 0.1, max: 30, step: 0.1 }, n => set(x => (x.type === 'extend' ? { ...x, by: n } : x))) : html`
+      ${e.type === 'scanned' ? number('duration', 'Shows for (s)', e.duration, { min: 0.1, step: 0.1 }, n => set(x => (x.type === 'scanned' ? { ...x, duration: n } : x)))
+      : e.type === 'extend' ? number('by', 'Adds (s)', e.by, { min: 0.1, max: 30, step: 0.1 }, n => set(x => (x.type === 'extend' ? { ...x, by: n } : x))) : html`
         <div class="pair">
           ${number('at', 'At (s)', e.at, { min: 0, step: 0.1 }, n => set(x => (x.type === 'extend' ? x : { ...x, at: n })))}
           ${number('duration', 'Duration (s)', e.duration, { min: 0.1, step: 0.1 }, n => set(x => (x.type === 'extend' ? x : { ...x, duration: n })))}
@@ -154,7 +155,7 @@ function eventPanel(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResult
   return html`
     <h2 class="props-title"><span>${eventName(e)}</span></h2>
     ${eventFields(p, e, on)}
-    ${section('If the player refuses', select('fallback', 'Fallback', e.fallback, FALLBACKS, v => set(x => ({ ...x, fallback: v as Fallback }))))}
+    ${e.type === 'scanned' ? nothing : section('If the player refuses', select('fallback', 'Fallback', e.fallback, FALLBACKS, v => set(x => (x.type === 'scanned' ? x : { ...x, fallback: v as Fallback }))))}
     ${section('Layers shown with it', bound.length
       ? html`<ul class="bound">${bound.map(l => html`<li>${l.name}</li>`)}</ul>`
       : html`<p class="note">None. Pick this event in a layer's Timing to show the layer with it.</p>`)}

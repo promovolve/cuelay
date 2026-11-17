@@ -13,7 +13,7 @@ export type TrackDeps = { session: SimidSession; clock: MediaClock; now: () => n
 
 type State = 'idle' | 'pending' | 'active' | 'refused' | 'done';
 /** A shrink's `step` is how far down it is (0 whole … its step count); `dir` is where it is stepping now. */
-type Entry = { e: PlayerEvent; state: State; ended?: boolean; step?: number; dir?: 1 | -1 };
+type Entry = { e: PlayerEvent; state: State; ended?: boolean; step?: number; dir?: 1 | -1; scannedAt?: number };
 
 /** A shrink with a transition resizes this often; IMA on Chrome followed one resize a frame (docs/ima-capabilities.md). */
 const STEPS_PER_SECOND = 30;
@@ -32,6 +32,7 @@ export class PlayerTrack {
     if (this.destroyed) return;
     for (const entry of this.entries.values()) {
       const { e } = entry;
+      if (e.type === 'scanned') continue; // shown by `scanned()`, never asked of the player
       if (e.type === 'extend') {
         if (entry.state === 'idle') this.fire(entry);
         continue;
@@ -51,6 +52,10 @@ export class PlayerTrack {
     const entry = this.entries.get(id);
     if (!entry) return 'after';
     const { e, state } = entry;
+    if (e.type === 'scanned') {
+      if (entry.scannedAt === undefined) return 'before';
+      return this.deps.now() - entry.scannedAt < e.duration * 1000 ? 'on' : 'after';
+    }
     switch (state) {
       case 'idle': case 'pending': return 'before';
       case 'active': return e.type === 'extend' && !entry.ended ? 'before' : 'on';
@@ -62,6 +67,12 @@ export class PlayerTrack {
         return windowPhase(t, d - e.by, d);
       }
     }
+  }
+
+  /** A scan of this ad reached the player: its scanned events' layers show for their duration, from now. */
+  scanned(): void {
+    if (this.destroyed) return;
+    for (const entry of this.entries.values()) if (entry.e.type === 'scanned') entry.scannedAt = this.deps.now();
   }
 
   /** Ends a granted pause, or an extend whose layers are showing, early (its card was answered). Anything else: no-op. */
@@ -108,6 +119,7 @@ export class PlayerTrack {
 
   private fire(entry: Entry): void {
     const { e } = entry;
+    if (e.type === 'scanned') return;
     if ((e.type === 'fullscreen' && !this.env.fullscreenAllowed) || (e.type === 'extend' && !this.env.variableDurationAllowed)) {
       entry.state = 'refused';
       return this.deps.session.log(`refused ${e.type} ${e.id}: not allowed by the player`);
@@ -124,7 +136,7 @@ export class PlayerTrack {
     });
   }
 
-  private startRequest(e: Exclude<PlayerEvent, Shrink>): [CreativeRequest, object] {
+  private startRequest(e: Exclude<PlayerEvent, Shrink | { type: 'scanned' }>): [CreativeRequest, object] {
     switch (e.type) {
       case 'pause': return ['Creative:requestPause', {}];
       case 'mute': return ['Creative:requestChangeVolume', { volume: this.env.volume, muted: true }];

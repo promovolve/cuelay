@@ -73,6 +73,7 @@ function playerNote(e: PlayerEvent): string {
   switch (e.type) {
     case 'shrink': return `${name}: the video at ${Math.round(e.scale * 100)}%, ${e.corner.replace('-', ' ')}`;
     case 'pause': return `${name}: the video paused`;
+    case 'scanned': return `${name}: shown when a shopper's scan reaches a store screen`;
     case 'mute': return `${name}: the sound off`;
     case 'fullscreen': return `${name}: the player asked to go fullscreen`;
     case 'extend': return `${name}: the ad kept on after the video`;

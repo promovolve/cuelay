@@ -494,7 +494,7 @@ test('updateEvent refuses an overlap and an end past the video', () => {
   expect(error(move(6.5))).toMatch(/Overlaps Pause 1 \(4\.0–7\.0 s\)/);
   expect(error(move(27.5))).toBe('Ends after the video (30 s)');
   expect(event(ok(move(27)), 'pause-2')).toMatchObject({ at: 27 });
-  expect(event(ok(updateEvent(p, 'pause-1', e => ({ ...e, fallback: 'skip' }))), 'pause-1').fallback).toBe('skip');
+  expect(event(ok(updateEvent(p, 'pause-1', e => ({ ...e, fallback: 'skip' }) as PlayerEvent)), 'pause-1')).toMatchObject({ fallback: 'skip' });
   expect(() => parseCreative(ok(move(7)).creative)).not.toThrow();
 });
 

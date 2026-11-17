@@ -42,7 +42,7 @@ function skipButton(root: HTMLElement, onSkip: () => void): HTMLButtonElement {
   return b;
 }
 
-export function mountOverlay(opts: OverlayOptions): { destroy(): void } {
+export function mountOverlay(opts: OverlayOptions): { destroy(): void; scanned(): void } {
   const now = opts.now ?? (() => performance.now());
   const openWindow = opts.openWindow ?? ((url: string) => { window.open(url, '_blank', 'noopener'); });
   const onAnswer = opts.onAnswer ?? ((a: Answer, s: SimidSession) => s.log(`answer ${a.card} ${a.choice}`));
@@ -141,5 +141,6 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void } {
   session.on('Player:adSkipped', destroy);
   session.on('Player:fatalError', destroy);
 
-  return { destroy };
+  // A scan of this ad reached the host: its scanned events' layers show (nothing before the ad has started).
+  return { destroy, scanned: () => track?.scanned() };
 }

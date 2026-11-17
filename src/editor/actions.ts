@@ -245,9 +245,11 @@ export function addAsset(p: Project, path: string, bytes: Uint8Array): Project {
 const withEvents = (p: Project, events: PlayerEvent[]): Project => ({ ...p, creative: { ...p.creative, events } });
 const EVENT_SECONDS = 3;
 
-/** When an event's layers show: its span, or for an extend the last `by` seconds. */
+/** When an event's layers show: its span, for an extend the last `by` seconds, and for a scanned event its
+ *  `duration` from the start, as if a shopper scanned as the ad began (a scan has no time of its own). */
 export function eventWindow(p: Project, e: PlayerEvent): { in: number; out: number } {
   const { duration } = p.creative;
+  if (e.type === 'scanned') return { in: 0, out: Math.min(duration, e.duration) };
   return e.type === 'extend' ? { in: Math.max(0, tenth(duration - e.by)), out: duration } : { in: e.at, out: tenth(e.at + e.duration) };
 }
 
@@ -255,10 +257,12 @@ export function eventWindow(p: Project, e: PlayerEvent): { in: number; out: numb
 export function eventProblem(p: Project, e: PlayerEvent): string | undefined {
   const others = p.creative.events.filter(o => o.id !== e.id);
   if (e.type === 'extend') return others.some(o => o.type === 'extend') ? 'The ad already has an extend' : undefined;
+  if (e.type === 'scanned') return undefined;
   // A shrink's video keeps easing back for its transition after `duration`; that tail counts as its span.
   const tail = (x: PlayerEvent) => (x.type === 'shrink' ? x.transition ?? 0 : 0);
   const end = e.at + e.duration;
   for (const o of others) {
+    if (o.type === 'extend' || o.type === 'scanned') continue;
     if (o.type === e.type && e.at < o.at + o.duration + tail(o) && o.at < end + tail(e)) {
       return `Overlaps ${eventName(o)} (${o.at.toFixed(1)}–${(o.at + o.duration).toFixed(1)} s)`;
     }
@@ -281,7 +285,8 @@ export function addEvent(p: Project, type: PlayerEvent['type'], at: number): { p
   const duration = Math.min(EVENT_SECONDS, length);
   // Floored, not rounded: a video's length is rarely a round number, and the event must end inside it.
   const span = { at: Math.max(0, Math.min(tenth(at), Math.floor((length - duration) * 10) / 10)), duration };
-  const e: PlayerEvent = type === 'extend' ? { id, type, by: 5, fallback }
+  const e: PlayerEvent = type === 'scanned' ? { id, type, duration: 5 }
+    : type === 'extend' ? { id, type, by: 5, fallback }
     : type === 'shrink' ? { id, type, ...span, scale: 0.6, corner: 'top-left', fallback }
     : { id, type, ...span, fallback };
   const error = eventProblem(p, e);

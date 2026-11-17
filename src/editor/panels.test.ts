@@ -643,7 +643,7 @@ test('extend: adds', () => {
   expect(errorOf('by')).toMatch(/at least 0.1/);
   expect(event('extend-4').by).toBe(8);
   change('fallback', 'skip');
-  expect(event('extend-4').fallback).toBe('skip');
+  expect(event('extend-4')).toMatchObject({ fallback: 'skip' });
 });
 
 test('delete event', () => {

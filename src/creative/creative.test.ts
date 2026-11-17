@@ -201,3 +201,21 @@ describe('a QR layer', () => {
     expect(() => parseCreative(qr({ color: 'url(https://evil.example/x)' }))).toThrow('layers[0].content.color: must be a colour, not an image or a URL');
   });
 });
+
+describe('a scanned event', () => {
+  const scanned = (duration: number) => ({ id: 'scan', type: 'scanned', duration }) as PlayerEvent;
+
+  test('parses, and a layer may be timed to it', () => {
+    const c = fixture({ events: [scanned(5)] });
+    c.layers[0] = { ...c.layers[0], timing: { event: 'scan' } };
+    expect(parseCreative(c)).toEqual(c);
+  });
+  test('needs a positive duration', () => {
+    expect(() => parseCreative(fixture({ events: [scanned(0)] }))).toThrow('events[0].duration');
+  });
+  test('cannot own a band', () => {
+    const c = fixture({ events: [scanned(5)] });
+    c.layers[0] = { ...c.layers[0], timing: { event: 'scan' }, band: 'vertical' };
+    expect(() => parseCreative(c)).toThrow('layers[0].band: must be bound to a shrink');
+  });
+});

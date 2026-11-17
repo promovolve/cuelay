@@ -44,7 +44,7 @@ export function checkTag(s: Snapshot, c: Creative, variables: Record<string, str
     if ('out' in l.timing && l.timing.out > d) out.push({ code: 'beyond-end', message: `layers.${l.id} ends at ${l.timing.out} s, after the video (${d} s)` });
   }
   for (const e of c.events) {
-    if (e.type !== 'extend' && e.at + e.duration > d) out.push({ code: 'beyond-end', message: `events.${e.id} ends at ${e.at + e.duration} s, after the video (${d} s)` });
+    if ('at' in e && e.at + e.duration > d) out.push({ code: 'beyond-end', message: `events.${e.id} ends at ${e.at + e.duration} s, after the video (${d} s)` });
   }
   for (const name of usedVariables(c)) {
     if (!Object.hasOwn(variables, name)) out.push({ code: 'variable', message: `the creative uses {${name}}; this tag has no value for it` });

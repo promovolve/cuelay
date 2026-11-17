@@ -41,7 +41,10 @@ export type PlayerEvent =
   /** `transition`: seconds the video takes to shrink, and again to grow back (0–2); absent jumps. */
   | { id: string; type: 'shrink'; at: Seconds; duration: Seconds; scale: number; corner: Corner; transition?: Seconds; layout?: BandLayout; fallback: Fallback }
   | { id: string; type: 'pause' | 'mute' | 'fullscreen'; at: Seconds; duration: Seconds; fallback: Fallback }
-  | { id: string; type: 'extend'; by: Seconds; fallback: Fallback };
+  | { id: string; type: 'extend'; by: Seconds; fallback: Fallback }
+  /** A scan of this ad reached the player (a store screen's host feeds it): its layers show for `duration`, from
+   *  the latest scan. No player asks for anything; in IMA or SIMID nothing feeds it, so they never show. */
+  | { id: string; type: 'scanned'; duration: Seconds };
 /** `duration` is the reference video's length; layers are bottom-to-top. */
 export type Creative = {
   version: 1; frame: { width: number; height: number }; duration: Seconds;
@@ -76,7 +79,7 @@ const optional = (o: Obj, k: string, check: (v: unknown, p: string) => unknown, 
 
 const PINS: readonly Pin[] = ['start', 'end', 'both', 'center', 'scale'];
 const KINDS = ['box', 'text', 'image', 'card', 'marquee', 'qr'] as const;
-const EVENT_TYPES = ['shrink', 'pause', 'mute', 'fullscreen', 'extend'] as const;
+const EVENT_TYPES = ['shrink', 'pause', 'mute', 'fullscreen', 'extend', 'scanned'] as const;
 const CORNERS: readonly Corner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 const FALLBACKS: readonly Fallback[] = ['showAnyway', 'skip'];
 const BANDS: readonly BandPiece[] = ['vertical', 'horizontal', 'corner'];
@@ -169,11 +172,15 @@ function layer(v: unknown, p: string, shrinks: Map<string, BandLayout | undefine
 
 type Span = { type: string; at: number; end: number };
 
-/** Validates one event; returns its id, type and (except extend) its [at, end) span. */
+/** Validates one event; returns its id, type and (except extend and scanned) its [at, end) span. */
 function event(v: unknown, p: string): { id: string; type: string; layout?: BandLayout; span?: Span } {
   const e = obj(v, p);
   const id = str(e.id, `${p}.id`);
   const type = oneOf(e.type, EVENT_TYPES, `${p}.type`);
+  if (type === 'scanned') {
+    num(e.duration, `${p}.duration`, 'pos');
+    return { id, type };
+  }
   oneOf(e.fallback, FALLBACKS, `${p}.fallback`);
   if (type === 'extend') {
     num(e.by, `${p}.by`, 'pos');

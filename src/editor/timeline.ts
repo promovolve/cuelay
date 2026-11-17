@@ -206,7 +206,7 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
       }
     } else if (g.on === 'event') {
       const old = events.find(x => x.id === g.id);
-      if (!old || old.type === 'extend') return; // an extend is edited in the properties
+      if (!old || old.type === 'extend' || old.type === 'scanned') return; // edited in the properties
       const end = tenth(old.at + old.duration);
       let at = old.at;
       let length = old.duration;

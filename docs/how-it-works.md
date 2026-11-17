@@ -26,7 +26,7 @@ The pieces:
 | Piece | What it is | Where it runs |
 | --- | --- | --- |
 | Editor | The design tool: layers, timeline, tags, export | In the browser, from `dist/editor/index.html`. No backend; a project is saved as a `.cuelay` JSON file you download. |
-| Creative | The design as data: frame size, layers, player events (shrink, extend), fonts | JSON, inside the project and inside every `overlay.html` |
+| Creative | The design as data: frame size, layers, player events (shrink, extend, scanned), fonts | JSON, inside the project and inside every `overlay.html` |
 | Overlay runtime | The script that draws the creative over the video and talks SIMID to the player | Inside `overlay.html`, in the player's iframe |
 | QR script | The QR encoder and drawing | Inside `overlay.html`, only when the creative has a QR layer |
 | Tag | One place the ad runs: a snapshot of the agency's VAST (video files, tracking URLs, click-through) plus that tag's text variables | Inside the project; exported as `vast/<tag>.xml` |
@@ -152,6 +152,8 @@ Every SIMID message goes through one of three files: `src/protocol/session.ts` c
 | `Creative:requestSkip` | The viewer presses the overlay's skip button. |
 | `Creative:clickThru` | A click on a clickable layer or a QR code. With `navigationSupport: adHandles` the overlay opens the page itself first. |
 | `Creative:log` | Refused requests (`refused shrink shrink-1: …`), QR codes not drawn, poll answers. |
+
+A **scanned** event sends no request: its layers show for its `duration` when the host tells the overlay a scan of this ad arrived (`mountOverlay(…).scanned()`; Endcapt's store screens do, through `<cuelay-video>`). In IMA or SIMID nothing tells it, so its layers never show. The editor previews them over the first `duration` seconds.
 
 A refused request is logged, and the event's fallback decides its layers: **skip this part** hides them, **show anyway** draws them over the full video. Defined in `messages.ts` but never sent yet: `Creative:getMediaState`, `requestNavigation`, `reportTracking`, `Creative:fatalError`.
 
