@@ -60,6 +60,7 @@ class CuelayVideo extends HTMLElement {
   private list: Ad[] | undefined;
   private looping = false; // an ad of the playlist is up, or one is about to be
   private last: string | undefined; // the booking last played from the playlist
+  private scan: (() => void) | undefined; // shows the playing ad's scanned layers
 
   /** A store screen's ads, played in turn for ever (tag and slot are then ignored): each to its end, then the next
    *  after it. A new list takes over when the ad playing ends; set while idle, it starts at once. No sound button
@@ -68,6 +69,12 @@ class CuelayVideo extends HTMLElement {
   set playlist(ads: Ad[] | undefined) {
     this.list = ads;
     if (ads && this.isConnected && !this.looping) { this.last = undefined; this.advance(); }
+  }
+
+  /** A member's scan of `booking` reached this screen: if that ad is the one playing in the loop, its scanned
+   *  layers show. If the ad has gone, nothing: the shopper's phone still gets the offer. */
+  scanned(booking: string): void {
+    if (this.looping && booking === this.last) this.scan?.();
   }
 
   connectedCallback(): void {
@@ -212,7 +219,9 @@ class CuelayVideo extends HTMLElement {
       if (!viewed && seen >= VIEW_SECONDS) { viewed = true; this.beacon('view'); }
     }, 100);
 
+    if (loop) this.scan = overlay.scanned;
     this.stop = () => {
+      this.scan = undefined;
       io.disconnect();
       clearInterval(viewing);
       overlay.destroy();

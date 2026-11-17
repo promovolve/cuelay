@@ -7,7 +7,7 @@ import { readSse } from './sse';
 const KEY = 'endcapt-screen-token';
 const IDLE_MS = 60_000; // Endcapt pings every 25 s: two missed pings and some mean the stream is dead
 const market = new URLSearchParams(location.search).get('market')?.replace(/\/$/, '');
-const player = document.querySelector('cuelay-video') as HTMLElement & { playlist: Ad[] | undefined };
+const player = document.querySelector('cuelay-video') as HTMLElement & { playlist: Ad[] | undefined; scanned(booking: string): void };
 const form = document.getElementById('pair') as HTMLFormElement;
 const message = document.getElementById('message') as HTMLOutputElement;
 const log = (line: string) => console.log(`[screen] ${line}`);
@@ -41,7 +41,22 @@ async function refresh(): Promise<void> {
 /** Reads /screen/events until it ends or goes silent; a failed state fetch keeps the last list. */
 async function listen(): Promise<void> {
   const r = await call('/screen/events');
-  await readSse(r.body!, IDLE_MS, async name => { if (name === 'changed') await refresh().catch(failed); });
+  await readSse(r.body!, IDLE_MS, async (name, data) => {
+    if (name === 'changed') await refresh().catch(failed);
+    else if (name === 'scanned') scanned(data);
+  });
+}
+
+/** A member scanned this screen's QR code: the ad answers, if it is still the one playing. */
+function scanned(data: string): void {
+  try {
+    const booking = (JSON.parse(data) as { booking?: unknown }).booking;
+    if (typeof booking !== 'string') throw new Error('no booking');
+    log(`scanned ${booking}`);
+    player.scanned(booking);
+  } catch (e) {
+    log(`bad scanned event: ${e instanceof Error ? e.message : e}`);
+  }
 }
 
 function failed(e: unknown): void {
