@@ -31,7 +31,7 @@
     <div class="product"><i></i>Matcha cookies<b>¥450</b></div>
     <div class="product"><i></i>Dried mango<b>¥380</b></div>
     <div class="product"><i></i>Rice crackers, soy<b>¥328</b></div>
-    <!-- Sponsored slot: one exported tag. -->
+    <!-- Sponsored slot: one exported tag, or an Endcapt slot with ?slot=http://127.0.0.1:8140/slot/<id>. -->
     <div class="ad"><small>Sponsored</small><cuelay-video tag="sample.xml"></cuelay-video></div>
     <div class="product"><i></i>Almond fish<b>¥268</b></div>
     <div class="product"><i></i>Sweet potato sticks<b>¥310</b></div>
@@ -44,7 +44,10 @@
   </main>
   <pre id="log"></pre>
   <script type="module">
-    import './cuelay-video.ts';
+    // Before the element is defined (a static import would run first), so it starts with the slot, not the tag.
+    const slot = new URLSearchParams(location.search).get('slot');
+    if (slot) { const el = document.querySelector('cuelay-video'); el.removeAttribute('tag'); el.setAttribute('slot', slot); }
+    await import('./cuelay-video.ts');
     // A logged-in shopper: the shop fills the ad's {name} in this browser. Signed out, the tag's own value shows.
     document.querySelector('cuelay-video').vars = { name: '太郎' };
     const out = document.getElementById('log');

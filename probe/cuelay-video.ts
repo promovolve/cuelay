@@ -1,17 +1,16 @@
 // <cuelay-video tag="…/vast/tag-1.xml">: Cuelay's own player, as one HTML element. It plays the files an export
 // already writes (the tag's VAST for the video and click-through, overlay.html for the creative JSON) with no IMA
-// and no iframe. The overlay runtime talks SIMID in-process to a player that is this element, as the editor preview
+// and no iframe. <cuelay-video slot="…/slot/<id>"> plays one of the ads booked in that Endcapt slot today instead. The overlay runtime talks SIMID in-process to a player that is this element, as the editor preview
 // does (src/editor/preview.ts), so every event and fallback behaves as in a real player. Its Shadow DOM keeps the
 // page's CSS out of the ad and the ad's out of the page.
 // Prototype: it fires a `cuelay` event per beacon (detail: the line) and sends px/v-<name> to the dev server.
 import { withVars } from '../src/creative/ad-parameters';
-import { parseCreative, type Creative } from '../src/creative/creative';
+import { parseCreative } from '../src/creative/creative';
 import { FakePlayer } from '../src/protocol/fake-player';
 import type { Dimensions } from '../src/protocol/messages';
 import { SimidSession } from '../src/protocol/session';
 import { mountOverlay } from '../src/runtime/overlay';
-
-type Ad = { videoUrl: string; creative: Creative; clickThrough?: string; adParameters: string };
+import { pickAd, type Ad } from './slot';
 
 /** The ad from an exported tag: the VAST's MP4 and click-through, the creative JSON inside its overlay.html. */
 async function loadAd(tagUrl: string): Promise<Ad> {
@@ -29,6 +28,13 @@ async function loadAd(tagUrl: string): Promise<Ad> {
   for (const f of creative.fonts) f.src = abs(f.src);
   for (const l of creative.layers) if (l.content.kind === 'image') l.content.src = abs(l.content.src);
   return { videoUrl, creative, clickThrough: text('ClickThrough'), adParameters: text('AdParameters') ?? '{}' };
+}
+
+/** One of the ads booked in an Endcapt slot today (their files' URLs are already absolute), or none. */
+async function loadSlot(slotUrl: string): Promise<Ad | undefined> {
+  const r = await fetch(slotUrl);
+  if (!r.ok) throw new Error(`${slotUrl}: HTTP ${r.status}`);
+  return pickAd(await r.json(), Math.random());
 }
 
 const CSS = `
@@ -54,12 +60,14 @@ class CuelayVideo extends HTMLElement {
 
   connectedCallback(): void {
     if (this.stop) return;
-    const tag = this.getAttribute('tag');
-    if (!tag) return this.say('ad not shown: no tag attribute');
+    const tag = this.getAttribute('tag'), slot = this.getAttribute('slot');
+    if (!tag && !slot) return this.say('ad not shown: no tag or slot attribute');
+    const at = (url: string) => new URL(url, location.href).href;
+    const load = slot ? () => loadSlot(at(slot)) : () => loadAd(at(tag!));
     const shadow = this.shadowRoot ?? this.attachShadow({ mode: 'open' });
     shadow.replaceChildren(Object.assign(document.createElement('style'), { textContent: CSS }));
     this.stop = () => {}; // mounting
-    this.mount(shadow, new URL(tag, location.href).href).catch(e => this.say(`ad not shown: ${e instanceof Error ? e.message : e}`));
+    this.mount(shadow, load).catch(e => this.say(`ad not shown: ${e instanceof Error ? e.message : e}`));
   }
 
   disconnectedCallback(): void { this.stop?.(); this.stop = undefined; }
@@ -71,9 +79,10 @@ class CuelayVideo extends HTMLElement {
     navigator.sendBeacon?.(new URL(`px/v-${name.split(' ')[0]}`, location.href));
   }
 
-  private async mount(shadow: ShadowRoot, tagUrl: string): Promise<void> {
-    const ad = await loadAd(tagUrl);
+  private async mount(shadow: ShadowRoot, load: () => Promise<Ad | undefined>): Promise<void> {
+    const ad = await load();
     if (!this.stop) return; // removed while loading
+    if (!ad) return this.say('ad not shown: nothing booked');
     const { width: W, height: H } = ad.creative.frame;
 
     const box = shadow.appendChild(document.createElement('div'));
