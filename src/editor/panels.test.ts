@@ -220,6 +220,34 @@ test('several selected layers are counted, not edited, and can be lined up', () 
   expect(new Set(tops).size).toBe(1);
 });
 
+test("a shrink's panels show the shrink and a colour per panel; locked-only says why nothing arranges", () => {
+  const p = three();
+  p.creative.events.push({ id: 'shrink-1', type: 'shrink', at: 0, duration: 5, scale: 0.6, corner: 'top-left', fallback: 'skip', layout: 'corner' });
+  p.creative.layers = p.creative.layers.map(l => (l.id === 'box-2' ? { ...l, band: 'vertical' as const, timing: { event: 'shrink-1' } }
+    : l.id === 'image-3' ? { ...l, band: 'horizontal' as const, timing: { event: 'shrink-1' }, style: { fill: '#475569' } } : l));
+  const arrange = () => root.querySelectorAll('.properties [data-action^="align-"], .properties [data-action^="distribute-"]').length;
+  const title = () => $('.properties .props-title').textContent!.trim();
+  mount(p, ['box-2', 'image-3']);
+  expect(title()).toBe('Shrink 1 panels');
+  expect(arrange()).toBe(0);
+  expect(field('scale').value).toBe('60'); // the shrink's own fields
+  expect(field('layout').querySelector('[selected]')!.getAttribute('value')).toBe('corner'); // happy-dom's .value lags the property binding
+  const colours = [...root.querySelectorAll<HTMLInputElement>('.properties input[type=color]')];
+  expect(colours.map(c => [c.closest('label')!.textContent!.trim(), c.dataset.field, c.value])).toEqual([
+    ['Side', 'fill-box-2', hex(p.creative.layers.find(l => l.id === 'box-2')!.style.fill)], ['Bottom', 'fill-image-3', '#475569'],
+  ]);
+  colours[0].value = '#ff0000';
+  colours[0].dispatchEvent(new Event('change'));
+  expect(store.state.creative.layers.find(l => l.id === 'box-2')!.style.fill).toBe('#ff0000');
+  expect(store.version).toBe(1); // one undo step
+  mount({ ...p, locked: ['text-1'] }, ['box-2', 'text-1']);
+  expect(arrange()).toBe(0);
+  expect($('.properties [data-field="arrange-none"]').textContent).toMatch(/Locked layers and panels stay where they are/);
+  mount(p, ['box-2', 'text-1']); // one layer can still move: the buttons stay
+  expect(arrange()).toBe(8);
+});
+const hex = (c?: string) => (c && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : '#000000');
+
 test('X change commits one step', () => {
   mount(three(), ['box-2']);
   expect([field('x').value, field('y').value, field('width').value, field('height').value]).toEqual(['220', '120', '200', '120']);

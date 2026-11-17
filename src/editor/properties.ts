@@ -3,7 +3,7 @@
 import { html, nothing, type TemplateResult } from 'lit-html';
 import { keyed } from 'lit-html/directives/keyed.js';
 import { live } from 'lit-html/directives/live.js';
-import { PRESETS, type BandLayout, type Box, type BoxStyle, type Content, type Corner, type Fallback, type Layer, type Pin, type PlayerEvent, type TextStyle } from '../creative/creative';
+import { PRESETS, type BandLayout, type BandPiece, type Box, type BoxStyle, type Content, type Corner, type Fallback, type Layer, type Pin, type PlayerEvent, type TextStyle } from '../creative/creative';
 import { CURATED } from '../fonts/catalogue';
 import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
@@ -28,6 +28,7 @@ const LAYOUTS: readonly (readonly [BandLayout, string])[] = [['vertical', 'Side 
 const CORNERS: readonly (readonly [Corner, string])[] = [['top-left', 'Top left'], ['top-right', 'Top right'], ['bottom-left', 'Bottom left'], ['bottom-right', 'Bottom right']];
 const FALLBACKS: readonly (readonly [Fallback, string])[] = [['showAnyway', 'Show layers anyway over the full video'], ['skip', 'Skip this part']];
 const DEFAULT_FILL = '#2563eb';
+const PANEL_NAMES: Record<BandPiece, string> = { vertical: 'Side', horizontal: 'Bottom', corner: 'Corner' };
 type Card = Extract<Content, { kind: 'card' }>;
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
@@ -117,7 +118,8 @@ function textControls(s: TextStyle, text: (s: Partial<TextStyle>) => void, align
 
 const eventLabel = (e: PlayerEvent): string => `With ${eventName(e)}`;
 
-function eventPanel(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResult {
+/** The event's own fields (when, how far, which corner, the squeezeback layout): its panel, and its panels' view. */
+function eventFields(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResult {
   /** Commits the change, or returns why the event can't be like that (an overlap, past the end). */
   const set = (f: (e: PlayerEvent) => PlayerEvent): string | void => {
     const r = updateEvent(p, e.id, f);
@@ -125,9 +127,7 @@ function eventPanel(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResult
     on.commit(() => r);
   };
   const bound = p.creative.layers.filter(l => 'event' in l.timing && l.timing.event === e.id);
-  return html`
-    <h2 class="props-title"><span>${eventName(e)}</span></h2>
-    ${section('Player event', html`
+  return section('Player event', html`
       ${e.type === 'extend' ? number('by', 'Adds (s)', e.by, { min: 0.1, max: 30, step: 0.1 }, n => set(x => (x.type === 'extend' ? { ...x, by: n } : x))) : html`
         <div class="pair">
           ${number('at', 'At (s)', e.at, { min: 0, step: 0.1 }, n => set(x => (x.type === 'extend' ? x : { ...x, at: n })))}
@@ -141,7 +141,19 @@ function eventPanel(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResult
           if (x.type !== 'shrink') return x;
           const { transition: _, ...rest } = x;
           return n ? { ...rest, transition: n } : rest; // 0 jumps, as a shrink without one does
-        }))}`}`)}
+        }))}`}`);
+}
+
+function eventPanel(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResult {
+  const set = (f: (e: PlayerEvent) => PlayerEvent): string | void => {
+    const r = updateEvent(p, e.id, f);
+    if ('error' in r) return r.error;
+    on.commit(() => r);
+  };
+  const bound = p.creative.layers.filter(l => 'event' in l.timing && l.timing.event === e.id);
+  return html`
+    <h2 class="props-title"><span>${eventName(e)}</span></h2>
+    ${eventFields(p, e, on)}
     ${section('If the player refuses', select('fallback', 'Fallback', e.fallback, FALLBACKS, v => set(x => ({ ...x, fallback: v as Fallback }))))}
     ${section('Layers shown with it', bound.length
       ? html`<ul class="bound">${bound.map(l => html`<li>${l.name}</li>`)}</ul>`
@@ -309,8 +321,31 @@ export function properties(p: Project, ui: Ui, on: PanelEvents): TemplateResult 
     const arrange = (action: string, label: string, glyph: string, f: (q: Project) => Project, disabled = false) => html`
       <button data-action=${action} aria-label=${label} title=${label} ?disabled=${disabled} @click=${() => on.commit(f)}>${glyph}</button>`;
     const few = selected.length < 3;
+    const title = html`<h2 class="props-title"><span>${group ? `${group.name} · ${count}` : `${count} selected`}</span></h2>`;
+    // A shrink's panels (what adding a squeezeback selects): the shrink's own fields and a colour per panel.
+    const shrinkOf = (l: Layer) => (l.band && 'event' in l.timing ? p.creative.events.find(e => e.id === (l.timing as { event: string }).event) : undefined);
+    const shrink = shrinkOf(selected[0]);
+    if (shrink?.type === 'shrink' && selected.every(l => shrinkOf(l) === shrink)) {
+      const layout = shrink.layout ?? 'vertical';
+      const panels = selected.filter(l => l.band !== 'corner' || layout === 'corner'); // the corner has no size in the other layouts
+      return html`
+        <h2 class="props-title"><span>${eventName(shrink)} panels</span></h2>
+        ${eventFields(p, shrink, on)}
+        ${section('Colours', panels.map(l => color(`fill-${l.id}`, PANEL_NAMES[l.band!], l.style.fill ?? '',
+          v => on.commit(q => updateLayer(q, l.id, x => ({ ...x, style: { ...x.style, fill: v } }))))))}`;
+    }
+    // Align and distribute leave out panels (their shrink places them) and locked layers: with nothing else, say so.
+    if (selected.every(l => l.band || p.locked?.includes(l.id))) {
+      const shrinks = [...new Set(selected.flatMap(l => {
+        const e = l.band && 'event' in l.timing ? p.creative.events.find(x => x.id === (l.timing as { event: string }).event) : undefined;
+        return e ? [eventName(e)] : [];
+      }))];
+      return html`${title}<p class="note" data-field="arrange-none">${selected.every(l => l.band)
+        ? `These are the panels around the shrunk video: ${shrinks.join(' and ') || 'their shrink'} places them, so there is nothing to arrange. Select one panel to style it, or the shrink to change their layout.`
+        : 'Locked layers and panels stay where they are, so there is nothing to arrange.'}</p>`;
+    }
     return html`
-      <h2 class="props-title"><span>${group ? `${group.name} · ${count}` : `${count} selected`}</span></h2>
+      ${title}
       ${section('Arrange', html`
         <div class="arrange">
           ${arrange('align-left', 'Align left edges', '⇤', q => alignLayers(q, ids, 'left'))}
