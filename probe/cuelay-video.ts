@@ -4,6 +4,7 @@
 // does (src/editor/preview.ts), so every event and fallback behaves as in a real player. Its Shadow DOM keeps the
 // page's CSS out of the ad and the ad's out of the page.
 // Prototype: it fires a `cuelay` event per beacon (detail: the line) and sends px/v-<name> to the dev server.
+import { withVars } from '../src/creative/ad-parameters';
 import { parseCreative, type Creative } from '../src/creative/creative';
 import { FakePlayer } from '../src/protocol/fake-player';
 import type { Dimensions } from '../src/protocol/messages';
@@ -46,6 +47,10 @@ const VIEW_SECONDS = 2;
 
 class CuelayVideo extends HTMLElement {
   private stop: (() => void) | undefined;
+  /** The page's values for the creative's {variables}, over the tag's own (its defaults, e.g. for a signed-out
+   *  shopper). Filled in this browser as text, so a logged-in shopper's name never leaves the page. Read when
+   *  the ad starts: set it before then, e.g. right after the element. */
+  vars: Record<string, string> = {};
 
   connectedCallback(): void {
     if (this.stop) return;
@@ -163,7 +168,7 @@ class CuelayVideo extends HTMLElement {
 
     video.src = ad.videoUrl;
     await session.start();
-    await player.init(ad.adParameters, ad.clickThrough);
+    await player.init(withVars(ad.adParameters, this.vars), ad.clickThrough);
     await player.startCreative();
     this.beacon('loaded');
     io.observe(this);

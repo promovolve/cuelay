@@ -1,4 +1,4 @@
-import { parseAdParameters } from './ad-parameters';
+import { parseAdParameters, withVars } from './ad-parameters';
 
 test('reads skipOffset', () => {
   expect(parseAdParameters('{"skipOffset":7}')).toEqual({ skipOffset: 7 });
@@ -15,4 +15,11 @@ test('vars: plain names with string values; anything else is dropped', () => {
   expect(parseAdParameters('{"vars":[1]}')).toEqual({});
   expect(parseAdParameters('{"vars":"x"}')).toEqual({});
   expect(Object.hasOwn(parseAdParameters('{"vars":{"__proto__":"x"}}').vars!, '__proto__')).toBe(true);
+});
+
+test("a page's variables go over the tag's, which stay as defaults", () => {
+  const tag = '{"skipOffset":5,"vars":{"name":"お客様","price":"¥980"}}';
+  expect(parseAdParameters(withVars(tag, { name: '太郎' }))).toEqual({ skipOffset: 5, vars: { name: '太郎', price: '¥980' } });
+  expect(withVars(tag, {})).toBe(tag); // no page values: the tag as it came
+  expect(parseAdParameters(withVars('not json', { name: '太郎' }))).toEqual({ vars: { name: '太郎' } });
 });

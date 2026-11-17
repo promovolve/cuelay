@@ -45,6 +45,8 @@
   <pre id="log"></pre>
   <script type="module">
     import './cuelay-video.ts';
+    // A logged-in shopper: the shop fills the ad's {name} in this browser. Signed out, the tag's own value shows.
+    document.querySelector('cuelay-video').vars = { name: '太郎' };
     const out = document.getElementById('log');
     document.addEventListener('cuelay', e => {
       out.textContent += `${(performance.now() / 1000).toFixed(2)}s ${e.detail}\n`;

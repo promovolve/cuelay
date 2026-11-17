@@ -23,3 +23,11 @@ export function parseAdParameters(s: string): AdParameters {
   }
   return out;
 }
+
+/** The tag's AdParameters with a page's variables over the tag's own (its defaults); unchanged when the page
+ *  gives none. <cuelay-video>'s `vars`: a logged-in shopper's name filled in their browser, never sent anywhere. */
+export function withVars(adParameters: string, vars: Record<string, string>): string {
+  if (!Object.keys(vars).length) return adParameters;
+  const p = parseAdParameters(adParameters);
+  return JSON.stringify({ ...p, vars: { ...p.vars, ...vars } });
+}
