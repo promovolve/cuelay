@@ -124,6 +124,9 @@ class CuelayVideo extends HTMLElement {
     const ad = await load();
     if (!this.stop) return; // removed while loading
     if (!ad) return this.say('ad not shown: nothing booked');
+    // The QR encoder only when the ad draws a QR code: it registers itself on a global the Stage reads.
+    if (ad.creative.layers.some(l => l.content.kind === 'qr')) await import('../src/qr/main');
+    if (!this.stop) return; // removed while loading
     const { width: W, height: H } = ad.creative.frame;
 
     const box = shadow.appendChild(document.createElement('div'));
