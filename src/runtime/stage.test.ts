@@ -44,6 +44,16 @@ test('a design pixel is the frame fitted into the player (a 640×360 QR at x 402
   expect(el('t1').style.width).toBe(`calc(${c.layers[0].box.width} * var(--u, 1px))`);
 });
 
+test('in a shadow root the rules go in it too, and the font faces stay in the document', () => {
+  const shadow = root.attachShadow({ mode: 'open' });
+  const host = shadow.appendChild(document.createElement('div'));
+  const s = new Stage(fixture(), host);
+  expect(shadow.querySelector('style')?.textContent).toContain('.cuelay-stage{');
+  expect(document.head.querySelector('style')?.textContent).toContain('.cuelay-stage{');
+  s.destroy();
+  expect(shadow.querySelector('style')).toBeNull();
+});
+
 test('text is never HTML', () => {
   const c = fixture();
   const t = c.layers[0];

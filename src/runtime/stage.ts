@@ -65,6 +65,7 @@ function applyText(el: HTMLElement, s: TextStyle): void {
 export class Stage {
   private readonly container: HTMLElement;
   private readonly sheet: HTMLStyleElement;
+  private scoped: HTMLStyleElement | undefined;
   private readonly els = new Map<string, HTMLElement>();
   private readonly phases = new Map<string, Phase>();
   private readonly dismissed = new Set<string>();
@@ -80,6 +81,9 @@ export class Stage {
     const faces = creative.fonts.map(f => `@font-face{font-family:${JSON.stringify(f.family)};src:url(${JSON.stringify(f.src)})${f.weights ? `;font-weight:${f.weights[0]} ${f.weights[1]}` : ''}}`);
     this.sheet.textContent = [STAGE_CSS, ...faces].join('\n');
     document.head.appendChild(this.sheet);
+    // Drawn in a shadow root (<cuelay-video>), the rules must be in it too; @font-face only works in the document.
+    const scope = root.getRootNode();
+    if (typeof ShadowRoot !== 'undefined' && scope instanceof ShadowRoot) this.scoped = scope.appendChild(this.sheet.cloneNode(true) as HTMLStyleElement);
     this.container = document.createElement('div');
     this.container.className = 'cuelay-stage';
     // One design pixel in this player: the frame fitted inside the stage. 1px at the design size, so a 640×360
@@ -152,6 +156,7 @@ export class Stage {
   destroy(): void {
     this.container.remove();
     this.sheet.remove();
+    this.scoped?.remove();
     this.els.clear();
   }
 
