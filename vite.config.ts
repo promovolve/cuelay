@@ -24,7 +24,9 @@ const VASTS = readdirSync(ROOT + 'probe').filter(f => f.endsWith('.xml')).map(f 
 // `import js from 'virtual:<id>'`: `entry` as one minified IIFE (no chunks, no imports), for the export to
 // inline into overlay.html (§6.2: one small bundle). Two of them: the runtime, and the QR encoder (a
 // separate script so ads without a QR code do not carry it).
-const bundle = (id: string, entry: string, name: string, keepLegal = false): Plugin => ({
+// Every exported overlay.html carries these bundles, so each starts with Cuelay's licence notice.
+const notice = (what: string) => `/*! Cuelay ${what} | Apache License 2.0 | https://www.apache.org/licenses/LICENSE-2.0 */\n`;
+const bundle = (id: string, entry: string, name: string, what: string, keepLegal = false): Plugin => ({
   name: id,
   resolveId: source => (source === `virtual:${id}` ? `\0${id}` : undefined),
   async load(loaded) {
@@ -44,12 +46,12 @@ const bundle = (id: string, entry: string, name: string, keepLegal = false): Plu
     });
     const chunks = (Array.isArray(out) ? out : [out]).flatMap(o => ('output' in o ? o.output : [])).filter(c => c.type === 'chunk');
     if (chunks.length !== 1) throw new Error(`${id} build gave ${chunks.length} chunks, want 1`);
-    return `export default ${JSON.stringify(chunks[0].code)}`;
+    return `export default ${JSON.stringify(notice(what) + chunks[0].code)}`;
   },
 });
 const bundles = (): Plugin[] => [
-  bundle('cuelay-runtime', 'src/runtime/main.ts', 'cuelay'),
-  bundle('cuelay-qr', 'src/qr/main.ts', 'cuelayQrBundle', true),
+  bundle('cuelay-runtime', 'src/runtime/main.ts', 'cuelay', 'overlay runtime'),
+  bundle('cuelay-qr', 'src/qr/main.ts', 'cuelayQrBundle', 'QR code drawing', true),
 ];
 
 const TYPES: Record<string, string> = { '.xml': 'application/xml', '.html': 'text/html', '.txt': 'text/plain', '.png': 'image/png', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };

@@ -1,0 +1,13 @@
+Cuelay
+Copyright 2026 The Cuelay Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It includes third-party software and fonts under their own licences:
+
+- QR Code generator library (TypeScript), Copyright (c) Project Nayuki, MIT License
+  (src/qr/qrcodegen.ts; its notice is kept in every exported overlay that draws a QR code)
+- lit-html, BSD-3-Clause (the editor)
+- harfbuzzjs, MIT License (font subsetting in the editor)
+- The curated fonts in src/fonts/files/, SIL Open Font License 1.1 (each licence next to its font,
+  and next to every subset an export writes)
