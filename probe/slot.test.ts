@@ -1,5 +1,5 @@
 import { fixture } from '../src/creative/fixture';
-import { pickAd } from './slot';
+import { nextIndex, parseScreenState, pickAd } from './slot';
 
 const ad = (video: string, over: Record<string, unknown> = {}) => ({
   booking: video, video, clickThrough: 'https://brand.example/', adParameters: '{"skipOffset":5}', creative: fixture(), ...over,
@@ -11,6 +11,7 @@ test('picks one of the booked ads by the random number', () => {
   expect(pickAd(json, 0.99)?.videoUrl).toBe('https://cdn.example/b.mp4');
   expect(pickAd(json, 0)).toEqual({
     videoUrl: 'https://cdn.example/a.mp4', creative: fixture(), clickThrough: 'https://brand.example/', adParameters: '{"skipOffset":5}',
+    booking: 'https://cdn.example/a.mp4',
   });
 });
 
@@ -34,4 +35,28 @@ test('a click-through that is not http(s) is dropped', () => {
 test('JSON that is not a slot is refused', () => {
   expect(() => pickAd({ error: 'no such slot' }, 0)).toThrow(/^slot: /);
   expect(() => pickAd(null, 0)).toThrow(/^slot: /);
+});
+
+const booked = (booking: string) => ({ ...pickAd({ ads: [ad(`https://cdn.example/${booking}.mp4`, { booking })] }, 0)! });
+
+test('pickAd keeps the booking id', () => {
+  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { booking: 'b1' })] }, 0)?.booking).toBe('b1');
+});
+
+test('nextIndex follows the booking that was playing', () => {
+  const ads = [booked('a'), booked('b'), booked('c')];
+  expect(nextIndex([], undefined)).toBe(-1);
+  expect(nextIndex(ads, 'a')).toBe(1);
+  expect(nextIndex(ads, 'c')).toBe(0);
+  expect(nextIndex(ads, 'gone')).toBe(0);
+  expect(nextIndex(ads, undefined)).toBe(0);
+});
+
+test('parseScreenState skips a bad ad and keeps the rest', () => {
+  const s = parseScreenState({ slot: 's', until: '2026-11-22T00:00:00+09:00', ads: [ad('https://cdn.example/a.mp4'), ad('javascript:x')] });
+  expect(s.ads.map(a => a.videoUrl)).toEqual(['https://cdn.example/a.mp4']);
+  expect(s.until).toBe('2026-11-22T00:00:00+09:00');
+  expect(s.skipped).toHaveLength(1);
+  expect(() => parseScreenState({ ads: [] })).toThrow(/^screen: /);
+  expect(() => parseScreenState({ until: 'x' })).toThrow(/^screen: /);
 });

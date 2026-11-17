@@ -10,7 +10,7 @@ import { FakePlayer } from '../src/protocol/fake-player';
 import type { Dimensions } from '../src/protocol/messages';
 import { SimidSession } from '../src/protocol/session';
 import { mountOverlay } from '../src/runtime/overlay';
-import { pickAd, type Ad } from './slot';
+import { nextIndex, pickAd, type Ad } from './slot';
 
 /** The ad from an exported tag: the VAST's MP4 and click-through, the creative JSON inside its overlay.html. */
 async function loadAd(tagUrl: string): Promise<Ad> {
@@ -57,20 +57,59 @@ class CuelayVideo extends HTMLElement {
    *  shopper). Filled in this browser as text, so a logged-in shopper's name never leaves the page. Read when
    *  the ad starts: set it before then, e.g. right after the element. */
   vars: Record<string, string> = {};
+  private list: Ad[] | undefined;
+  private looping = false; // an ad of the playlist is up, or one is about to be
+  private last: string | undefined; // the booking last played from the playlist
+
+  /** A store screen's ads, played in turn for ever (tag and slot are then ignored): each to its end, then the next
+   *  after it. A new list takes over when the ad playing ends; set while idle, it starts at once. No sound button
+   *  and no Replay: nobody taps a store screen. */
+  get playlist(): Ad[] | undefined { return this.list; }
+  set playlist(ads: Ad[] | undefined) {
+    this.list = ads;
+    if (ads && this.isConnected && !this.looping) { this.last = undefined; this.advance(); }
+  }
 
   connectedCallback(): void {
     if (this.stop) return;
+    if (this.list) { this.shadow(); this.advance(); return; }
     const tag = this.getAttribute('tag'), slot = this.getAttribute('slot');
     if (!tag && !slot) return this.say('ad not shown: no tag or slot attribute');
     const at = (url: string) => new URL(url, location.href).href;
     const load = slot ? () => loadSlot(at(slot)) : () => loadAd(at(tag!));
-    const shadow = this.shadowRoot ?? this.attachShadow({ mode: 'open' });
-    shadow.replaceChildren(Object.assign(document.createElement('style'), { textContent: CSS }));
+    const shadow = this.shadow();
     this.stop = () => {}; // mounting
     this.mount(shadow, load).catch(e => this.say(`ad not shown: ${e instanceof Error ? e.message : e}`));
   }
 
-  disconnectedCallback(): void { this.stop?.(); this.stop = undefined; }
+  disconnectedCallback(): void { this.stop?.(); this.stop = undefined; this.looping = false; }
+
+  private shadow(): ShadowRoot {
+    const shadow = this.shadowRoot ?? this.attachShadow({ mode: 'open' });
+    shadow.replaceChildren(Object.assign(document.createElement('style'), { textContent: CSS }));
+    return shadow;
+  }
+
+  /** The playlist's next ad, or idle when the list is empty. A bad ad is skipped after a second, so a list where
+   *  every ad fails can't spin. */
+  private advance(): void {
+    this.stop?.();
+    this.stop = undefined;
+    const ads = this.list ?? [];
+    const i = nextIndex(ads, this.last);
+    this.looping = i >= 0 && this.isConnected;
+    if (!this.looping) return;
+    const ad = ads[i];
+    this.last = ad.booking;
+    const skip = (why: unknown) => {
+      this.say(`ad skipped: ${why instanceof Error ? why.message : why}`);
+      this.stop?.();
+      this.stop = () => {}; // waiting
+      setTimeout(() => { if (this.looping) this.advance(); }, 1000);
+    };
+    this.stop = () => {}; // mounting
+    this.mount(this.shadowRoot ?? this.shadow(), async () => ad, { onEnd: () => this.advance(), onError: skip }).catch(skip);
+  }
 
   private say(line: string): void { this.dispatchEvent(new CustomEvent('cuelay', { detail: line, bubbles: true })); }
 
@@ -79,7 +118,9 @@ class CuelayVideo extends HTMLElement {
     navigator.sendBeacon?.(new URL(`px/v-${name.split(' ')[0]}`, location.href));
   }
 
-  private async mount(shadow: ShadowRoot, load: () => Promise<Ad | undefined>): Promise<void> {
+  private async mount(
+    shadow: ShadowRoot, load: () => Promise<Ad | undefined>, loop?: { onEnd: () => void; onError: (why: unknown) => void },
+  ): Promise<void> {
     const ad = await load();
     if (!this.stop) return; // removed while loading
     if (!ad) return this.say('ad not shown: nothing booked');
@@ -94,7 +135,8 @@ class CuelayVideo extends HTMLElement {
     video.preload = 'auto';
     const root = box.appendChild(document.createElement('div'));
     root.className = 'overlay';
-    const sound = box.appendChild(document.createElement('button'));
+    const sound = document.createElement('button');
+    if (!loop) box.appendChild(sound);
     sound.className = 'sound';
     sound.textContent = '🔇 Tap for sound';
 
@@ -112,6 +154,7 @@ class CuelayVideo extends HTMLElement {
       over = true;
       video.pause();
       this.beacon('complete');
+      if (loop) return queueMicrotask(loop.onEnd);
       const again = box.appendChild(document.createElement('button'));
       again.className = 'replay';
       again.textContent = '↻ Replay';
@@ -146,6 +189,7 @@ class CuelayVideo extends HTMLElement {
     });
 
     sound.onclick = () => { soundOn = true; video.muted = false; sound.remove(); this.beacon('unmute'); };
+    if (loop) video.addEventListener('error', () => { if (!over) { over = true; loop.onError('the video did not load'); } });
     video.addEventListener('timeupdate', () => player.timeupdate(video.currentTime));
     video.addEventListener('play', () => player.notify('Media:play'));
     video.addEventListener('pause', () => player.notify('Media:pause'));
