@@ -112,7 +112,7 @@ export default defineConfig({
   plugins: process.env.HTTP ? [probeVast(), ...bundles()] : [basicSsl(), probeVast(), ...bundles()],
   base: './', // the built probe works under any bucket prefix
   define: { __BUILD__: JSON.stringify(BUILD) },
-  build: { rollupOptions: { input: { probe: 'probe/index.html', creative: 'probe/creative.html', overlay: 'probe/overlay.html', shop: 'probe/shop.html', editor: 'editor/index.html' } } },
+  build: { rollupOptions: { input: { probe: 'probe/index.html', creative: 'probe/creative.html', overlay: 'probe/overlay.html', shop: 'probe/shop.html', screen: 'probe/screen.html', editor: 'editor/index.html' } } },
   // CORS for the VAST is set by probeVast; Vite's own `*` would break IMA's credentialed fetch.
   server: { cors: false },
   // Tests run lit-html's development build (it checks templates); its one-line notice about that is noise.

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Endcapt screen</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; color: #eee; font: 16px system-ui, sans-serif; }
+    /* The ad fills the screen, letterboxed to its own shape. */
+    cuelay-video { position: fixed; inset: 0; margin: auto; max-width: 100vw; max-height: 100vh; aspect-ratio: 16 / 9; }
+    form { position: fixed; inset: 0; margin: auto; width: 20rem; height: max-content; display: grid; gap: .75rem; }
+    form[hidden] { display: none; }
+    input, button { font: inherit; padding: .5rem .75rem; border-radius: 6px; border: 1px solid #555; }
+    input { background: #111; color: #fff; letter-spacing: .1em; text-transform: uppercase; }
+    output { min-height: 1.5em; color: #f88; }
+  </style>
+</head>
+<body>
+  <!-- A store screen: open as screen.html?market=<Endcapt origin>, pair once with the operator's code
+       (python -m endcapt screen SLOT), then it plays the slot's ads in turn, pushed by Endcapt. -->
+  <form id="pair" hidden>
+    <strong>Endcapt screen</strong>
+    <label>Pairing code <input id="code" autocomplete="off" placeholder="XXXX-XXXX" required /></label>
+    <button>Pair</button>
+    <output id="message"></output>
+  </form>
+  <cuelay-video></cuelay-video>
+  <script type="module" src="./screen.ts"></script>
+</body>
+</html>
