@@ -129,8 +129,8 @@ export function moveLayers(p: Project, all: string[], dx: number, dy: number): P
 
 /** A group loses its deleted layers, and goes with its last one. */
 export function deleteLayers(p: Project, ids: string[]): Project {
-  const scan = p.creative.events.find(e => e.type === 'scanned' && ids.includes(e.qr));
-  if (scan) p = deleteEvent(p, scan.id); // its QR code goes, so its member scan and the reply layers go too
+  // its QR code goes, so its member scan and the reply layers go too (one scan per shape: maybe several)
+  for (const scan of p.creative.events.filter(e => e.type === 'scanned' && ids.includes(e.qr))) p = deleteEvent(p, scan.id);
   const groups = p.groups.some(g => g.layers.some(l => ids.includes(l)))
     ? p.groups.map(g => ({ ...g, layers: g.layers.filter(l => !ids.includes(l)) })).filter(g => g.layers.length)
     : p.groups;
@@ -157,10 +157,10 @@ export const toggleLocked = (p: Project, id: string): Project => toggle(p, 'lock
 export function shippedCreative(p: Project): Creative {
   let hidden = p.hidden ?? [];
   // A hidden QR code ships without its member scan, and so without the reply layers.
-  const scan = p.creative.events.find(e => e.type === 'scanned' && hidden.includes(e.qr));
-  if (scan) {
-    hidden = [...hidden, ...p.creative.layers.filter(l => 'event' in l.timing && l.timing.event === scan.id).map(l => l.id)];
-    p = { ...p, creative: { ...p.creative, events: p.creative.events.filter(e => e !== scan) } };
+  const scans = p.creative.events.filter(e => e.type === 'scanned' && hidden.includes(e.qr)).map(e => e.id);
+  if (scans.length) {
+    hidden = [...hidden, ...p.creative.layers.filter(l => 'event' in l.timing && scans.includes(l.timing.event)).map(l => l.id)];
+    p = { ...p, creative: { ...p.creative, events: p.creative.events.filter(e => !scans.includes(e.id)) } };
   }
   return hidden.length ? { ...p.creative, layers: p.creative.layers.filter(l => !hidden.includes(l.id) && !(l.inBand && hidden.includes(l.inBand))) } : p.creative;
 }
@@ -310,7 +310,7 @@ export function setMemberScan(p: Project, qr: string, on: boolean): { project: P
 const own = (e: PlayerEvent): Orientation | undefined => (e.type === 'scanned' ? undefined : e.orientation);
 
 /** Why the ad's member scans can't all be: two that can play in the same ad (one per shape). */
-function scanClash(p: Project): string | undefined {
+export function scanClash(p: Project): string | undefined {
   const c = p.creative;
   const scans = c.events.filter((e): e is Extract<PlayerEvent, { type: 'scanned' }> => e.type === 'scanned');
   const clash = scans.find((s, i) => scans.slice(0, i).some(o => together(shapeOf(c, o), shapeOf(c, s))));
@@ -378,6 +378,13 @@ function addBand(p: Project, shrink: Extract<PlayerEvent, { type: 'shrink' }>, p
 
 const synced = (p: Project): Project => ({ ...p, creative: syncBands(p.creative) });
 const dropBand = ({ band: _, inBand: __, ...l }: Layer): Layer => l;
+/** A layer that now follows an event or a band: it takes that shape, so carries none of its own. */
+const following = ({ orientation: _, ...l }: Layer): Layer => l;
+/** A layer let go of what it followed: out of its band, and still for the shape it showed in. */
+function freed(p: Project, l: Layer): Layer {
+  const shape = shapeOf(p.creative, l);
+  return shape ? { ...dropBand(l), orientation: shape } : dropBand(l);
+}
 
 /**
  * Shows a layer in a band: bound to the band's shrink, its box fitted inside the band's (synced) box, which is
@@ -388,7 +395,7 @@ export function placeInBand(p: Project, layerId: string, bandId: string): Projec
   const b = p.creative.layers.find(x => x.id === bandId);
   if (!l || !b?.band || l.band || l.content.kind === 'marquee' || !('event' in b.timing) || !hasPlace(p.creative, b)) return p;
   const box = fitInBand(l.box, b.box);
-  return synced(updateLayer(p, layerId, x => ({ ...x, box, inBand: bandId, timing: { event: (b.timing as { event: string }).event } })));
+  return synced(updateLayer(p, layerId, x => ({ ...following(x), box, inBand: bandId, timing: { event: (b.timing as { event: string }).event } })));
 }
 
 /**
@@ -443,7 +450,7 @@ export function deleteEvent(p: Project, id: string): Project {
     const q = synced({ ...p, creative: { ...p.creative, events: p.creative.events.filter(x => x !== e) } });
     return replies.length ? deleteLayers(q, replies) : q;
   }
-  const layers = p.creative.layers.map(l => ('event' in l.timing && l.timing.event === id ? { ...dropBand(l), timing: eventWindow(p, e) } : l));
+  const layers = p.creative.layers.map(l => ('event' in l.timing && l.timing.event === id ? { ...freed(p, l), timing: eventWindow(p, e) } : l));
   return synced({ ...p, creative: { ...p.creative, layers, events: p.creative.events.filter(x => x !== e) } });
 }
 
@@ -453,16 +460,16 @@ export function setTiming(p: Project, id: string, t: { in: number; out: number }
   // Floored: in a 29.97 s video the last start is 29.8, so that out (29.9) is still inside it.
   const start = Math.max(0, Math.min(tenth(t.in), Math.floor((duration - 0.1) * 10 + 1e-6) / 10));
   const out = Math.max(tenth(start + 0.1), Math.min(tenth(t.out), duration));
-  return synced(updateLayer(p, id, l => ({ ...dropBand(l), timing: { in: start, out } })));
+  return synced(updateLayer(p, id, l => ({ ...freed(p, l), timing: { in: start, out } })));
 }
 
 /** Binds a layer to an event, or (null) puts a bound layer back on the timeline where its event is. */
 export function bindLayer(p: Project, id: string, eventId: string | null): Project {
   const event = (x: string) => p.creative.events.find(e => e.id === x);
   return synced(updateLayer(p, id, l => {
-    if (eventId !== null) return l.content.kind === 'marquee' || !event(eventId) ? l : { ...dropBand(l), timing: { event: eventId } };
+    if (eventId !== null) return l.content.kind === 'marquee' || !event(eventId) ? l : { ...following(dropBand(l)), timing: { event: eventId } };
     const e = 'event' in l.timing ? event(l.timing.event) : undefined;
-    return e ? { ...dropBand(l), timing: eventWindow(p, e) } : l;
+    return e ? { ...freed(p, l), timing: eventWindow(p, e) } : l;
   }));
 }
 

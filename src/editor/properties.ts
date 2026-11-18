@@ -8,7 +8,7 @@ import { CURATED } from '../fonts/catalogue';
 import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
 import { bandsOf, hasPlace } from '../creative/bands';
-import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, placeInBand, setBox, setLayout, setMemberScan, setOrientation, updateEvent, updateLayer } from './actions';
+import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, placeInBand, scanClash, setBox, setLayout, setMemberScan, setOrientation, updateEvent, updateLayer } from './actions';
 import { follows, shapeOf } from '../creative/orientation';
 import { SHAPE_NAMES } from './canvas';
 import type { Ui } from './app';
@@ -148,12 +148,8 @@ const eventLabel = (e: PlayerEvent): string => (e.type === 'scanned' ? 'When a m
 
 /** A QR layer's member scan: the reply a store screen shows when a retailer's member scans this code. */
 function memberScan(p: Project, l: Layer, on: PanelEvents): TemplateResult {
-  const scan = p.creative.events.find(e => e.type === 'scanned');
-  const mine = scan?.qr === l.id ? scan : undefined;
-  if (scan && !mine) {
-    const owner = p.creative.layers.find(x => x.id === scan.qr)?.name ?? scan.qr;
-    return section('Member scan', html`<p class="props-hint">${owner} replies to member scans: an ad has one</p>`);
-  }
+  // One member scan per shape: a QR code that would clash with another's is refused with the reason.
+  const mine = p.creative.events.find((e): e is Extract<PlayerEvent, { type: 'scanned' }> => e.type === 'scanned' && e.qr === l.id);
   const turn = (e: Event): void => {
     const r = setMemberScan(p, l.id, (control(e) as HTMLInputElement).checked);
     if ('error' in r) on.refuse?.(r.error); else on.commit(() => r.project);
@@ -260,7 +256,12 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
           // a band cannot be in a band
           // (one the layout leaves out is offered only to the layer already in it, so the select shows it)
           ...(l.band ? [] : bandsOf(p.creative, e.id).filter(b => hasPlace(p.creative, b) || b.id === l.inBand).map(b => [`band:${b.id}`, `In ${b.name}`] as const))])],
-        v => on.commit(q => (v.startsWith('band:') ? placeInBand(q, l.id, v.slice(5)) : bindLayer(q, l.id, v || null))))}
+        v => {
+          const q = v.startsWith('band:') ? placeInBand(p, l.id, v.slice(5)) : bindLayer(p, l.id, v || null);
+          const clash = scanClash(q); // a QR code with a member scan, now in a shape another scan's QR shows in
+          if (clash) return clash;
+          on.commit(() => q);
+        })}
       ${inBand ? html`<p class="props-hint">${hasPlace(p.creative, inBand)
         ? `Shown with ${inBand.name}: revealed and clipped with it`
         : `In ${inBand.name}, which ${eventName(p.creative.events.find(e => 'event' in inBand.timing && e.id === inBand.timing.event)!)}'s layout leaves out: choose Three pieces to show it`}</p>` : nothing}

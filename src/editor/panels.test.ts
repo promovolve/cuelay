@@ -5,7 +5,7 @@ import { properties } from './properties';
 import '../qr/main'; // the encoder the editor installs in app.ts, for the QR panel
 import { qrFor } from '../qr/draw';
 import { plainSnapshot } from '../vast/fixtures';
-import { addEvent, addLayer, addSqueezeback, addTag, eventName, bindLayer, placeInBand, setLayout, setMemberScan, updateLayer } from './actions';
+import { addEvent, addLayer, addSqueezeback, addTag, eventName, bindLayer, placeInBand, setLayout, setMemberScan, setOrientation, updateLayer } from './actions';
 import { mountApp } from './app';
 import { Store } from './store';
 import type { Ui } from './app';
@@ -1177,5 +1177,34 @@ describe('Shown in', () => {
     if ('error' in scanned) throw new Error(scanned.error);
     mount(scanned.project, [], scanned.id);
     expect(has('orientation')).toBe(false);
+  });
+});
+
+describe('member scans, one per shape (final review)', () => {
+  const ok = <T,>(r: T | { error: string }): T => { if (r && typeof r === 'object' && 'error' in r) throw new Error(r.error); return r as T; };
+  const scans = () => store.state.creative.events.filter(e => e.type === 'scanned');
+
+  test("a second QR code can turn on its own member scan when the two never play together, and is refused when they do", () => {
+    let p = addLayer(addLayer(three(), 'qr').project, 'qr').project;
+    p = ok(setMemberScan(p, 'qr-4', true)).project;
+    mount(p, ['qr-5']);
+    change('member-scan', true);
+    expect(refused).toEqual([expect.stringMatching(/already replies to member scans$/)]);
+    expect(scans()).toHaveLength(1);
+    p = ok(setOrientation(ok(setOrientation(p, 'qr-4', 'landscape')), 'qr-5', 'portrait'));
+    mount(p, ['qr-5']);
+    change('member-scan', true);
+    expect(scans().map(e => e.type === 'scanned' && e.qr)).toEqual(['qr-4', 'qr-5']);
+  });
+
+  test('binding a QR code into a member-scan clash is refused on the field', () => {
+    let p = addLayer(addLayer(three(), 'qr').project, 'qr').project;
+    p = ok(setOrientation(ok(setOrientation(p, 'qr-4', 'landscape')), 'qr-5', 'portrait'));
+    p = ok(setMemberScan(ok(setMemberScan(p, 'qr-4', true)).project, 'qr-5', true)).project;
+    const pause = ok(addEvent(p, 'pause', 10));
+    mount(pause.project, ['qr-5']);
+    change('timing', pause.id);
+    expect(errorOf('timing')).toMatch(/already replies to member scans$/);
+    expect(store.version).toBe(0);
   });
 });

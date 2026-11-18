@@ -1,6 +1,6 @@
 import {
   addAsset, addEvent, addLayer, addSqueezeback, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventProblem, eventWindow, moveLayers, placeInBand, reorder, setMemberScan,
-  setBox, setLayout, setOrientation, setReference, setTiming, updateEvent, updateLayer,
+  scanClash, setBox, setLayout, setOrientation, setReference, setTiming, updateEvent, updateLayer,
   addTag, deleteTag, setBaseUrl, updateTag, eventName, alignLayers, distributeLayers, toggleHidden, toggleLocked, shippedCreative,
 } from './actions';
 
@@ -759,5 +759,59 @@ describe('landscape and portrait', () => {
     p = made(setOrientation(made(setOrientation(p, q1, 'landscape')), q2, 'portrait'));
     expect(made(setMemberScan(p, q2, true)).project.creative.events.filter(e => e.type === 'scanned')).toHaveLength(2);
     expect(setOrientation(made(setMemberScan(p, q2, true)).project, q2, undefined)).toEqual({ error: expect.stringMatching(/already replies to member scans$/) });
+  });
+});
+
+describe('landscape and portrait: the file stays valid (final review)', () => {
+  const video = () => setReference(emptyProject(), { name: 'v', width: 1000, height: 500, duration: 30 });
+  const made = <T,>(r: T | { error: string }): T => { if (r && typeof r === 'object' && 'error' in r) throw new Error(r.error); return r as T; };
+  const valid = (p: Project) => expect(() => parseCreative(JSON.parse(JSON.stringify(p.creative)))).not.toThrow();
+  const L = (p: Project, id: string) => p.creative.layers.find(l => l.id === id)!;
+
+  test('a marked layer bound to an event, or put in a band, follows it and drops its own mark', () => {
+    const sq = made(addSqueezeback(video(), 5));
+    const t = addLayer(sq.project, 'text');
+    const marked = made(setOrientation(t.project, t.id, 'portrait'));
+    const bound = bindLayer(marked, t.id, sq.id);
+    expect('orientation' in L(bound, t.id)).toBe(false);
+    valid(bound);
+    const inBand = placeInBand(marked, t.id, sq.layers[0]);
+    expect('orientation' in L(inBand, t.id)).toBe(false);
+    valid(inBand);
+  });
+
+  /** QR 1 bound to a landscape pause with a member scan; QR 2 portrait only with one. */
+  function twoScans() {
+    const pause = made(addEvent(video(), 'pause', 5, 'landscape'));
+    let p = addLayer(addLayer(pause.project, 'qr').project, 'qr').project;
+    const [q1, q2] = p.creative.layers.map(l => l.id);
+    p = bindLayer(p, q1, pause.id);
+    p = made(setOrientation(p, q2, 'portrait'));
+    p = made(setMemberScan(made(setMemberScan(p, q1, true)).project, q2, true)).project;
+    return { p, q1, q2, pause: pause.id };
+  }
+
+  test('deleting or hiding both QR codes takes both member scans', () => {
+    const { p, q1, q2 } = twoScans();
+    const gone = deleteLayers(p, [q1, q2]);
+    expect(gone.creative.events.filter(e => e.type === 'scanned')).toHaveLength(0);
+    valid(gone);
+    const hidden = toggleHidden(toggleHidden(p, q1), q2);
+    expect(shippedCreative(hidden).events.filter(e => e.type === 'scanned')).toHaveLength(0);
+  });
+
+  test('a layer freed from its event keeps the shape it showed in', () => {
+    const { p, q1, pause } = twoScans();
+    for (const q of [bindLayer(p, q1, null), setTiming(p, q1, { in: 1, out: 4 }), deleteEvent(p, pause)]) {
+      expect(L(q, q1).orientation).toBe('landscape');
+      valid(q);
+    }
+  });
+
+  test('scanClash names a QR code bound into a clash', () => {
+    const { p, q2 } = twoScans();
+    const free = made(addEvent(p, 'mute', 20));
+    expect(scanClash(bindLayer(free.project, q2, free.id))).toMatch(/already replies to member scans$/);
+    expect(scanClash(p)).toBeUndefined();
   });
 });
