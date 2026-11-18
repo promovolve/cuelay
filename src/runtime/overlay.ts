@@ -2,6 +2,7 @@
 import { parseAdParameters } from '../creative/ad-parameters';
 import { parseCreative, type Creative, type Layer } from '../creative/creative';
 import { fillVariables } from '../creative/variables';
+import { forOrientation, playerShape } from '../creative/orientation';
 import type { InitArgs } from '../protocol/messages';
 import type { SessionHandlers, SimidSession } from '../protocol/session';
 import { PlayerTrack } from './player-track';
@@ -111,7 +112,8 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void; scanned()
   const session: SimidSession = opts.connect({
     init: args => {
       const params = parseAdParameters(args.creativeData.adParameters);
-      const c = fillVariables(parseCreative(opts.read()), params.vars ?? {});
+      // The player's shape, once, at start: what is for the other shape is dropped for the whole ad.
+      const c = forOrientation(fillVariables(parseCreative(opts.read()), params.vars ?? {}), playerShape(args.environmentData?.videoDimensions));
       creative = c;
       init = args;
       stage = new Stage(c, opts.root, { click, answer, log: line => session.log(line) }, { clickThrough: args.creativeData.clickThruUrl });

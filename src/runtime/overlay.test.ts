@@ -318,3 +318,23 @@ test("the tag's variables fill the overlay's text", async () => {
   expect((await plain.player.init('{}')).type).toBe('resolve');
   expect(plain.root.textContent).toContain('Now {price}');
 });
+
+describe('the player shape, at start', () => {
+  const twoShapes = () => {
+    const c = fixture();
+    c.layers = [{ ...c.layers[0], id: 'wide', timing: { in: 0, out: 30 }, orientation: 'landscape' }, { ...c.layers[0], id: 'tall', timing: { in: 0, out: 30 }, orientation: 'portrait' }];
+    return c;
+  };
+  const drawn = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('[data-layer]')].map(e => e.dataset.layer);
+  const env = (width: number, height: number) => ({ env: { videoDimensions: { x: 0, y: 0, width, height } } }) as Partial<FakePlayerOptions>;
+
+  test('a portrait player gets the portrait ad', async () => {
+    expect(drawn((await started(twoShapes(), env(360, 640))).root)).toEqual(['tall']);
+  });
+  test('a landscape player gets the landscape ad', async () => {
+    expect(drawn((await started(twoShapes())).root)).toEqual(['wide']);
+  });
+  test('a player that reports no size is landscape', async () => {
+    expect(drawn((await started(twoShapes(), env(0, 0))).root)).toEqual(['wide']);
+  });
+});
