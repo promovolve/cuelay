@@ -6,6 +6,11 @@ test("a tag's variables go into AdParameters with the skip offset", () => {
   const ad = new DOMParser().parseFromString(xml, 'text/xml').getElementsByTagName('AdParameters')[0];
   expect(JSON.parse(ad.textContent!)).toEqual({ skipOffset: 5, vars: { price: '¥980 ]]> <x>' } });
 });
+test('an answer link goes into AdParameters; none, no key', () => {
+  const answers = 'https://brand.example/a?choice={choice}';
+  expect(tagAdParameters(tag({ answers }))).toEqual({ skipOffset: 5, answers });
+  expect('answers' in tagAdParameters(tag())).toBe(false);
+});
 test('no variables, no vars', () => {
   expect(tagAdParameters(tag({ variables: {} }))).toEqual({ skipOffset: 5 });
   expect(tagAdParameters(tag())).toEqual({ skipOffset: 5 });

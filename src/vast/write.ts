@@ -22,6 +22,7 @@ export function tagAdParameters(tag: Tag): AdParameters {
   return {
     ...(skipOffset === undefined ? {} : { skipOffset }),
     ...(tag.variables && Object.keys(tag.variables).length ? { vars: tag.variables } : {}),
+    ...(tag.answers ? { answers: tag.answers } : {}),
   };
 }
 

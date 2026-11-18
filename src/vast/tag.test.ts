@@ -72,6 +72,13 @@ describe('parseTag', () => {
     ['a VPAID-framework video', o => { o.snapshot.linear.mediaFiles[0].attrs.apiFramework = 'vpaid'; }, /^t\.snapshot\.linear\.mediaFiles\[0\]/],
     ['a media file with no type', o => { delete o.snapshot.linear.mediaFiles[0].attrs.type; }, /^t\.snapshot\.linear\.mediaFiles\[0\]/],
   ];
+  test('an answer link is kept when usable, refused with the reason otherwise', () => {
+    const link = 'https://brand.example/a?card={card}&choice={choice}';
+    expect(parseTag(changed(o => { o.answers = link; }), 't').answers).toBe(link);
+    expect(() => parseTag(changed(o => { o.answers = 'https://brand.example/a'; }), 't')).toThrow('t.answers: must contain {choice}');
+    expect(() => parseTag(changed(o => { o.answers = 'javascript:x//{choice}'; }), 't')).toThrow('t.answers: must be an http(s) URL');
+    expect(() => parseTag(changed(o => { o.answers = 3; }), 't')).toThrow('t.answers: must be a string');
+  });
   test('an agency click-through may start with a macro', () => {
     for (const u of ['[CLICK]https://brand.example/a', '%%CLICK_URL_UNESC%%https://brand.example/a', 'HTTPS://brand.example/a'])
       expect(parseTag(changed(o => { o.snapshot.linear.clickThrough = u; }), 't').snapshot.linear.clickThrough).toBe(u);

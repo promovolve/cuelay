@@ -7,7 +7,26 @@ export type AdParameters = {
   skipOffset?: number;
   /** The tag's text variables: `{name}` in the creative's strings becomes the value, as text. */
   vars?: Record<string, string>;
+  /** The answer link: loaded once when a viewer answers a question card, `{card}` and `{choice}` filled in. */
+  answers?: string;
 };
+
+/** A question card's answer: `choice` counted from 0, or `skip`. */
+export type Answer = { card: string; choice: number | 'skip' };
+
+/** Why `s` can't be an answer link (https, or http for localhost; holds `{choice}`), or undefined when it can. */
+export function answerLinkProblem(s: string): string | undefined {
+  let u: URL;
+  try { u = new URL(s); } catch { return 'must be an http(s) URL'; }
+  const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) return 'must be an http(s) URL';
+  return s.includes('{choice}') ? undefined : 'must contain {choice}';
+}
+
+/** The link to load for `a`: `{choice}` its number counted from 1 (or `skip`), `{card}` the card id, both encoded. */
+export const fillAnswerLink = (link: string, a: Answer): string =>
+  link.replaceAll('{card}', encodeURIComponent(a.card))
+    .replaceAll('{choice}', encodeURIComponent(a.choice === 'skip' ? 'skip' : String(a.choice + 1)));
 
 export function parseAdParameters(s: string): AdParameters {
   let v: unknown;
@@ -21,6 +40,7 @@ export function parseAdParameters(s: string): AdParameters {
     const vars = Object.fromEntries(Object.entries(o.vars).filter(([k, x]) => NAME.test(k) && typeof x === 'string')) as Record<string, string>;
     if (Object.keys(vars).length) out.vars = vars;
   }
+  if (typeof o.answers === 'string' && !answerLinkProblem(o.answers)) out.answers = o.answers;
   return out;
 }
 

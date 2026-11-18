@@ -3,6 +3,7 @@
 import runtime from 'virtual:cuelay-runtime';
 import { CreativeError, parseCreative, type Creative } from '../creative/creative';
 import { isHttpUrl } from '../protocol/messages';
+import { answerLinkProblem } from '../creative/ad-parameters';
 import qrJs from 'virtual:cuelay-qr';
 import { clickUrl } from '../runtime/qr';
 import { encodeQr } from '../qr/qrcodegen';
@@ -55,6 +56,8 @@ export function exportBundle(i: ExportInput, runtimeJs: string = runtime, qrScri
     if (ids.has(t.id)) throw new ExportError(`tags[${n}].id: duplicate "${t.id}"`);
     ids.add(t.id);
     if (t.clickThrough !== undefined && !isHttpUrl(t.clickThrough)) throw new ExportError(`tags[${n}].clickThrough: must be an http(s) URL`);
+    const why = t.answers === undefined ? undefined : answerLinkProblem(t.answers);
+    if (why) throw new ExportError(`tags[${n}].answers: ${why}`);
     t.extraImpressions.forEach((u, k) => { if (!isHttpUrl(u)) throw new ExportError(`tags[${n}].extraImpressions[${k}]: must be an http(s) URL`); });
   });
 

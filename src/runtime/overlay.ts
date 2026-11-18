@@ -1,5 +1,5 @@
 // Wires the creative, the stage, the clock and the Player track to a SIMID session.
-import { parseAdParameters } from '../creative/ad-parameters';
+import { parseAdParameters, type Answer } from '../creative/ad-parameters';
 import { parseCreative, type Creative, type Layer } from '../creative/creative';
 import { fillVariables } from '../creative/variables';
 import { forOrientation, playerShape } from '../creative/orientation';
@@ -11,7 +11,7 @@ import { Stage } from './stage';
 import { MediaClock } from './timing';
 
 /** A brand-lift answer: the card and the choice, nothing that identifies the viewer. */
-export type Answer = { card: string; choice: number | 'skip' };
+export type { Answer };
 
 export type OverlayOptions = {
   root: HTMLElement;

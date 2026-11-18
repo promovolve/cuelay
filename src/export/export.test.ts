@@ -41,6 +41,7 @@ describe('rejects', () => {
   test('query in base', () => bad({ baseUrl: 'https://cdn.example/c/?x=1' }, /baseUrl/));
   test('missing asset', () => bad({ assets: new Map() }, /assets\/logo\.png/));
   test('javascript click-through', () => bad({ tags: [tag('a', { clickThrough: 'javascript:alert(1)' })] }, /tags\[0\]\.clickThrough/));
+  test('answer link without {choice}', () => bad({ tags: [tag('a', { answers: 'https://x/a' })] }, /tags\[0\]\.answers: must contain \{choice\}/));
   test('bad extra impression', () => bad({ tags: [tag('a', { extraImpressions: ['//x'] })] }, /tags\[0\]\.extraImpressions\[0\]/));
   test('invalid creative', () => bad({ creative: { ...fixture(), version: 2 } as never }, /version/));
   test('relative src outside assets/', () => {

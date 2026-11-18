@@ -1,4 +1,4 @@
-import { parseAdParameters, withVars } from './ad-parameters';
+import { answerLinkProblem, fillAnswerLink, parseAdParameters, withVars } from './ad-parameters';
 
 test('reads skipOffset', () => {
   expect(parseAdParameters('{"skipOffset":7}')).toEqual({ skipOffset: 7 });
@@ -22,4 +22,27 @@ test("a page's variables go over the tag's, which stay as defaults", () => {
   expect(parseAdParameters(withVars(tag, { name: '太郎' }))).toEqual({ skipOffset: 5, vars: { name: '太郎', price: '¥980' } });
   expect(withVars(tag, {})).toBe(tag); // no page values: the tag as it came
   expect(parseAdParameters(withVars('not json', { name: '太郎' }))).toEqual({ vars: { name: '太郎' } });
+});
+
+test('answers: kept when it is a usable link, dropped otherwise', () => {
+  const ok = 'https://a.example/a?card={card}&choice={choice}';
+  expect(parseAdParameters(JSON.stringify({ answers: ok })).answers).toBe(ok);
+  for (const bad of [3, 'javascript:alert(1)//{choice}', 'https://a.example/a', 'http://a.example/{choice}'])
+    expect(parseAdParameters(JSON.stringify({ answers: bad })).answers).toBeUndefined();
+  expect(parseAdParameters(JSON.stringify({ answers: 'http://localhost:8142/a?c={choice}' })).answers).toBeDefined();
+});
+test('withVars keeps the answer link', () => {
+  const answers = 'https://a.example/a?choice={choice}';
+  expect(parseAdParameters(withVars(JSON.stringify({ answers }), { name: 'Ann' })).answers).toBe(answers);
+});
+test('fillAnswerLink: the choice counted from 1, skip as is, both encoded', () => {
+  const link = 'https://a.example/a?card={card}&choice={choice}';
+  expect(fillAnswerLink(link, { card: 'card-3', choice: 0 })).toBe('https://a.example/a?card=card-3&choice=1');
+  expect(fillAnswerLink(link, { card: 'a&b #ü', choice: 'skip' })).toBe('https://a.example/a?card=a%26b%20%23%C3%BC&choice=skip');
+});
+test('answerLinkProblem says why', () => {
+  expect(answerLinkProblem('ftp://x/{choice}')).toBe('must be an http(s) URL');
+  expect(answerLinkProblem('not a url {choice}')).toBe('must be an http(s) URL');
+  expect(answerLinkProblem('https://x/a')).toBe('must contain {choice}');
+  expect(answerLinkProblem('https://x/a?c={choice}')).toBeUndefined();
 });
