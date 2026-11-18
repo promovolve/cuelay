@@ -3,7 +3,7 @@ import '../qr/main';
 import { FRAME_SIZES, mountCanvas, shownCreative } from './canvas';
 import { plainSnapshot } from '../vast/fixtures';
 import { CURATED, fontFile } from '../fonts/catalogue';
-import { addEvent, addLayer, addTag, addSqueezeback, bindLayer, placeInBand, setBox, setLayout, toggleHidden, toggleLocked, updateLayer } from './actions';
+import { addEvent, addLayer, addTag, addSqueezeback, bindLayer, placeInBand, setBox, setLayout, setMemberScan, toggleHidden, toggleLocked, updateLayer } from './actions';
 import { Store } from './store';
 import type { Ui } from './app';
 import { emptyProject, type Project } from '../project/project';
@@ -493,6 +493,22 @@ test("the canvas shows a curated font from the editor's files", () => {
   mount(p);
   const css = [...document.head.querySelectorAll('style')].map(s => s.textContent).join('');
   expect(css).toContain(`@font-face{font-family:"Inter";src:url(${JSON.stringify(fontFile(inter).href)});font-weight:100 900}`);
+});
+
+test('a reply layer shows only while its QR code, its scan or a reply layer is selected: a scan has no time', () => {
+  const made = setMemberScan(addLayer(project(), 'qr').project, 'qr-3', true);
+  if ('error' in made) throw new Error(made.error);
+  mount(bindLayer(made.project, 'box-1', made.id), { time: 1 });
+  const phase = () => host.querySelector<HTMLElement>('.cuelay-stage [data-layer="box-1"]')!.dataset.phase;
+  expect(phase()).toBe('before');
+  for (const u of [{ selection: ['qr-3'] }, { event: made.id }, { selection: ['box-1'] }]) {
+    ui = { ...ui, selection: [], event: undefined, ...u };
+    canvas.update();
+    expect(phase()).toBe('on');
+  }
+  ui = { ...ui, selection: ['text-2'], event: undefined };
+  canvas.update();
+  expect(phase()).toBe('before');
 });
 
 test('a layer bound to a Player event shows, and can be pressed, only during the event', () => {

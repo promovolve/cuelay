@@ -49,11 +49,16 @@ const bar = (id: string) => `[data-bar="${id}"]`;
 const ev = (id: string) => `[data-event="${id}"]`;
 const place = (sel: string) => [$(sel).style.left, $(sel).style.width];
 
-test('a scanned event has no drag handles: it is edited in the properties', () => {
+test('a member scan and its reply layers are chips, not bars at a time: a scan has none', () => {
   const r = setMemberScan(addLayer(project(), 'qr').project, 'qr-3', true);
   if ('error' in r) throw new Error(r.error);
-  mount(r.project);
+  mount(bindLayer(r.project, 'text-2', r.id));
+  expect($(ev(r.id)).textContent!.trim()).toBe('On scan · 5 s');
+  expect($(ev(r.id)).style.right).toBe('0px');
+  expect($(ev(r.id)).style.left).toBe('');
   expect($(ev(r.id)).querySelectorAll('[data-edge]')).toHaveLength(0);
+  const reply = $(bar('text-2'));
+  expect([reply.textContent!.trim(), reply.style.right, reply.style.left, reply.hasAttribute('data-scan')]).toEqual(['On scan', '0px', '', true]);
 });
 
 test('rows: player track first, then layers top first', () => {

@@ -23,6 +23,7 @@ const DRAG = 3; // screen px before a press becomes a drag
 const SNAP = 6; // screen px within which an edge takes the playhead's time
 const PAST = 8; // px: the least a span past the video's end is drawn with, pinned to the track's end
 const EXTEND = 48; // px: about how wide an extend's "+N s" chip is drawn, for packing lanes
+const SCAN = 96; // px: about how wide a member scan's "On scan · N s" chip is drawn
 type Gesture = {
   pointer: number; x: number;
   /** The project when the gesture began: every move is computed from it, not from the last move. */
@@ -69,6 +70,7 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
     // (a span past the end is pinned there; an extend sits at the end, about EXTEND px wide).
     const drawn = events.map(e => {
       if (e.type === 'extend') return { left: duration * k - EXTEND, right: duration * k };
+      if (e.type === 'scanned') return { left: duration * k - SCAN, right: duration * k };
       const w = eventWindow(store.state, e);
       return past(w) ? { left: Math.max(0, Math.min(w.in * k, duration * k - PAST)), right: duration * k } : { left: w.in * k, right: w.out * k };
     });
@@ -82,14 +84,15 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
     }
 
     const event = (e: PlayerEvent) => {
-      const beyond = e.type !== 'extend' && past(eventWindow(store.state, e));
+      const chip = e.type === 'extend' || e.type === 'scanned'; // no span on the track: a chip at its end
+      const beyond = !chip && past(eventWindow(store.state, e));
       return html`
-        <div class="tl-event ${e.type === 'extend' ? 'tl-extend' : ''} ${ui.event === e.id ? 'selected' : ''}" data-event=${e.id} ?data-beyond=${beyond} ?data-refused=${refusal?.id === e.id}
+        <div class="tl-event ${chip ? 'tl-extend' : ''} ${ui.event === e.id ? 'selected' : ''}" data-event=${e.id} ?data-beyond=${beyond} ?data-refused=${refusal?.id === e.id}
           role="button" tabindex="0" title=${beyond ? `${eventName(e)}: past the end of the video` : eventName(e)} aria-label=${eventName(e)}
-          style="${e.type === 'extend' ? 'right:0px' : span(eventWindow(store.state, e))};--lane:${laneOf.get(e.id)}"
+          style="${chip ? 'right:0px' : span(eventWindow(store.state, e))};--lane:${laneOf.get(e.id)}"
           @keydown=${(key: KeyboardEvent) => { if (key.key === 'Enter') selectEvent(e.id); }}>${e.type === 'extend'
             ? `+${e.by} s` // its length is set in the properties, and it sits at the end
-            : e.type === 'scanned' ? eventName(e) // edited in the properties too: a scan has no time of its own
+            : e.type === 'scanned' ? `On scan · ${e.duration} s` // a scan has no time of its own: set on its QR code
             : html`${eventName(e)}<i data-edge="in"></i><i data-edge="out"></i>`}</div>`;
     };
     /** Beside the refused event, in its lane: what stopped it. */
@@ -103,10 +106,13 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
       const t = l.timing;
       const bound = 'event' in t ? events.find(e => e.id === t.event) : undefined;
       const w = 'event' in t ? bound && eventWindow(store.state, bound) : t;
+      const selected = ui.selection.includes(l.id) ? 'selected' : '';
       return html`
         <div class="tl-row" data-row=${l.id} ?inert=${!!ui.preview}>
           <span class="tl-label" title=${l.name}>${l.name}</span>
-          <div class="tl-track">${w ? html`
+          <div class="tl-track">${bound?.type === 'scanned' ? html`
+            <div class="tl-bar ${selected}" data-bar=${l.id} data-bound data-scan style="right:0px" title="Shown on a store screen when a member scans">On scan</div>`
+            : w ? html`
             <div class="tl-bar ${ui.selection.includes(l.id) ? 'selected' : ''}" data-bar=${l.id} ?data-bound=${'event' in t} ?data-beyond=${past(w)} style=${span(w)}>
               ${'event' in t ? nothing : html`<i data-edge="in"></i><i data-edge="out"></i>`}
             </div>` : nothing}</div>

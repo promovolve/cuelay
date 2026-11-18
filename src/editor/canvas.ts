@@ -229,10 +229,19 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   }
 
   const editing = (): boolean => o.ui().frame === 'design' && !o.ui().preview;
-  /** In the editor every Player event is granted: its layers show for its window, as the timeline draws them. */
+  /** In the editor every Player event is granted: its layers show for its window, as the timeline draws them.
+   *  A member scan has no time: its reply layers show while the designer works on it (its QR code, the scan or
+   *  a reply layer selected), as a store screen shows them once someone scans. */
   const eventPhase = (id: string): Phase => {
     const e = store.state.creative.events.find(x => x.id === id);
     if (!e) return 'after';
+    if (e.type === 'scanned') {
+      const { selection, event } = o.ui();
+      const reply = (l: Layer) => 'event' in l.timing && l.timing.event === e.id;
+      const working = event === e.id || selection.includes(e.qr)
+        || store.state.creative.layers.some(l => reply(l) && selection.includes(l.id));
+      return working ? 'on' : 'before';
+    }
     const w = eventWindow(store.state, e);
     return windowPhase(o.ui().time, w.in, w.out);
   };
@@ -260,6 +269,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   function shownWhen(l: Layer): string {
     const t = l.timing;
     const e = 'event' in t ? store.state.creative.events.find(x => x.id === t.event) : undefined;
+    if (e?.type === 'scanned') return `Shown for ${seconds(e.duration)} s when a member scans`;
     const w = e ? eventWindow(store.state, e) : 'in' in t ? t : undefined;
     return w ? `Shown ${seconds(w.in)}–${seconds(w.out)} s` : 'Not shown';
   }
