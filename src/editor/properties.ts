@@ -3,12 +3,14 @@
 import { html, nothing, type TemplateResult } from 'lit-html';
 import { keyed } from 'lit-html/directives/keyed.js';
 import { live } from 'lit-html/directives/live.js';
-import { PRESETS, type BandLayout, type Box, type BoxStyle, type Content, type Corner, type Fallback, type Layer, type Pin, type PlayerEvent, type TextStyle } from '../creative/creative';
+import { PRESETS, type BandLayout, type Box, type BoxStyle, type Content, type Corner, type Fallback, type Layer, type Orientation, type Pin, type PlayerEvent, type TextStyle } from '../creative/creative';
 import { CURATED } from '../fonts/catalogue';
 import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
 import { bandsOf, hasPlace } from '../creative/bands';
-import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, placeInBand, setBox, setLayout, setMemberScan, updateEvent, updateLayer } from './actions';
+import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, placeInBand, setBox, setLayout, setMemberScan, setOrientation, updateEvent, updateLayer } from './actions';
+import { follows, shapeOf } from '../creative/orientation';
+import { SHAPE_NAMES } from './canvas';
 import type { Ui } from './app';
 import { panelOf, wholeGroup } from './groups';
 import type { PanelEvents } from './layers-panel';
@@ -89,6 +91,24 @@ function color(name: string, label: string, value: string, apply: (v: string) =>
   };
   return html`<label class="field"><span>${label}</span>
     <input type="color" data-field=${name} .value=${live(hex(value))} @input=${pick} @change=${pick}></label>`;
+}
+
+const SHAPES: Options = [['', 'Both'], ['landscape', 'Landscape only'], ['portrait', 'Portrait only']];
+/**
+ * Which players a layer or event is for, or, for what follows something (a bound layer, a band's content,
+ * a member scan), what it follows and so which shape it shows in.
+ */
+function shownIn(p: Project, x: Layer | PlayerEvent, on: PanelEvents): TemplateResult {
+  const f = follows(p.creative, x);
+  if (f || ('type' in x && x.type === 'scanned')) {
+    const shape = shapeOf(p.creative, x);
+    return html`<p class="props-hint" data-field="orientation-follows">Follows ${f ? ('box' in f ? f.name : eventName(f)) : 'its QR code'}: ${shape ? SHAPE_NAMES[shape] : 'both shapes'}</p>`;
+  }
+  return select('orientation', 'Shown in', ('orientation' in x && x.orientation) || '', SHAPES, v => {
+    const r = setOrientation(p, x.id, (v || undefined) as Orientation | undefined);
+    if ('error' in r) return r.error;
+    on.commit(() => r);
+  });
 }
 
 /** Section titles folded shut. Kept by title for the session, so a section stays folded from layer to layer. */
@@ -174,7 +194,8 @@ function eventFields(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResul
           if (x.type !== 'shrink') return x;
           const { transition: _, ...rest } = x;
           return n ? { ...rest, transition: n } : rest; // 0 jumps, as a shrink without one does
-        }))}`}`);
+        }))}`}
+      ${shownIn(p, e, on)}`);
 }
 
 function eventPanel(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResult {
@@ -248,6 +269,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
           ${number('in', 'In (s)', t.in, { min: 0, step: 0.1 }, n => (n >= t.out ? 'In must be before Out' : set(x => ({ ...x, timing: { in: n, out: t.out } }))))}
           ${number('out', 'Out (s)', t.out, { min: 0, max: p.creative.duration, step: 0.1 }, n => (n <= t.in ? 'Out must be after In' : set(x => ({ ...x, timing: { in: t.in, out: n } }))))}
         </div>`}
+      ${shownIn(p, l, on)}
       ${select('enter', 'Enter', l.enter, SAME, v => set(x => ({ ...x, enter: v as Layer['enter'] })))}
       ${select('exit', 'Exit', l.exit, SAME, v => set(x => ({ ...x, exit: v as Layer['exit'] })))}`)}
     ${c.kind === 'text' || c.kind === 'marquee' ? section(c.kind === 'text' ? 'Text' : 'Marquee', html`

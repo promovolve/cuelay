@@ -5,7 +5,7 @@ import { properties } from './properties';
 import '../qr/main'; // the encoder the editor installs in app.ts, for the QR panel
 import { qrFor } from '../qr/draw';
 import { plainSnapshot } from '../vast/fixtures';
-import { addEvent, addLayer, addSqueezeback, addTag, eventName, bindLayer, placeInBand, setLayout, updateLayer } from './actions';
+import { addEvent, addLayer, addSqueezeback, addTag, eventName, bindLayer, placeInBand, setLayout, setMemberScan, updateLayer } from './actions';
 import { mountApp } from './app';
 import { Store } from './store';
 import type { Ui } from './app';
@@ -1128,4 +1128,54 @@ test("a landscape-only squeezeback's row says so in the Layers panel, and greys 
   expect(rows()[0].hasAttribute('data-other-shape')).toBe(false);
   show({ frame: 'vertical' });
   expect(rows().map(r => r.hasAttribute('data-other-shape'))).toEqual([true, false, false, false]);
+});
+
+describe('Shown in', () => {
+  const sq = () => { const r = addSqueezeback(three(), 4); if ('error' in r) throw new Error(r.error); return r; };
+  const ev = (id: string) => store.state.creative.events.find(e => e.id === id)!;
+
+  test('a free layer can be for one shape, one undo step; Both takes the mark off', () => {
+    mount(three(), ['text-1']);
+    expect([...field<HTMLSelectElement>('orientation').options].map(o => [o.value, o.textContent])).toEqual([['', 'Both'], ['landscape', 'Landscape only'], ['portrait', 'Portrait only']]);
+    change('orientation', 'portrait');
+    expect(layer('text-1').orientation).toBe('portrait');
+    expect(store.version).toBe(1);
+    change('orientation', '');
+    expect('orientation' in layer('text-1')).toBe(false);
+  });
+
+  test("an event, and a squeezeback's panels (its shrink), can be for one shape", () => {
+    const pause = addEvent(three(), 'pause', 10);
+    if ('error' in pause) throw new Error(pause.error);
+    mount(pause.project, [], pause.id);
+    change('orientation', 'landscape');
+    expect(ev(pause.id)).toMatchObject({ orientation: 'landscape' });
+    const made = sq();
+    mount(made.project, [made.layers[0]]);
+    change('orientation', 'portrait');
+    expect(ev(made.id)).toMatchObject({ orientation: 'portrait' });
+  });
+
+  test('a shape that would overlap is refused on the field', () => {
+    const portrait = addEvent(three(), 'shrink', 4, 'portrait');
+    if ('error' in portrait) throw new Error(portrait.error);
+    const made = addSqueezeback(portrait.project, 4);
+    if ('error' in made) throw new Error(made.error);
+    mount(made.project, [], portrait.id);
+    change('orientation', '');
+    expect(errorOf('orientation')).toMatch(/^Overlaps/);
+    expect(store.version).toBe(0);
+  });
+
+  test('what follows something says what, and offers no choice', () => {
+    const made = sq();
+    const t = bindLayer(made.project, 'text-1', made.id);
+    mount(t, ['text-1']);
+    expect(has('orientation')).toBe(false);
+    expect($('.properties [data-field="orientation-follows"]').textContent).toBe(`Follows ${eventName(made.project.creative.events.find(e => e.id === made.id)!)}: Landscape only`);
+    const scanned = setMemberScan(addLayer(three(), 'qr').project, 'qr-4', true);
+    if ('error' in scanned) throw new Error(scanned.error);
+    mount(scanned.project, [], scanned.id);
+    expect(has('orientation')).toBe(false);
+  });
 });
