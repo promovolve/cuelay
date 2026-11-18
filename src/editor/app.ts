@@ -17,7 +17,7 @@ import { FetchError, snapshot as takeSnapshot, type Snapshot } from '../vast/sna
 import { tagAdParameters } from '../vast/write';
 import { addAsset, addEvent, addLayer, addSqueezeback, addTag, deleteEvent, deleteLayers, duplicateLayers, moveLayers, setBaseUrl, setBox, setReference, shippedCreative, updateLayer, updateTag } from './actions';
 import { FRAME_SIZES, MOD, mountCanvas, shownCreative } from './canvas';
-import { BOX, FULL_SCREEN, IMAGE, MARQUEE, QR, QUESTION, REDO, TEXT, UNDO } from './icons';
+import { BOX, FULL_SCREEN, IMAGE, MARQUEE, QR, PLAY, QUESTION, REDO, RESTART, STOP, TEXT, UNDO } from './icons';
 import { mountDrop } from './drop';
 import * as files from './files';
 import { groupLayers, pressSelection, ungroup } from './groups';
@@ -52,6 +52,8 @@ export type AppDeps = {
   subset?: () => Promise<Subset>;
   /** The project files this browser saved, by hash (./known.ts): opening one of them is not reviewed. */
   known?: { has(hash: string): boolean; add(hash: string): void };
+  /** Shows the preview's log of what the player did, over the canvas (main.ts: `?debug` in the URL). */
+  debug?: boolean;
 };
 
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', woff2: 'font/woff2' };
@@ -181,6 +183,14 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); // the canvas would be left full screen, uneditable
   }
   /** The preview on the whole screen: the canvas column goes full screen and the player refits to it; Esc leaves. */
+  /** The preview from the start of the video, running or not: a fresh player, a fresh log. */
+  function restartPreview(): void {
+    if (videoUrl() === null) return;
+    preview?.destroy();
+    preview = undefined;
+    setUi({ preview: true, time: 0 });
+    playPreview(0);
+  }
   function fullScreenPreview(): void {
     if (videoUrl() === null) return;
     if (!ui.preview) togglePreview();
@@ -617,9 +627,12 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
           </select>
         </div>
         <div class="group">
-          <button data-action="preview" class=${ui.preview ? 'primary' : ''} ?disabled=${videoUrl() === null}
+          <button data-action="preview" class=${ui.preview ? 'primary' : ''} aria-label=${ui.preview ? 'Stop preview' : 'Preview'} ?disabled=${videoUrl() === null}
             title=${videoUrl() === null ? 'Set a reference video to preview' : ui.preview ? 'Stop the preview' : 'Play the ad as a player would, from the playhead'}
-            @click=${togglePreview}>${ui.preview ? 'Stop preview' : 'Preview'}</button>
+            @click=${togglePreview}>${ui.preview ? STOP : PLAY}</button>
+          <button data-action="restart-preview" aria-label="Preview from the start" ?disabled=${videoUrl() === null}
+            title=${videoUrl() === null ? 'Set a reference video to preview' : 'Preview from the start of the video'}
+            @click=${restartPreview}>${RESTART}</button>
           <button data-action="preview-full-screen" aria-label="Preview full screen" ?disabled=${videoUrl() === null}
             title=${videoUrl() === null ? 'Set a reference video to preview' : 'Preview on the whole screen (Esc to leave)'}
             @click=${fullScreenPreview}>${FULL_SCREEN}</button>
@@ -641,7 +654,6 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
           <span class="build" data-field="build" title="The commit this editor was built from">${__BUILD__}</span>
         </div>
       </header>
-      ${ui.preview ? html`<ol class="preview-log" aria-label="What the player did">${previewLog.map(line => html`<li>${line}</li>`)}</ol>` : nothing}
       <main class="columns" ?inert=${behind}>
         ${p.reference || p.creative.layers.length || ui.preview ? nothing : html`
           <div class="canvas-start">
@@ -659,6 +671,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
           </div>`}
         <aside class="panel layers" aria-label="Layers" ?inert=${!!ui.preview}>${layersPanel(p, ui, panel)}${tagsList(p, ui, tagEvents)}</aside>
         <section class="canvas" aria-label="Canvas" ?data-previewing=${!!ui.preview}></section>
+        ${ui.preview && deps.debug ? html`<ol class="preview-log" aria-label="What the player did">${previewLog.map(line => html`<li>${line}</li>`)}</ol>` : nothing}
         <aside class="panel properties" aria-label="Properties" ?inert=${!!ui.preview}>${ui.tag === undefined ? properties(p, ui, panel) : tagPanel(p, ui, setup, tagEvents)}</aside>
       </main>
       ${timelineEdge()}

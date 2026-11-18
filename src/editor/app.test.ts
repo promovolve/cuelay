@@ -354,17 +354,17 @@ test('every toolbar control says what it is when hovered; the icon buttons are n
   const controls = [...root.querySelectorAll<HTMLElement>('.toolbar button, .toolbar select, .toolbar label.check')].filter(c => !c.closest('[popover]'));
   expect(controls.length).toBeGreaterThan(10);
   for (const c of controls) expect([c.dataset.action ?? c.dataset.field ?? c.textContent, c.title]).not.toContainEqual('');
-  const icons = ['undo', 'redo', 'add-text', 'add-box', 'add-image', 'add-card', 'add-marquee', 'add-qr'].map(a => $(`.toolbar [data-action="${a}"]`));
+  const icons = ['undo', 'redo', 'add-text', 'add-box', 'add-image', 'add-card', 'add-marquee', 'add-qr', 'preview', 'restart-preview', 'preview-full-screen'].map(a => $(`.toolbar [data-action="${a}"]`));
   for (const b of icons) {
     expect(b.querySelector('svg')).not.toBeNull();
     expect(b.textContent!.trim()).toBe(''); // an icon, not a word
     expect(b.getAttribute('aria-label')).toBeTruthy();
   }
-  expect(icons.map(b => b.getAttribute('aria-label'))).toEqual(['Undo', 'Redo', 'Add text', 'Add a box', 'Add an image', 'Add a question', 'Add a marquee', 'Add a QR code']);
+  expect(icons.map(b => b.getAttribute('aria-label'))).toEqual(['Undo', 'Redo', 'Add text', 'Add a box', 'Add an image', 'Add a question', 'Add a marquee', 'Add a QR code', 'Preview', 'Preview from the start', 'Preview full screen']);
   expect($('.toolbar [data-action="add-qr"]').title).toBe('Add a QR code: viewers scan it to open where a click would go');
   expect($('.toolbar [data-action="undo"]').title).toMatch(/^Undo \((⌘|Ctrl\+)Z\)$/);
   expect($('.toolbar [data-action="add-marquee"]').title).toBe('Add a marquee: text that scrolls across');
-  for (const a of ['save', 'preview']) expect($(`.toolbar [data-action="${a}"] svg`)).toBeNull(); // words where they carry meaning
+  expect($('.toolbar [data-action="save"] svg')).toBeNull(); // words where they carry meaning
 });
 
 test('zoom keys: Cmd or Ctrl with = and − step, 1 is 100%, 0 fits; not in a field, and not edits', () => {
@@ -751,6 +751,7 @@ describe('reference video', () => {
     change('[data-field="reference-url"]', 'https://cdn.example/a.mp4');
     await vi.waitFor(() => expect(app.store.state.creative.duration).toBe(20));
     expect(app.ui().time).toBe(20);
+  expect($('.preview-log')).toBeNull(); // without ?debug there is never a log
   });
 });
 
@@ -920,7 +921,7 @@ test('the timeline is resized by dragging its top edge, or with the arrow keys t
 test('preview needs a reference video, locks editing while on, and ends on exit', async () => {
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
-  mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }) });
+  mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }), debug: true });
   const preview = () => $<HTMLButtonElement>('[data-action="preview"]');
   const inert = () => ['.layers', '.properties', '.timeline-row [data-row="player"]'].map(sel => $(sel).hasAttribute('inert')); // the ruler stays live
   expect(preview().disabled).toBe(true);
@@ -964,6 +965,16 @@ test('preview needs a reference video, locks editing while on, and ends on exit'
   };
   expect(fromPlayhead(12)).toBe(12);
   expect(fromPlayhead(19.8)).toBe(0);
+
+  // Restart: from 0 wherever the playhead is, starting a preview or starting the running one over.
+  seek(12);
+  click('restart-preview');
+  expect([app.ui().preview, app.ui().time, $<HTMLVideoElement>('.canvas .cuelay-preview video').currentTime]).toEqual([true, 0, 0]);
+  seek(8);
+  click('restart-preview');
+  expect([app.ui().preview, app.ui().time, $<HTMLVideoElement>('.canvas .cuelay-preview video').currentTime]).toEqual([true, 0, 0]);
+  expect(root.querySelectorAll('.canvas .cuelay-preview')).toHaveLength(1); // the old player is gone
+  click('preview');
 
   click('preview');
   click('add-text'); // any change to the project ends the preview
@@ -1074,7 +1085,7 @@ test('a preview that ends by itself puts the Preview button back, and the playhe
   v.dispatchEvent(new Event('timeupdate'));
   v.dispatchEvent(new Event('ended'));
   await vi.waitFor(() => expect(app.ui().preview).toBe(false));
-  expect($('[data-action="preview"]').textContent).toBe('Preview');
+  expect($('[data-action="preview"]').getAttribute('aria-label')).toBe('Preview');
   expect($('.cuelay-preview')).toBeNull();
   expect($('.columns .layers').hasAttribute('inert')).toBe(false);
   expect(app.ui().time).toBe(20);
@@ -1086,7 +1097,7 @@ test('a preview that ends by itself puts the Preview button back, and the playhe
 test('the refusing-player switch reaches the preview, and the log shows what the player did', async () => {
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
-  mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }) });
+  mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }), debug: true });
   change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
   await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
   change('[data-field="add-event"]', 'extend'); // asked for as soon as the ad starts
@@ -1109,7 +1120,7 @@ test('the refusing-player switch reaches the preview, and the log shows what the
 test('a QR code turns on the member scan; Simulate a scan shows its reply; deleting the code takes the scan', async () => {
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
-  mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }) });
+  mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }), debug: true });
   change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
   await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
   expect([...$<HTMLSelectElement>('[data-field="add-event"]').options].map(o => o.value)).not.toContain('scanned');
