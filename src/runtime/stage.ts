@@ -135,9 +135,18 @@ export class Stage {
         : !b ? layerPhase(layer, t, eventPhase)
         : (this.scales.get(b.shrink.id) ?? 1) < 1 ? 'on'
         : eventPhase(b.shrink.id) === 'before' ? 'before' : 'after';
-      if (this.phases.get(layer.id) === phase) continue;
+      const was = this.phases.get(layer.id);
+      if (was === phase) continue;
       this.phases.set(layer.id, phase);
-      this.els.get(layer.id)!.dataset.phase = phase;
+      const el = this.els.get(layer.id)!;
+      if (was === 'after' && phase === 'on') {
+        // Shown again (a second scan): jump to the enter pose unanimated, so it enters as it did the first time.
+        el.style.transition = 'none';
+        el.dataset.phase = 'before';
+        void el.offsetWidth;
+        el.style.transition = '';
+      }
+      el.dataset.phase = phase;
     }
   }
 

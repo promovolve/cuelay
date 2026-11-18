@@ -89,6 +89,7 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
           style="${e.type === 'extend' ? 'right:0px' : span(eventWindow(store.state, e))};--lane:${laneOf.get(e.id)}"
           @keydown=${(key: KeyboardEvent) => { if (key.key === 'Enter') selectEvent(e.id); }}>${e.type === 'extend'
             ? `+${e.by} s` // its length is set in the properties, and it sits at the end
+            : e.type === 'scanned' ? eventName(e) // edited in the properties too: a scan has no time of its own
             : html`${eventName(e)}<i data-edge="in"></i><i data-edge="out"></i>`}</div>`;
     };
     /** Beside the refused event, in its lane: what stopped it. */

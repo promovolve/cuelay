@@ -79,6 +79,17 @@ test('update sets phases', () => {
   expect(phases(2, 'before')).toEqual(['after', 'before']);
 });
 
+test('a layer shown again enters from its enter pose, not its exit pose', () => {
+  const s = new Stage(fixture({ layers: [{ ...fixture().layers[0], timing: { event: 'x' } }] }), root);
+  s.update(0, () => 'on');
+  s.update(0, () => 'after');
+  const seen = new MutationObserver(() => {});
+  seen.observe(el('t1'), { attributeFilter: ['data-phase'], attributeOldValue: true });
+  s.update(0, () => 'on');
+  expect(seen.takeRecords().map(m => m.oldValue)).toEqual(['after', 'before']);
+  expect(el('t1').dataset.phase).toBe('on');
+});
+
 test('dismiss keeps a layer after', () => {
   const s = new Stage(fixture(), root);
   s.dismiss('t1');

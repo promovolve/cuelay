@@ -48,6 +48,19 @@ const card = (over: Partial<Layer> = {}): Layer => ({
 });
 const withPause = () => fixture({ events: [{ id: 'p', type: 'pause', at: 1, duration: 8, fallback: 'showAnyway' }], layers: [card()] });
 
+test('scanned() shows the scanned layers for their duration', async () => {
+  const c = fixture({ events: [{ id: 's', type: 'scanned', duration: 5 }] });
+  c.layers[0] = { ...c.layers[0], timing: { event: 's' } };
+  const { overlay, layer } = await started(c);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(layer('t1').dataset.phase).toBe('before');
+  overlay.scanned();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(layer('t1').dataset.phase).toBe('on');
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(layer('t1').dataset.phase).toBe('after');
+});
+
 test('invalid creative rejects init and renders nothing', async () => {
   const { player, root } = await setup({});
   expect((await player.init('{}')).type).toBe('reject');

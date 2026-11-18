@@ -49,6 +49,13 @@ const bar = (id: string) => `[data-bar="${id}"]`;
 const ev = (id: string) => `[data-event="${id}"]`;
 const place = (sel: string) => [$(sel).style.left, $(sel).style.width];
 
+test('a scanned event has no drag handles: it is edited in the properties', () => {
+  const r = addEvent(project(), 'scanned', 0);
+  if ('error' in r) throw new Error(r.error);
+  mount(r.project);
+  expect($(ev(r.id)).querySelectorAll('[data-edge]')).toHaveLength(0);
+});
+
 test('rows: player track first, then layers top first', () => {
   const r = addEvent(project(), 'extend', 0);
   if ('error' in r) throw new Error(r.error);
