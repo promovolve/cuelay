@@ -2,7 +2,8 @@
 // by the runtime's Stage (one render path); this file adds the backdrop, the selection overlay and the
 // pointer gestures. A gesture is one undo step: the first move commits, the rest replace.
 import { html, nothing, render } from 'lit-html';
-import type { Box, Corner, Creative, Layer, PlayerEvent } from '../creative/creative';
+import type { Box, Corner, Creative, Layer, Orientation, PlayerEvent } from '../creative/creative';
+import { forOrientation, playerShape, shapeOf } from '../creative/orientation';
 import { hasPlace } from '../creative/bands';
 import { fontFile, type CuratedFont } from '../fonts/catalogue';
 import { usedFonts } from '../fonts/export-fonts';
@@ -24,6 +25,11 @@ export const FRAME_SIZES: Record<Exclude<FrameSize, 'design'>, { width: number; 
   fullscreen: { width: 1920, height: 1080, label: 'Fullscreen' },
   vertical: { width: 360, height: 640, label: 'Vertical' },
 };
+
+/** Which viewer the canvas shows at a frame size: undefined on Design, which shows everything to edit. */
+export const viewShape = (frame: FrameSize): Orientation | undefined => (frame === 'design' ? undefined : playerShape(FRAME_SIZES[frame]));
+/** How a shape is named on the canvas, in the panels and on the timeline. */
+export const SHAPE_NAMES: Record<Orientation, string> = { landscape: 'Landscape only', portrait: 'Portrait only' };
 
 export type CanvasOptions = {
   store: Store<Project>;
@@ -140,6 +146,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   let drawn: Creative | undefined;
   let drawnHidden: string[] | undefined;
   let drawnClick: string | undefined;
+  let drawnViewer: Orientation | undefined;
   let scale = 1;
   /** Zoomed or panned; fitted to the canvas when not. Editor-only, never saved; a new frame size fits again. */
   let view: View | undefined;
@@ -296,20 +303,30 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     // per-layer update; add one there if a creative with many images makes dragging stutter.
     const tag = tagInView(p, ui);
     const clickThrough = tag && tagClickThrough(tag);
-    if (drawn !== p.creative || drawnHidden !== p.hidden || drawnClick !== clickThrough) {
+    // Another frame size shows one viewer's ad: what is for the other shape is not drawn, nor played.
+    const viewer = viewShape(ui.frame);
+    const shipped = shippedCreative(p); // hidden layers are not drawn
+    const shown = viewer ? forOrientation(shipped, viewer) : shipped;
+    if (drawn !== p.creative || drawnHidden !== p.hidden || drawnClick !== clickThrough || drawnViewer !== viewer) {
       stage?.destroy();
-      stage = new Stage(shownCreative(shippedCreative(p), o.assetUrl), stageRoot, {}, { clickThrough }); // hidden layers are not drawn
+      stage = new Stage(shownCreative(shown, o.assetUrl), stageRoot, {}, { clickThrough });
       drawn = p.creative;
       drawnHidden = p.hidden;
       drawnClick = clickThrough;
+      drawnViewer = viewer;
     }
     // The video eases over a shrink's transitions, which run past its window: the bands follow its scale.
     const scales = new Map<string, number>();
-    for (const e of p.creative.events) if (e.type === 'shrink') { const s = shrinkScaleAt(e, ui.time); scales.set(e.id, s); stage!.video(e.id, s); }
+    for (const e of shown.events) if (e.type === 'shrink') { const s = shrinkScaleAt(e, ui.time); scales.set(e.id, s); stage!.video(e.id, s); }
     stage!.update(ui.time, eventPhase);
 
     const selected = editing() ? p.creative.layers.filter(l => ui.selection.includes(l.id)) : [];
     const ghosts = new Set(selected.filter(l => !visible(l)).map(l => l.id));
+    /** What a selected layer's outline says: when it shows, if not now, and the one shape it is for. */
+    const note = (l: Layer): string => {
+      const shape = l.band ? undefined : shapeOf(p.creative, l); // a squeezeback's panels: their shrink's badge says it, once
+      return [ghosts.has(l.id) ? shownWhen(l) : '', shape ? SHAPE_NAMES[shape] : ''].filter(Boolean).join(' · ');
+    };
     const typed = editing() ? p.creative.layers.find(l => l.id === typing) : undefined;
     const words = typed?.content.kind === 'text' ? typed.content : undefined;
     if (!words) typing = undefined;
@@ -320,10 +337,10 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     for (const l of p.creative.layers) if (l.content.kind === 'card') stage!.thank(l.id, !!ui.thanks && selected.includes(l));
 
     // What the player is doing at the playhead (granted, as in the editor): a shrink moves the video.
-    const playing = ui.preview ? [] : p.creative.events.filter(e => e.type !== 'extend' && (eventPhase(e.id) === 'on' || shrunkNow(e)));
+    const playing = ui.preview ? [] : shown.events.filter(e => e.type !== 'extend' && (eventPhase(e.id) === 'on' || shrunkNow(e)));
     const shrink = playing.find(e => e.type === 'shrink');
     shrinkOn = shrink?.type === 'shrink' ? shrink : undefined;
-    const eased = ui.preview ? undefined : p.creative.events.find((e): e is Extract<PlayerEvent, { type: 'shrink' }> => e.type === 'shrink' && (scales.get(e.id) ?? 1) < 1);
+    const eased = ui.preview ? undefined : shown.events.find((e): e is Extract<PlayerEvent, { type: 'shrink' }> => e.type === 'shrink' && (scales.get(e.id) ?? 1) < 1);
     const r = eased && shrunk(size, scales.get(eased.id)!, eased.corner);
     Object.assign(video.style, r ? { left: `${r.x}px`, top: `${r.y}px`, width: `${r.width}px`, height: `${r.height}px` } : { left: '', top: '', width: '', height: '' });
     video.toggleAttribute('data-shrunk', !!r && editing()); // the edge is editing chrome, as the outlines are
@@ -332,7 +349,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
         <div class="cuelay-outline" data-selected=${l.id} ?data-ghost=${ghosts.has(l.id)} ?data-locked=${!!p.locked?.includes(l.id)}
           style="left:${l.box.x}px;top:${l.box.y}px;width:${l.box.width}px;height:${l.box.height}px">
           ${selected.length === 1 && pressable(l) && !l.band ? HANDLES.map(h => html`<i data-handle=${h}></i>`) : nothing}
-          ${ghosts.has(l.id) ? html`<span class="cuelay-when">${shownWhen(l)}</span>` : nothing}
+          ${note(l) ? html`<span class="cuelay-when">${note(l)}</span>` : nothing}
         </div>`)}
       ${!editing() ? nothing : p.creative.layers.filter(l => l.band && !p.hidden?.includes(l.id) && placed(l) && visible(l)).map(l => html`
         <span class="cuelay-band-name" style="left:${l.box.x}px;top:${l.box.y}px">${l.name}</span>`)}

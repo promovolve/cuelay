@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import '../qr/main';
-import { FRAME_SIZES, mountCanvas, shownCreative } from './canvas';
+import { FRAME_SIZES, mountCanvas, shownCreative, viewShape } from './canvas';
 import { plainSnapshot } from '../vast/fixtures';
 import { CURATED, fontFile } from '../fonts/catalogue';
 import { addEvent, addLayer, addTag, addSqueezeback, bindLayer, placeInBand, setBox, setLayout, setMemberScan, toggleHidden, toggleLocked, updateLayer } from './actions';
@@ -861,5 +861,33 @@ describe('zoom and pan', () => {
     ui = { ...ui, frame: Object.keys(FRAME_SIZES)[0] as Ui['frame'] };
     canvas.update();
     expect(zoomBtn('fit').hasAttribute('data-fit')).toBe(true);
+  });
+});
+
+describe('landscape and portrait', () => {
+  const at = (time: number, over: Partial<Ui> = {}) => { ui = { ...ui, time, ...over }; canvas.update(); };
+  const backdrop = () => host.querySelector<HTMLVideoElement>('.cuelay-backdrop')!;
+  const squeezeback = () => { const r = addSqueezeback(project(), 5); if ('error' in r) throw new Error(r.error); return r; };
+
+  test('the frame size says which viewer the canvas shows; Design shows everything', () => {
+    expect(viewShape('design')).toBeUndefined();
+    expect(viewShape('vertical')).toBe('portrait');
+    for (const f of ['small', 'large', 'fullscreen'] as const) expect(viewShape(f)).toBe('landscape');
+  });
+
+  test('Vertical leaves a landscape squeezeback out: no panels, the video stays whole', () => {
+    mount(squeezeback().project);
+    at(6, { frame: 'vertical' });
+    expect(host.querySelectorAll('.cuelay-layer[data-band]')).toHaveLength(0);
+    expect([backdrop().style.left, backdrop().style.width]).toEqual(['', '']);
+    expect(host.querySelector('.cuelay-player')).toBeNull();
+    at(6, { frame: 'large' });
+    expect(host.querySelectorAll('.cuelay-layer[data-band]').length).toBeGreaterThan(0);
+  });
+
+  test('on Design, a selected layer for one shape says so', () => {
+    const p = updateLayer(project(), 'text-2', l => ({ ...l, orientation: 'portrait' }));
+    mount(p, { selection: ['text-2'] });
+    expect(host.querySelector('[data-selected="text-2"] .cuelay-when')?.textContent).toContain('Portrait only');
   });
 });
