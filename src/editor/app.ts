@@ -563,6 +563,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   const panel: PanelEvents = {
     select: ids => setUi({ selection: ids }),
     commit: f => store.commit(f),
+    amend: f => store.replace(f),
     replaceImage: id => run(() => replaceImage(id))(),
     refuse: message => setUi({ error: message }),
     showThanks: thanks => setUi({ thanks }),

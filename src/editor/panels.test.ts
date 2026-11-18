@@ -39,6 +39,7 @@ function mount(p = three(), selection: string[] = [], event?: string): void {
   const on: PanelEvents = {
     select: ids => { ui = { ...ui, selection: ids }; draw(); },
     commit: f => store.commit(f),
+    amend: f => store.replace(f),
     replaceImage: id => { replaced.push(id); },
     refuse: message => { refused.push(message); },
     showThanks: on => show({ thanks: on }),
@@ -342,6 +343,18 @@ test('box style', () => {
   expect('fill' in layer('box-2').style).toBe(false);
   change('fill-on', true);
   expect(layer('box-2').style.fill).toMatch(/^#[0-9a-f]{6}$/);
+});
+
+test('a colour shows as it is picked, and one pick is one undo step', () => {
+  mount(three(), ['box-2']);
+  const el = field('fill');
+  for (const c of ['#110000', '#220000', '#330000']) { el.value = c; el.dispatchEvent(new Event('input', { bubbles: true })); }
+  expect(layer('box-2').style.fill).toBe('#330000'); // before the picker closes
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+  expect(layer('box-2').style.fill).toBe('#330000');
+  store.undo();
+  expect(layer('box-2').style.fill).toBe('#2563eb');
+  expect(store.canUndo).toBe(false);
 });
 
 test('text', () => {

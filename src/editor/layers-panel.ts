@@ -13,6 +13,8 @@ export type PanelEvents = {
   select(ids: string[]): void;
   /** One undo step. */
   commit(f: (p: Project) => Project): void;
+  /** Amends the last undo step instead: a colour being picked. */
+  amend?(f: (p: Project) => Project): void;
   /** Pick another image for an image layer (the app owns the file dialog and the assets). */
   replaceImage?(id: string): void;
   /** Why a change was not made, for the banner. */

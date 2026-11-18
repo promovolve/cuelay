@@ -1,5 +1,5 @@
 // The properties panel (§6.1): one layer or one Player event at a time. Every field commits on `change`
-// (one undo step per edit, never per keystroke). A value that is not taken is put back, and the field says why.
+// (one undo step per edit, never per keystroke); a colour also shows as it is picked, amending that one step. A value that is not taken is put back, and the field says why.
 import { html, nothing, type TemplateResult } from 'lit-html';
 import { keyed } from 'lit-html/directives/keyed.js';
 import { live } from 'lit-html/directives/live.js';
@@ -78,9 +78,18 @@ function select(name: string, label: string, value: string, options: Options, ap
 // (rgba(), a name) shows as black here and is kept until changed; add an alpha/text field if that matters.
 const hex = (c: string): string =>
   /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : /^#[0-9a-f]{3}$/i.test(c) ? `#${[...c.slice(1)].map(x => x + x).join('')}`.toLowerCase() : '#000000';
+/** While true, the panel's commits amend the last step: a colour shown live as it is picked is one undo step. */
+let amending = false;
+/** Shown as it is picked (`input`), not when the picker closes (`change`): the first value commits, the rest amend it. */
 function color(name: string, label: string, value: string, apply: (v: string) => void): TemplateResult {
+  const pick = (e: Event): void => {
+    const el = control(e);
+    amending = 'picking' in el.dataset;
+    if (e.type === 'input') el.dataset.picking = ''; else delete el.dataset.picking;
+    try { apply(el.value); } finally { amending = false; }
+  };
   return html`<label class="field"><span>${label}</span>
-    <input type="color" data-field=${name} .value=${live(hex(value))} @change=${(e: Event) => apply(control(e).value)}></label>`;
+    <input type="color" data-field=${name} .value=${live(hex(value))} @input=${pick} @change=${pick}></label>`;
 }
 
 /** Section titles folded shut. Kept by title for the session, so a section stays folded from layer to layer. */
@@ -335,7 +344,8 @@ function qrNote(p: Project, l: Layer, ui: Ui): TemplateResult {
     ${'modules' in r && px < 4 ? html`<p class="note">Small modules are hard to scan from a sofa: make the layer bigger or the URL shorter</p>` : nothing}`;
 }
 
-export function properties(p: Project, ui: Ui, on: PanelEvents): TemplateResult {
+export function properties(p: Project, ui: Ui, events: PanelEvents): TemplateResult {
+  const on: PanelEvents = { ...events, commit: f => (amending && events.amend ? events.amend(f) : events.commit(f)) };
   const event = p.creative.events.find(e => e.id === ui.event);
   if (event) return html`${keyed(event.id, eventPanel(p, event, on))}`;
   const selected = p.creative.layers.filter(l => ui.selection.includes(l.id));
