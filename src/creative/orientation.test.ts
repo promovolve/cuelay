@@ -1,0 +1,45 @@
+import type { Creative, Layer, PlayerEvent } from './creative';
+import { fixture } from './fixture';
+import { forOrientation, playerShape, shapeOf, together } from './orientation';
+
+const text = (id: string, over: Partial<Layer> = {}): Layer => ({ ...fixture().layers[0], id, ...over });
+const shrink = (over: Partial<PlayerEvent> = {}): PlayerEvent =>
+  ({ id: 's1', type: 'shrink', at: 5, duration: 3, scale: 0.6, corner: 'top-left', layout: 'vertical', fallback: 'skip', ...over }) as PlayerEvent;
+const ids = (c: Creative) => [...c.layers.map(l => l.id), ...c.events.map(e => e.id)];
+
+test('a player taller than wide is portrait; anything else, or no size, is landscape', () => {
+  expect(playerShape({ width: 360, height: 640 })).toBe('portrait');
+  for (const d of [{ width: 640, height: 360 }, { width: 500, height: 500 }, { width: 0, height: 0 }, undefined]) expect(playerShape(d)).toBe('landscape');
+});
+
+test('an ad that marks nothing is itself in either shape', () => {
+  const c = fixture({ events: [shrink()], layers: [text('t1'), text('b1', { band: 'vertical', timing: { event: 's1' } })] });
+  expect(forOrientation(c, 'portrait')).toBe(c);
+  expect(forOrientation(c, 'landscape')).toBe(c);
+});
+
+test('a landscape-only squeezeback takes its panels and what is in them along', () => {
+  const c = fixture({
+    events: [shrink({ orientation: 'landscape' })],
+    layers: [text('t1'), text('b1', { band: 'vertical', timing: { event: 's1' } }), text('in', { timing: { event: 's1' }, inBand: 'b1' })],
+  });
+  expect(ids(forOrientation(c, 'portrait'))).toEqual(['t1']);
+  expect(ids(forOrientation(c, 'landscape'))).toEqual(['t1', 'b1', 'in', 's1']);
+});
+
+test('a member scan follows its QR code, which follows its event, and the reply follows the scan', () => {
+  const qr: Layer = { ...text('qr'), timing: { event: 'p1' }, content: { kind: 'qr', color: '#000', background: '#fff' } };
+  const c = fixture({
+    events: [{ id: 'p1', type: 'pause', at: 2, duration: 3, fallback: 'skip', orientation: 'portrait' }, { id: 'sc', type: 'scanned', duration: 5, qr: 'qr' }],
+    layers: [text('t1'), qr, text('reply', { timing: { event: 'sc' } })],
+  });
+  expect(shapeOf(c, c.layers[2])).toBe('portrait');
+  expect(ids(forOrientation(c, 'landscape'))).toEqual(['t1']);
+  expect(ids(forOrientation(c, 'portrait'))).toEqual(['t1', 'qr', 'reply', 'p1', 'sc']);
+});
+
+test('two shapes play together unless they are the two different ones', () => {
+  expect(together(undefined, 'portrait')).toBe(true);
+  expect(together('landscape', 'landscape')).toBe(true);
+  expect(together('landscape', 'portrait')).toBe(false);
+});

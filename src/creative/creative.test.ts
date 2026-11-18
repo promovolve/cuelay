@@ -228,3 +228,40 @@ describe('a scanned event', () => {
     expect(() => parseCreative(c)).toThrow('layers[0].band: must be bound to a shrink');
   });
 });
+
+describe('parseCreative orientation', () => {
+  const qr = (id: string, over: Partial<Layer> = {}): Layer =>
+    ({ ...fixture().layers[0], id, content: { kind: 'qr', color: '#000', background: '#fff' }, ...over });
+  const scan = (id: string, q: string): PlayerEvent => ({ id, type: 'scanned', duration: 5, qr: q });
+
+  test('refuses an unknown shape', () => {
+    const c = fixture();
+    (c.layers[0] as { orientation?: string }).orientation = 'sideways';
+    expect(() => parseCreative(c)).toThrow('layers[0].orientation: must be one of landscape, portrait');
+  });
+  test('refuses a shape on what follows something', () => {
+    const bound = fixture({ events: [shrink('s', 5, 6)] });
+    bound.layers[0] = { ...bound.layers[0], timing: { event: 's' }, orientation: 'portrait' };
+    expect(() => parseCreative(bound)).toThrow('layers[0].orientation: follows its event');
+    const inBand = fixture({ events: [shrink('s', 5, 6)] });
+    inBand.layers = [{ ...inBand.layers[0], id: 'b', band: 'vertical', timing: { event: 's' } }, { ...inBand.layers[0], id: 'k', inBand: 'b', timing: { in: 1, out: 2 }, orientation: 'portrait' }];
+    expect(() => parseCreative(inBand)).toThrow('layers[1].orientation: follows its band');
+    const scanned = fixture({ layers: [qr('q')], events: [{ ...scan('sc', 'q'), orientation: 'portrait' } as unknown as PlayerEvent] });
+    expect(() => parseCreative(scanned)).toThrow('events[0].orientation: follows its QR code');
+  });
+  test('the same type may overlap when the two can never play together', () => {
+    expect(() => parseCreative(fixture({ events: [{ ...shrink('a', 5, 6), orientation: 'landscape' }, { ...shrink('b', 6, 2), orientation: 'portrait' }] }))).not.toThrow();
+    expect(() => parseCreative(fixture({ events: [{ ...shrink('a', 5, 6), orientation: 'landscape' }, shrink('b', 6, 2)] }))).toThrow('events[1]: overlaps events[0] of the same type');
+  });
+  test('one extend per shape', () => {
+    const extend = (id: string, orientation?: 'landscape' | 'portrait'): PlayerEvent => ({ id, type: 'extend', by: 5, fallback: 'skip', ...(orientation && { orientation }) });
+    expect(() => parseCreative(fixture({ events: [extend('a', 'landscape'), extend('b', 'portrait')] }))).not.toThrow();
+    expect(() => parseCreative(fixture({ events: [extend('a'), extend('b', 'portrait')] }))).toThrow('only one extend event is allowed');
+  });
+  test('one member scan per shape', () => {
+    const two = (a?: 'landscape' | 'portrait', b?: 'landscape' | 'portrait') =>
+      fixture({ layers: [qr('q1', a && { orientation: a }), qr('q2', b && { orientation: b })], events: [scan('s1', 'q1'), scan('s2', 'q2')] });
+    expect(() => parseCreative(two('landscape', 'portrait'))).not.toThrow();
+    expect(() => parseCreative(two())).toThrow('an ad has one member scan');
+  });
+});

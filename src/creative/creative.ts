@@ -1,5 +1,6 @@
 // The creative format: what overlay.html carries, the editor saves and the export writes.
 import { isHttpUrl } from '../protocol/messages';
+import { together } from './orientation';
 
 export type Seconds = number;
 /** Per axis: start = left/top, end = right/bottom, both = stretch, center, scale with the frame. */
@@ -31,7 +32,11 @@ export type Layer = {
   band?: BandPiece;
   /** Shown in this band: revealed and clipped with it. The box is in the frame, where it shows once the video has shrunk. */
   inBand?: string;
+  /** Only for players of this shape; absent = both. Not on a layer that follows an event or a band (orientation.ts). */
+  orientation?: Orientation;
 };
+/** A player taller than wide is portrait, any other landscape (orientation.ts). */
+export type Orientation = 'landscape' | 'portrait';
 export type BandPiece = 'vertical' | 'horizontal' | 'corner';
 /** Which piece owns the corner square: `vertical` (full height), `horizontal` (full width), `corner` (its own piece). */
 export type BandLayout = BandPiece;
@@ -39,9 +44,9 @@ export type Fallback = 'showAnyway' | 'skip';
 export type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 export type PlayerEvent =
   /** `transition`: seconds the video takes to shrink, and again to grow back (0–2); absent jumps. */
-  | { id: string; type: 'shrink'; at: Seconds; duration: Seconds; scale: number; corner: Corner; transition?: Seconds; layout?: BandLayout; fallback: Fallback }
-  | { id: string; type: 'pause' | 'mute' | 'fullscreen'; at: Seconds; duration: Seconds; fallback: Fallback }
-  | { id: string; type: 'extend'; by: Seconds; fallback: Fallback }
+  | { id: string; type: 'shrink'; at: Seconds; duration: Seconds; scale: number; corner: Corner; transition?: Seconds; layout?: BandLayout; fallback: Fallback; orientation?: Orientation }
+  | { id: string; type: 'pause' | 'mute' | 'fullscreen'; at: Seconds; duration: Seconds; fallback: Fallback; orientation?: Orientation }
+  | { id: string; type: 'extend'; by: Seconds; fallback: Fallback; orientation?: Orientation }
   /** A scan of this ad reached the player (a store screen's host feeds it): its layers show for `duration`, from
    *  the latest scan. No player asks for anything; in IMA or SIMID nothing feeds it, so they never show.
    *  `qr`: the QR layer the member scans. One per ad: a scan does not say which code it came from. */
@@ -84,6 +89,7 @@ const EVENT_TYPES = ['shrink', 'pause', 'mute', 'fullscreen', 'extend', 'scanned
 const CORNERS: readonly Corner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 const FALLBACKS: readonly Fallback[] = ['showAnyway', 'skip'];
 const BANDS: readonly BandPiece[] = ['vertical', 'horizontal', 'corner'];
+const ORIENTATIONS: readonly Orientation[] = ['landscape', 'portrait'];
 
 function textStyle(v: unknown, p: string): void {
   const s = obj(v, p);
@@ -153,6 +159,11 @@ function layer(v: unknown, p: string, shrinks: Map<string, BandLayout | undefine
     // A corner band under another layout is fine: it has no size until the layout gives it the corner.
     if (!('event' in t && shrinks.get(t.event as string))) fail(`${p}.band`, 'must be bound to a shrink');
   }
+  if (l.orientation !== undefined) {
+    oneOf(l.orientation, ORIENTATIONS, `${p}.orientation`);
+    if (l.inBand !== undefined) fail(`${p}.orientation`, 'follows its band');
+    if ('event' in t) fail(`${p}.orientation`, 'follows its event');
+  }
   oneOf(l.enter, PRESETS, `${p}.enter`);
   oneOf(l.exit, PRESETS, `${p}.exit`);
   const s = obj(l.style, `${p}.style`);
@@ -171,22 +182,24 @@ function layer(v: unknown, p: string, shrinks: Map<string, BandLayout | undefine
   return l;
 }
 
-type Span = { type: string; at: number; end: number };
+type Span = { type: string; at: number; end: number; orientation?: Orientation };
 
-/** Validates one event; returns its id, type and (except extend and scanned) its [at, end) span. */
-function event(v: unknown, p: string): { id: string; type: string; layout?: BandLayout; span?: Span } {
+/** Validates one event; returns its id, type, shape and (except extend and scanned) its [at, end) span. */
+function event(v: unknown, p: string): { id: string; type: string; layout?: BandLayout; orientation?: Orientation; span?: Span } {
   const e = obj(v, p);
   const id = str(e.id, `${p}.id`);
   const type = oneOf(e.type, EVENT_TYPES, `${p}.type`);
   if (type === 'scanned') {
     num(e.duration, `${p}.duration`, 'pos');
     str(e.qr, `${p}.qr`);
+    if (e.orientation !== undefined) fail(`${p}.orientation`, 'follows its QR code');
     return { id, type };
   }
+  const orientation = e.orientation === undefined ? undefined : oneOf(e.orientation, ORIENTATIONS, `${p}.orientation`);
   oneOf(e.fallback, FALLBACKS, `${p}.fallback`);
   if (type === 'extend') {
     num(e.by, `${p}.by`, 'pos');
-    return { id, type };
+    return { id, type, orientation };
   }
   const at = num(e.at, `${p}.at`, 'nonneg');
   const end = at + num(e.duration, `${p}.duration`, 'pos');
@@ -197,7 +210,7 @@ function event(v: unknown, p: string): { id: string; type: string; layout?: Band
     optional(e, 'transition', (v, q) => { if (num(v, q, 'nonneg') > 2) fail(q, 'must be at most 2'); }, p);
     optional(e, 'layout', (v, q) => oneOf(v, BANDS, q), p);
   }
-  return { id, type, layout: e.layout as BandLayout | undefined, span: { type, at, end } };
+  return { id, type, layout: e.layout as BandLayout | undefined, orientation, span: { type, at, end, orientation } };
 }
 
 /** Validates a creative; throws CreativeError naming the first bad field. */
@@ -219,19 +232,22 @@ export function parseCreative(v: unknown): Creative {
   });
 
   const shrinks = new Map<string, BandLayout | undefined>();
+  const shapes = new Map<string, Orientation | undefined>(); // every event's own shape
   const spans: (Span | undefined)[] = [];
-  let extend = false;
+  const extends_: (Orientation | undefined)[] = [];
   arr(c.events, 'events').forEach((x, i) => {
     const p = `events[${i}]`;
     const e = event(x, p);
     if (shrinks.has(e.id)) fail(`${p}.id`, `duplicate id "${e.id}"`);
     shrinks.set(e.id, e.type === 'shrink' ? e.layout ?? 'vertical' : undefined);
+    shapes.set(e.id, e.orientation);
+    // One extend, and no two of a type at once, among what can play in the same ad (one per shape).
     if (e.type === 'extend') {
-      if (extend) fail(p, 'only one extend event is allowed');
-      extend = true;
+      if (extends_.some(o => together(o, e.orientation))) fail(p, 'only one extend event is allowed');
+      extends_.push(e.orientation);
     }
     const s = e.span;
-    const clash = s && spans.findIndex(o => o && o.type === s.type && s.at < o.end && o.at < s.end);
+    const clash = s && spans.findIndex(o => o && o.type === s.type && s.at < o.end && o.at < s.end && together(o.orientation, s.orientation));
     if (s && clash !== undefined && clash >= 0) fail(p, `overlaps events[${clash}] of the same type`);
     spans.push(s);
   });
@@ -255,7 +271,12 @@ export function parseCreative(v: unknown): Creative {
   // A member scan comes from the ad's QR code: without one, nothing could ever be scanned.
   const events = c.events as { type?: unknown; qr?: unknown }[];
   const scans = events.flatMap((e, i) => (e.type === 'scanned' ? [i] : []));
-  if (scans.length > 1) fail(`events[${scans[1]}]`, 'an ad has one member scan');
+  // One member scan among what can play in the same ad: a scan has its QR code's shape (its own, or its event's).
+  const qrShape = (i: number): Orientation | undefined => {
+    const q = parsed.find(l => l.id === events[i].qr), t = q?.timing as Record<string, unknown> | undefined;
+    return t && 'event' in t ? shapes.get(t.event as string) : (q?.orientation as Orientation | undefined);
+  };
+  scans.forEach((i, k) => { if (scans.slice(0, k).some(j => together(qrShape(j), qrShape(i)))) fail(`events[${i}]`, 'an ad has one member scan'); });
   for (const i of scans) {
     if (!parsed.some(l => l.id === events[i].qr && (l.content as { kind?: unknown }).kind === 'qr')) fail(`events[${i}].qr`, 'must name a QR layer');
   }
