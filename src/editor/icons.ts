@@ -10,7 +10,8 @@ export const EYE_OFF = icon(svg`<path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2
 export const LOCK = icon(svg`<rect x="3.5" y="7" width="9" height="6.5" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2"/>`);
 
 // The toolbar.
-export const UNDO = icon(svg`<path d="M5.5 4L2.5 7l3 3"/><path d="M2.5 7h7a4 4 0 010 8H7"/>`, 16);
+export const FULL_SCREEN = icon(svg`<path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/>`, 16);
+export const UNDO =icon(svg`<path d="M5.5 4L2.5 7l3 3"/><path d="M2.5 7h7a4 4 0 010 8H7"/>`, 16);
 export const REDO = icon(svg`<path d="M10.5 4l3 3-3 3"/><path d="M13.5 7h-7a4 4 0 000 8H9"/>`, 16);
 export const TEXT = icon(svg`<path d="M3 3.5h10M8 3.5v9.5M6 13h4"/>`, 16);
 export const BOX = icon(svg`<rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/>`, 16);

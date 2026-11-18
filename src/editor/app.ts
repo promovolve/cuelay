@@ -17,7 +17,7 @@ import { FetchError, snapshot as takeSnapshot, type Snapshot } from '../vast/sna
 import { tagAdParameters } from '../vast/write';
 import { addAsset, addEvent, addLayer, addSqueezeback, addTag, deleteEvent, deleteLayers, duplicateLayers, moveLayers, setBaseUrl, setBox, setReference, shippedCreative, updateLayer, updateTag } from './actions';
 import { FRAME_SIZES, MOD, mountCanvas, shownCreative } from './canvas';
-import { BOX, IMAGE, MARQUEE, QR, QUESTION, REDO, TEXT, UNDO } from './icons';
+import { BOX, FULL_SCREEN, IMAGE, MARQUEE, QR, QUESTION, REDO, TEXT, UNDO } from './icons';
 import { mountDrop } from './drop';
 import * as files from './files';
 import { groupLayers, pressSelection, ungroup } from './groups';
@@ -178,6 +178,13 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     preview?.destroy();
     preview = undefined;
     if (ui.preview) ui = { ...ui, preview: false };
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); // the canvas would be left full screen, uneditable
+  }
+  /** The preview on the whole screen: the canvas column goes full screen and the player refits to it; Esc leaves. */
+  function fullScreenPreview(): void {
+    if (videoUrl() === null) return;
+    if (!ui.preview) togglePreview();
+    root.querySelector<HTMLElement>('.canvas')!.requestFullscreen?.().catch(() => {}); // refused: it plays in the column
   }
   function togglePreview(): void {
     if (ui.preview) { stopPreview(); return draw(); }
@@ -612,6 +619,9 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
           <button data-action="preview" class=${ui.preview ? 'primary' : ''} ?disabled=${videoUrl() === null}
             title=${videoUrl() === null ? 'Set a reference video to preview' : ui.preview ? 'Stop the preview' : 'Play the ad as a player would, from the playhead'}
             @click=${togglePreview}>${ui.preview ? 'Stop preview' : 'Preview'}</button>
+          <button data-action="preview-full-screen" aria-label="Preview full screen" ?disabled=${videoUrl() === null}
+            title=${videoUrl() === null ? 'Set a reference video to preview' : 'Preview on the whole screen (Esc to leave)'}
+            @click=${fullScreenPreview}>${FULL_SCREEN}</button>
           <label class="check" title="Preview with a player that refuses every request (pause, shrink, …), to check each event's fallback"><input type="checkbox" data-field="refuse" .checked=${refusing}
             @change=${(e: Event) => { refusing = (e.target as HTMLInputElement).checked; preview?.refuse(refusing); }}>Refusing player</label>
           ${p.creative.events.some(e => e.type === 'scanned') ? html`<button data-action="simulate-scan" ?disabled=${!ui.preview}

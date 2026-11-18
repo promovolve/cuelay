@@ -326,7 +326,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     const eased = ui.preview ? undefined : p.creative.events.find((e): e is Extract<PlayerEvent, { type: 'shrink' }> => e.type === 'shrink' && (scales.get(e.id) ?? 1) < 1);
     const r = eased && shrunk(size, scales.get(eased.id)!, eased.corner);
     Object.assign(video.style, r ? { left: `${r.x}px`, top: `${r.y}px`, width: `${r.width}px`, height: `${r.height}px` } : { left: '', top: '', width: '', height: '' });
-    video.toggleAttribute('data-shrunk', !!r);
+    video.toggleAttribute('data-shrunk', !!r && editing()); // the edge is editing chrome, as the outlines are
     render(html`
       ${selected.map(l => html`
         <div class="cuelay-outline" data-selected=${l.id} ?data-ghost=${ghosts.has(l.id)} ?data-locked=${!!p.locked?.includes(l.id)}

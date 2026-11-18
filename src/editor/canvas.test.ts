@@ -682,8 +682,10 @@ describe('player events at the playhead', () => {
     mount(made.project);
     at(6);
     expect(host.querySelectorAll('.cuelay-band-name').length).toBeGreaterThan(0);
-    at(6, { frame: 'small' });
+    expect(host.querySelector('.cuelay-backdrop[data-shrunk]')).not.toBeNull();
+    at(6, { frame: 'large' });
     expect(host.querySelectorAll('.cuelay-band-name')).toHaveLength(0);
+    expect(host.querySelector('.cuelay-backdrop[data-shrunk]')).toBeNull(); // nor the shrunk video's dashed edge
   });
 
   test('a layer in a hidden band is not on the canvas to press', () => {
