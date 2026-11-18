@@ -95,8 +95,12 @@ if (exported && exported.origin === location.origin) {
     log(`VAST via adTagUrl ${tagUrl}`);
   }
 }
-request.linearAdSlotWidth = 640;
-request.linearAdSlotHeight = 360;
+// ?shape=portrait: a tall player (360×640), to see what IMA reports to the creative as videoDimensions.
+const portrait = params.get('shape') === 'portrait';
+if (portrait) Object.assign($('player').style, { width: '360px', aspectRatio: '9 / 16' });
+log(`player ${portrait ? 'portrait 360×640' : 'landscape 640×360'}`);
+request.linearAdSlotWidth = portrait ? 360 : 640;
+request.linearAdSlotHeight = portrait ? 640 : 360;
 loader.requestAds(request);
 
 // Phones: one tap puts the whole run on the clipboard to paste back.

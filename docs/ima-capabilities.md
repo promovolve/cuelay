@@ -191,3 +191,16 @@ about 30 s for `allAdsCompleted`, then **Copy results**.
 
 - Chrome Android: **not run** (owner has no Android device). Open item before claiming mobile web
   support; run the built probe on any Android phone.
+
+## Portrait player — Chrome desktop (macOS) — IMA SDK 3.799.0 — 2026-11-18
+
+Setup: `http://localhost:5173/probe/index.html?shape=portrait`: the player box 360×640, `linearAdSlotWidth/Height`
+360×640, `manager.init(360, 640, NORMAL)`; the capability probe's VAST.
+
+- `Player:init` **`videoDimensions` and `creativeDimensions` are both 360×640 at 0,0**: IMA passes on the size the
+  publisher gives `manager.init`. A Cuelay ad in this player takes the **portrait** shape (`playerShape`: taller than wide).
+- The ad `<video>` fills the box at 360×640; `requestResize` (+ `fullscreen`) still resolves and is applied
+  (360×640 → 216×384 at the top right, then back).
+- What the runtime sees is only what the publisher's player passes to `manager.init`. A page that sizes its player
+  16:9 on an upright phone reports landscape, and gets the landscape ad.
+- Not yet run on a phone held upright (iOS Safari, Android Chrome): use the same URL over https on the LAN.
