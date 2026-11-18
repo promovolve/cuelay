@@ -88,3 +88,31 @@ test('a video that stops moving is skipped, so the loop goes on', async () => {
   await vi.advanceTimersByTimeAsync(1_000);
   expect(playing()).toBe('https://cdn.example/b.mp4');
 });
+
+describe("the view goes to the ad's views link", () => {
+  const VIEWS = 'https://e.test/v/b1';
+  const beacons = () => vi.mocked(navigator.sendBeacon).mock.calls.map(c => String(c[0]));
+  beforeEach(() => vi.mocked(navigator.sendBeacon).mockClear()); // the spy outlives a test
+
+  test('a page slot sends its view there', async () => {
+    const raw = { booking: 'b1', video: 'https://cdn.example/a.mp4', adParameters: '{}', creative: fixture(), views: VIEWS };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ slot: 's', ads: [raw] }))));
+    el.setAttribute('slot', 'https://endcapt.test/slot/s');
+    document.body.append(el);
+    await flush();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(beacons()).not.toContain(VIEWS); // not yet a view
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(lines).toContain('view');
+    expect(beacons().filter(u => u === VIEWS)).toHaveLength(1);
+  });
+
+  test("a screen loop's view does not", async () => {
+    el.playlist = [{ ...ad('b1'), views: VIEWS }];
+    document.body.append(el);
+    await flush();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(lines).toContain('view');
+    expect(beacons()).not.toContain(VIEWS);
+  });
+});

@@ -221,7 +221,11 @@ class CuelayVideo extends HTMLElement {
       const playing = inView && !video.paused;
       if (playing && !started) { started = true; this.beacon('start'); }
       seen = playing ? seen + 0.1 : 0;
-      if (!viewed && seen >= VIEW_SECONDS) { viewed = true; this.beacon('view'); }
+      if (!viewed && seen >= VIEW_SECONDS) {
+        viewed = true;
+        this.beacon('view');
+        if (!loop && ad.views) navigator.sendBeacon?.(ad.views); // a store screen's plays are counted by Endcapt itself
+      }
       const moved = video.currentTime !== at;
       at = video.currentTime;
       still = loop && inView && !heldByAd && !over && !video.ended && !moved ? still + 1 : 0;

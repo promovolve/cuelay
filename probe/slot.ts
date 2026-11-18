@@ -3,7 +3,11 @@
 import { parseCreative, type Creative } from '../src/creative/creative';
 import { isHttpUrl } from '../src/protocol/messages';
 
-export type Ad = { videoUrl: string; creative: Creative; clickThrough?: string; adParameters: string; booking?: string };
+export type Ad = {
+  videoUrl: string; creative: Creative; clickThrough?: string; adParameters: string; booking?: string;
+  /** Where a page slot's view is sent (Endcapt's `/v/{booking}`). */
+  views?: string;
+};
 
 /** One ad from Endcapt's JSON. It comes from another server, so it is checked as the overlay checks a creative:
  *  a bad one throws rather than plays. */
@@ -17,6 +21,7 @@ export function checkAd(v: unknown): Ad {
     clickThrough: isHttpUrl(a.clickThrough) ? a.clickThrough : undefined,
     adParameters: typeof a.adParameters === 'string' ? a.adParameters : '{}',
     ...(typeof a.booking === 'string' ? { booking: a.booking } : {}),
+    ...(isHttpUrl(a.views) ? { views: a.views } : {}),
   };
 }
 

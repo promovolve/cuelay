@@ -27,6 +27,12 @@ test('a creative that does not parse is refused', () => {
   expect(() => pickAd({ ads: [ad('https://cdn.example/a.mp4', { creative: { version: 2 } })] }, 0)).toThrow(/version/);
 });
 
+test('an ad keeps its views link only if it is an http(s) URL', () => {
+  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { views: 'https://e.test/v/b1' })] }, 0)?.views).toBe('https://e.test/v/b1');
+  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { views: 'javascript:x' })] }, 0)?.views).toBeUndefined();
+  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4')] }, 0)).not.toHaveProperty('views');
+});
+
 test('a click-through that is not http(s) is dropped', () => {
   expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { clickThrough: 'javascript:x' })] }, 0)?.clickThrough).toBeUndefined();
   expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { clickThrough: null })] }, 0)?.clickThrough).toBeUndefined();
