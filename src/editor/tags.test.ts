@@ -49,6 +49,20 @@ const button = (action: string) => $<HTMLButtonElement>(`[data-action="${action}
 const tag = (id = 'tag-1'): Tag => p.tags.find(t => t.id === id)!;
 const text = (sel: string) => $(sel).textContent!.replace(/\s+/g, ' ');
 
+test('the answer link: committed, refused with the reason, cleared', () => {
+  mount();
+  const errorOf = (name: string) => field(name).closest('label')!.dataset.error;
+  change('tag-answers', 'https://x/a');
+  expect(errorOf('tag-answers')).toBe('must contain {choice}');
+  expect('answers' in tag()).toBe(false);
+  change('tag-answers', ' https://x/a?card={card}&choice={choice} ');
+  expect(tag().answers).toBe('https://x/a?card={card}&choice={choice}');
+  expect(errorOf('tag-answers')).toBeUndefined();
+  change('tag-answers', '');
+  expect('answers' in tag()).toBe(false);
+  expect(text('[data-field="tag-answers-hint"]')).toContain('the card and the choice');
+});
+
 test('tag fields commit, and refuse with the reason, on the field', () => {
   mount();
   /** The reason shown under the field, as the properties' fields show theirs. */

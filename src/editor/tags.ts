@@ -126,6 +126,10 @@ function existing(p: Project, tag: Tag, setup: TagSetup, on: TagEvents): Templat
     const v = control(accept(e)).value.trim();
     set(e, t => { const { clickThrough: _, ...rest } = t; return v ? { ...rest, clickThrough: v } : rest; }, tag.clickThrough ?? '');
   };
+  const answers = (e: Event): void => {
+    const v = control(accept(e)).value.trim();
+    set(e, t => { const { answers: _, ...rest } = t; return v ? { ...rest, answers: v } : rest; }, tag.answers ?? '');
+  };
   const impressions = (e: Event): void => {
     const urls = control(accept(e)).value.split('\n').map(x => x.trim()).filter(Boolean);
     set(e, t => ({ ...t, extraImpressions: urls }));
@@ -166,7 +170,12 @@ function existing(p: Project, tag: Tag, setup: TagSetup, on: TagEvents): Templat
           <textarea data-field="tag-impressions" rows="2" spellcheck="false" .value=${tag.extraImpressions.join('\n')} @change=${impressions}></textarea></label>
         <label class="field stack"><span>Text variables, one name = value per line</span>
           <textarea data-field="tag-vars" rows="3" spellcheck="false" placeholder="price = ¥980"
-            .value=${Object.entries(tag.variables ?? {}).map(([k, v]) => `${k} = ${v}`).join('\n')} @change=${variables}></textarea></label>`)}
+            .value=${Object.entries(tag.variables ?? {}).map(([k, v]) => `${k} = ${v}`).join('\n')} @change=${variables}></textarea></label>
+        <label class="field stack"><span>Answer link</span>
+          <input type="url" data-field="tag-answers" spellcheck="false" placeholder="https://…?card={card}&choice={choice}"
+            .value=${live(tag.answers ?? '')} @change=${answers}></label>
+        <p class="props-hint" data-field="tag-answers-hint">When a viewer answers a question card, the ad loads this link once:
+          {choice} becomes the choice's number (or skip), {card} the card. It sends the card and the choice, nothing about the viewer.</p>`)}
       ${checks.length ? section('Checks', html`<ul class="checks">${checks.map(c => html`<li data-code=${c.code}>${c.message}</li>`)}</ul>`) : nothing}
       ${section('Snapshot', html`
         <p class="note">Snapshot ${new Date(s.takenAt).toLocaleString()} from ${'url' in s.source ? s.source.url : 'pasted XML'}</p>
