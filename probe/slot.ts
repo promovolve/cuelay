@@ -47,3 +47,16 @@ export function nextIndex(ads: Ad[], playing: string | undefined): number {
   const i = ads.findIndex(a => a.booking !== undefined && a.booking === playing);
   return i < 0 ? 0 : (i + 1) % ads.length;
 }
+
+/** A `scanned` event's data from Endcapt: the booking scanned, and the seconds from the scan to its claim. */
+export function parseScanned(data: string): { booking: string; age: number } {
+  const d = JSON.parse(data) as { booking?: unknown; age?: unknown };
+  if (typeof d.booking !== 'string') throw new Error('no booking');
+  if (typeof d.age !== 'number' || !(d.age >= 0)) throw new Error('no age');
+  return { booking: d.booking, age: d.age };
+}
+
+/** Was a scan `age` seconds ago made during the play put up at `startedMs` (both on the same clock as `nowMs`)?
+ *  A member who logs in late must not show the reply on a later round of the same ad, to other shoppers. */
+export const ofThisPlay = (startedMs: number | undefined, nowMs: number, age: number): boolean =>
+  startedMs !== undefined && nowMs - age * 1000 >= startedMs;

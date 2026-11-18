@@ -1,5 +1,5 @@
 import { fixture } from '../src/creative/fixture';
-import { nextIndex, parseScreenState, pickAd } from './slot';
+import { nextIndex, ofThisPlay, parseScanned, parseScreenState, pickAd } from './slot';
 
 const ad = (video: string, over: Record<string, unknown> = {}) => ({
   booking: video, video, clickThrough: 'https://brand.example/', adParameters: '{"skipOffset":5}', creative: fixture(), ...over,
@@ -59,4 +59,19 @@ test('parseScreenState skips a bad ad and keeps the rest', () => {
   expect(s.skipped).toHaveLength(1);
   expect(() => parseScreenState({ ads: [] })).toThrow(/^screen: /);
   expect(() => parseScreenState({ until: 'x' })).toThrow(/^screen: /);
+});
+
+test('a scanned event gives its booking and how long ago the scan was', () => {
+  expect(parseScanned('{"booking":"b1","age":42.5}')).toEqual({ booking: 'b1', age: 42.5 });
+  for (const bad of ['nope', '{"age":1}', '{"booking":"b1"}', '{"booking":"b1","age":-1}', '{"booking":"b1","age":"3"}', '{"booking":7,"age":1}']) {
+    expect(() => parseScanned(bad)).toThrow();
+  }
+});
+
+test('a scan belongs to this play only if it came after the play began', () => {
+  const started = 100_000; // ms, the play put up
+  expect(ofThisPlay(started, started + 30_000, 10)).toBe(true); // scanned 20 s into this play
+  expect(ofThisPlay(started, started + 30_000, 30)).toBe(true); // just as it began
+  expect(ofThisPlay(started, started + 30_000, 45)).toBe(false); // during an earlier play
+  expect(ofThisPlay(undefined, started, 0)).toBe(false); // nothing playing
 });

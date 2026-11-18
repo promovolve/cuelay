@@ -10,7 +10,7 @@ import { FakePlayer } from '../src/protocol/fake-player';
 import type { Dimensions } from '../src/protocol/messages';
 import { SimidSession } from '../src/protocol/session';
 import { mountOverlay } from '../src/runtime/overlay';
-import { nextIndex, pickAd, type Ad } from './slot';
+import { nextIndex, ofThisPlay, pickAd, type Ad } from './slot';
 
 /** The ad from an exported tag: the VAST's MP4 and click-through, the creative JSON inside its overlay.html. */
 async function loadAd(tagUrl: string): Promise<Ad> {
@@ -61,6 +61,7 @@ class CuelayVideo extends HTMLElement {
   private looping = false; // an ad of the playlist is up, or one is about to be
   private last: string | undefined; // the booking last played from the playlist
   private scan: (() => void) | undefined; // shows the playing ad's scanned layers
+  private playStarted: number | undefined; // performance.now() when the playing ad went up
 
   /** A store screen's ads, played in turn for ever (tag and slot are then ignored): each to its end, then the next
    *  after it. A new list takes over when the ad playing ends; set while idle, it starts at once. No sound button
@@ -73,8 +74,9 @@ class CuelayVideo extends HTMLElement {
 
   /** A member's scan of `booking` reached this screen: if that ad is the one playing in the loop, its scanned
    *  layers show. If the ad has gone, nothing: the shopper's phone still gets the offer. */
-  scanned(booking: string): void {
-    if (this.looping && booking === this.last) this.scan?.();
+  scanned(booking: string, age = 0): void {
+    // `age`: seconds since the scan. A scan from an earlier round of the same ad (a late login) shows nothing.
+    if (this.looping && booking === this.last && ofThisPlay(this.playStarted, performance.now(), age)) this.scan?.();
   }
 
   connectedCallback(): void {
@@ -219,9 +221,9 @@ class CuelayVideo extends HTMLElement {
       if (!viewed && seen >= VIEW_SECONDS) { viewed = true; this.beacon('view'); }
     }, 100);
 
-    if (loop) this.scan = overlay.scanned;
+    if (loop) { this.scan = overlay.scanned; this.playStarted = performance.now(); }
     this.stop = () => {
-      this.scan = undefined;
+      this.scan = this.playStarted = undefined;
       io.disconnect();
       clearInterval(viewing);
       overlay.destroy();

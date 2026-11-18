@@ -1,13 +1,13 @@
 // probe/screen.html: a store screen. Pairs once by code, then plays its slot's ads in a loop, refetching them on
 // each `changed` Endcapt pushes, and at the slot's midnight. The token stays in localStorage and in headers only.
 import './cuelay-video';
-import { parseScreenState, type Ad } from './slot';
+import { parseScanned, parseScreenState, type Ad } from './slot';
 import { readSse } from './sse';
 
 const KEY = 'endcapt-screen-token';
 const IDLE_MS = 60_000; // Endcapt pings every 25 s: two missed pings and some mean the stream is dead
 const market = new URLSearchParams(location.search).get('market')?.replace(/\/$/, '');
-const player = document.querySelector('cuelay-video') as HTMLElement & { playlist: Ad[] | undefined; scanned(booking: string): void };
+const player = document.querySelector('cuelay-video') as HTMLElement & { playlist: Ad[] | undefined; scanned(booking: string, age: number): void };
 const form = document.getElementById('pair') as HTMLFormElement;
 const message = document.getElementById('message') as HTMLOutputElement;
 const log = (line: string) => console.log(`[screen] ${line}`);
@@ -50,10 +50,9 @@ async function listen(): Promise<void> {
 /** A member scanned this screen's QR code: the ad answers, if it is still the one playing. */
 function scanned(data: string): void {
   try {
-    const booking = (JSON.parse(data) as { booking?: unknown }).booking;
-    if (typeof booking !== 'string') throw new Error('no booking');
-    log(`scanned ${booking}`);
-    player.scanned(booking);
+    const { booking, age } = parseScanned(data);
+    log(`scanned ${booking}, ${age} s ago`);
+    player.scanned(booking, age);
   } catch (e) {
     log(`bad scanned event: ${e instanceof Error ? e.message : e}`);
   }
