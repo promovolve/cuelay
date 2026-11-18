@@ -1,0 +1,90 @@
+// @vitest-environment happy-dom
+import { fixture } from '../src/creative/fixture';
+import type { Ad } from './slot';
+import './cuelay-video';
+
+/** IntersectionObserver as a screen sees it: everything observed is fully in view. `live` counts observers
+ *  observing, so a leak shows. */
+let live = 0;
+class InView {
+  private on = false;
+  constructor(private cb: (e: { intersectionRatio: number }[]) => void) {}
+  observe(): void { if (!this.on) { this.on = true; live++; } queueMicrotask(() => this.cb([{ intersectionRatio: 1 }])); }
+  disconnect(): void { if (this.on) { this.on = false; live--; } }
+}
+
+const ad = (name: string): Ad => ({ booking: name, videoUrl: `https://cdn.example/${name}.mp4`, creative: fixture(), adParameters: '{}' });
+type El = HTMLElement & { playlist: Ad[] | undefined };
+const lines: string[] = [];
+let el: El;
+const video = () => el.shadowRoot!.querySelector('video')!;
+const playing = () => video()?.getAttribute('src');
+const flush = () => vi.advanceTimersByTimeAsync(0);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal('IntersectionObserver', InView);
+  vi.spyOn(navigator, 'sendBeacon').mockReturnValue(true); // happy-dom would send it
+  live = 0;
+  lines.length = 0;
+  document.body.innerHTML = '';
+  el = document.createElement('cuelay-video') as El;
+  el.addEventListener('cuelay', e => lines.push((e as CustomEvent<string>).detail));
+});
+afterEach(() => { el.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+test('a playlist plays each ad to its end, then the next, round and round', async () => {
+  el.playlist = [ad('a'), ad('b')];
+  document.body.append(el);
+  await flush();
+  const order = [playing()];
+  for (let i = 0; i < 3; i++) {
+    video().dispatchEvent(new Event('ended'));
+    await flush();
+    order.push(playing());
+  }
+  expect(order).toEqual(['a', 'b', 'a', 'b'].map(n => `https://cdn.example/${n}.mp4`));
+  expect(live).toBe(1);
+});
+
+test("a page slot's Replay plays the same ad again, not another of the slot's", async () => {
+  const raw = (n: string) => ({ booking: n, video: `https://cdn.example/${n}.mp4`, adParameters: '{}', creative: fixture() });
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ slot: 's', ads: [raw('a'), raw('b')] }))));
+  vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValue(0.99);
+  el.setAttribute('slot', 'https://endcapt.test/slot/s');
+  document.body.append(el);
+  await flush();
+  expect(playing()).toBe('https://cdn.example/a.mp4');
+  video().dispatchEvent(new Event('ended'));
+  await flush();
+  el.shadowRoot!.querySelector<HTMLButtonElement>('.replay')!.click();
+  await flush();
+  expect(playing()).toBe('https://cdn.example/a.mp4');
+});
+
+test('an ad skipped while it mounts leaves no observer behind', async () => {
+  let once = true;
+  el.addEventListener('cuelay', e => {
+    // the video fails just as the ad finishes mounting
+    if (once && (e as CustomEvent<string>).detail === 'loaded') { once = false; video().dispatchEvent(new Event('error')); }
+  });
+  el.playlist = [ad('a'), ad('b')];
+  document.body.append(el);
+  await flush();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(playing()).toBe('https://cdn.example/b.mp4');
+  expect(lines.filter(l => l.startsWith('ad skipped'))).toEqual(['ad skipped: the video did not load']);
+  expect(live).toBe(1);
+});
+
+test('a video that stops moving is skipped, so the loop goes on', async () => {
+  el.playlist = [ad('a'), ad('b')];
+  document.body.append(el);
+  await flush();
+  await vi.advanceTimersByTimeAsync(14_000);
+  expect(playing()).toBe('https://cdn.example/a.mp4'); // a slow start is not a stall
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(lines).toContain('ad skipped: the video stalled');
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(playing()).toBe('https://cdn.example/b.mp4');
+});

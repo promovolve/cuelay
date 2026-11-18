@@ -53,12 +53,15 @@ test('nextIndex follows the booking that was playing', () => {
 });
 
 test('parseScreenState skips a bad ad and keeps the rest', () => {
-  const s = parseScreenState({ slot: 's', until: '2026-11-22T00:00:00+09:00', ads: [ad('https://cdn.example/a.mp4'), ad('javascript:x')] });
+  const s = parseScreenState({ slot: 's', until: '2026-11-22T00:00:00+09:00', seconds: 3600, ads: [ad('https://cdn.example/a.mp4'), ad('javascript:x')] });
   expect(s.ads.map(a => a.videoUrl)).toEqual(['https://cdn.example/a.mp4']);
   expect(s.until).toBe('2026-11-22T00:00:00+09:00');
+  expect(s.seconds).toBe(3600); // left until then by Endcapt's clock, so a screen's own clock can be off
   expect(s.skipped).toHaveLength(1);
   expect(() => parseScreenState({ ads: [] })).toThrow(/^screen: /);
   expect(() => parseScreenState({ until: 'x' })).toThrow(/^screen: /);
+  expect(() => parseScreenState({ until: 'x', ads: [] })).toThrow(/^screen: no seconds/);
+  expect(() => parseScreenState({ until: 'x', seconds: -1, ads: [] })).toThrow(/^screen: no seconds/);
 });
 
 test('a scanned event gives its booking and how long ago the scan was', () => {

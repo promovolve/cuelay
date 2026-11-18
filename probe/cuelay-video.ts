@@ -50,6 +50,7 @@ video { position: absolute; object-fit: contain; }
 /** Video ad measurement's bar: half the player on screen for 2 continuous seconds of play. */
 const VIEW_RATIO = 0.5;
 const VIEW_SECONDS = 2;
+const STALL_S = 15; // a loop skips a video that has not moved for this long while it should play
 
 class CuelayVideo extends HTMLElement {
   private stop: (() => void) | undefined;
@@ -170,7 +171,8 @@ class CuelayVideo extends HTMLElement {
       const again = box.appendChild(document.createElement('button'));
       again.className = 'replay';
       again.textContent = '↻ Replay';
-      again.onclick = () => { this.disconnectedCallback(); this.connectedCallback(); };
+      // the same ad again: loading the slot afresh could pick another of its ads
+      again.onclick = () => { this.stop?.(); this.stop = () => {}; this.mount(shadow, async () => ad).catch(e => this.say(`ad not shown: ${e instanceof Error ? e.message : e}`)); };
     };
 
     let session!: SimidSession;
@@ -209,7 +211,8 @@ class CuelayVideo extends HTMLElement {
     video.addEventListener('ended', () => { player.notify('Media:ended'); if (!extended) finish(); });
 
     // Plays only while half of it is on screen; a view is 2 continuous seconds of that.
-    let started = false, seen = 0, viewed = false;
+    // In a loop, a video that stops moving while it should play is skipped: one stuck ad mustn't hold the screen.
+    let started = false, seen = 0, viewed = false, still = 0, at = -1;
     const io = new IntersectionObserver(([e]) => {
       inView = e.intersectionRatio >= VIEW_RATIO;
       if (inView) play(); else if (!video.paused) video.pause();
@@ -219,10 +222,16 @@ class CuelayVideo extends HTMLElement {
       if (playing && !started) { started = true; this.beacon('start'); }
       seen = playing ? seen + 0.1 : 0;
       if (!viewed && seen >= VIEW_SECONDS) { viewed = true; this.beacon('view'); }
+      const moved = video.currentTime !== at;
+      at = video.currentTime;
+      still = loop && inView && !heldByAd && !over && !video.ended && !moved ? still + 1 : 0;
+      if (loop && still >= STALL_S * 10) { over = true; loop.onError('the video stalled'); }
     }, 100);
 
     if (loop) { this.scan = overlay.scanned; this.playStarted = performance.now(); }
+    let stopped = false;
     this.stop = () => {
+      stopped = true;
       this.scan = this.playStarted = undefined;
       io.disconnect();
       clearInterval(viewing);
@@ -238,7 +247,7 @@ class CuelayVideo extends HTMLElement {
     await player.init(withVars(ad.adParameters, this.vars), ad.clickThrough);
     await player.startCreative();
     this.beacon('loaded');
-    io.observe(this);
+    if (!stopped) io.observe(this); // skipped while it mounted: observing now would never be undone
   }
 }
 

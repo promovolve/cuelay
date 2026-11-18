@@ -4,9 +4,9 @@ import './cuelay-video';
 import { parseScanned, parseScreenState, type Ad } from './slot';
 import { readSse } from './sse';
 
-const KEY = 'endcapt-screen-token';
 const IDLE_MS = 60_000; // Endcapt pings every 25 s: two missed pings and some mean the stream is dead
 const market = new URLSearchParams(location.search).get('market')?.replace(/\/$/, '');
+const KEY = `endcapt-screen-token ${market}`; // per marketplace: one's token is never sent to another
 const player = document.querySelector('cuelay-video') as HTMLElement & { playlist: Ad[] | undefined; scanned(booking: string, age: number): void };
 const form = document.getElementById('pair') as HTMLFormElement;
 const message = document.getElementById('message') as HTMLOutputElement;
@@ -34,7 +34,7 @@ async function refresh(): Promise<void> {
   player.playlist = state.ads;
   log(`${state.ads.length} ad(s) until ${state.until}`);
   clearTimeout(refetchAt);
-  const wait = Math.max(1000, Date.parse(state.until) - Date.now() + 1000); // just past the slot's midnight
+  const wait = (state.seconds + 1) * 1000; // just past the slot's midnight, counted down: this clock may be off
   refetchAt = setTimeout(() => refresh().catch(failed), Math.min(wait, 2 ** 31 - 1));
 }
 
