@@ -108,13 +108,17 @@ const probeVast = (): Plugin => ({
 
 // HTTPS (self-signed) by default so phones on the LAN can load the probe;
 // HTTP=1 serves plain http, which is enough for desktop on localhost.
+// TLS_CERT and TLS_KEY (PEM paths, e.g. from mkcert) use that certificate instead, one a phone can trust.
+const TLS = process.env.TLS_CERT && process.env.TLS_KEY
+  ? { cert: readFileSync(process.env.TLS_CERT), key: readFileSync(process.env.TLS_KEY) }
+  : undefined;
 export default defineConfig({
-  plugins: process.env.HTTP ? [probeVast(), ...bundles()] : [basicSsl(), probeVast(), ...bundles()],
+  plugins: process.env.HTTP || TLS ? [probeVast(), ...bundles()] : [basicSsl(), probeVast(), ...bundles()],
   base: './', // the built probe works under any bucket prefix
   define: { __BUILD__: JSON.stringify(BUILD) },
   build: { rollupOptions: { input: { probe: 'probe/index.html', creative: 'probe/creative.html', overlay: 'probe/overlay.html', shop: 'probe/shop.html', screen: 'probe/screen.html', editor: 'editor/index.html' } } },
   // CORS for the VAST is set by probeVast; Vite's own `*` would break IMA's credentialed fetch.
-  server: { cors: false },
+  server: { cors: false, ...(TLS && !process.env.HTTP ? { https: TLS } : {}) },
   // Tests run lit-html's development build (it checks templates); its one-line notice about that is noise.
   test: { environment: 'node', globals: true, onConsoleLog: log => !log.includes('Lit is in dev mode') },
 });
