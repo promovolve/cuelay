@@ -511,6 +511,15 @@ test('eventWindow', () => {
   expect(eventWindow(p, { id: 'x', type: 'extend', by: 40, fallback: 'skip' })).toEqual({ in: 0, out: 30 });
 });
 
+test('deleting a scanned event deletes its reply layers, so they never show on every play', () => {
+  let p = ok(addEvent(three(), 'scanned', 0));
+  p = bindLayer(p, 'box-2', 'scanned-1');
+  p = deleteEvent(deepFreeze(p), 'scanned-1');
+  expect(p.creative.events).toEqual([]);
+  expect(p.creative.layers.map(l => l.id)).not.toContain('box-2');
+  expect(() => parseCreative(p.creative)).not.toThrow();
+});
+
 test('deleteEvent rebinds its layers to its window', () => {
   let p = ok(addEvent(three(), 'pause', 4));
   p = bindLayer(bindLayer(p, 'box-2', 'pause-1'), 'box-3', 'pause-1');

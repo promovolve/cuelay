@@ -374,10 +374,16 @@ export function updateEvent(p: Project, id: string, f: (e: PlayerEvent) => Playe
   return error ? { error } : synced(withEvents(p, p.creative.events.map(o => (o === old ? e : o))));
 }
 
-/** Layers bound to the event keep showing when it did: a layer never names a missing event. */
+/** Layers bound to the event keep showing when it did: a layer never names a missing event. A scanned event's
+ *  layers go with it: shown on every play they would tell every viewer a coupon was sent. */
 export function deleteEvent(p: Project, id: string): Project {
   const e = p.creative.events.find(x => x.id === id);
   if (!e) return p;
+  if (e.type === 'scanned') {
+    const replies = p.creative.layers.filter(l => 'event' in l.timing && l.timing.event === id).map(l => l.id);
+    p = replies.length ? deleteLayers(p, replies) : p;
+    return synced({ ...p, creative: { ...p.creative, events: p.creative.events.filter(x => x.id !== id) } });
+  }
   const layers = p.creative.layers.map(l => ('event' in l.timing && l.timing.event === id ? { ...dropBand(l), timing: eventWindow(p, e) } : l));
   return synced({ ...p, creative: { ...p.creative, layers, events: p.creative.events.filter(x => x !== e) } });
 }
