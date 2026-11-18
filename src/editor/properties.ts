@@ -116,7 +116,7 @@ function textControls(s: TextStyle, text: (s: Partial<TextStyle>) => void, align
     ${align ? select('align', 'Align', s.align, ALIGN, v => text({ align: v as TextStyle['align'] })) : nothing}`;
 }
 
-const eventLabel = (e: PlayerEvent): string => `With ${eventName(e)}`;
+const eventLabel = (e: PlayerEvent): string => (e.type === 'scanned' ? 'When a member scans' : `With ${eventName(e)}`);
 
 /** A QR layer's member scan: the reply a store screen shows when a retailer's member scans this code. */
 function memberScan(p: Project, l: Layer, on: PanelEvents): TemplateResult {

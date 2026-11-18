@@ -286,6 +286,7 @@ export function eventProblem(p: Project, e: PlayerEvent): string | undefined {
 /** A 3 s event at `at` (moved back to fit before the end); an extend adds 5 s. */
 /** "Pause 2": what the editor calls an event. Its time changes as it moves; its name does not. */
 export function eventName(e: PlayerEvent): string {
+  if (e.type === 'scanned') return 'Member scan'; // an ad has one: it needs no number
   const type = e.type[0].toUpperCase() + e.type.slice(1);
   const n = new RegExp(`^${e.type}-(\\d+)$`).exec(e.id);
   return `${type} ${n ? n[1] : e.id}`;

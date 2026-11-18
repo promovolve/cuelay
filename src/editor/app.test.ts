@@ -1122,13 +1122,15 @@ test('a QR code turns on the member scan; Simulate a scan shows its reply; delet
   const qr = app.store.state.creative.layers.find(l => l.content.kind === 'qr')!.id;
   expect(app.store.state.creative.events).toEqual([{ id: 'scanned-1', type: 'scanned', duration: 5, qr }]);
   change('[data-field="scan-duration"]', '3');
+  click('add-text'); // a reply: its Shown menu offers the scan in words, not by a made-up name
+  expect([...$<HTMLSelectElement>('[data-field="timing"]').options].map(o => o.textContent)).toContain('When a member scans');
   expect(app.store.state.creative.events).toMatchObject([{ duration: 3 }]);
   const simulate = () => $<HTMLButtonElement>('[data-action="simulate-scan"]');
   expect(simulate().disabled).toBe(true); // only while previewing
   click('preview');
   expect(simulate().disabled).toBe(false);
   click('simulate-scan');
-  await vi.waitFor(() => expect($('.preview-log').textContent).toMatch(/A shopper scanned: Scanned 1 shows its layers for 3 s/));
+  await vi.waitFor(() => expect($('.preview-log').textContent).toMatch(/A shopper scanned: the reply shows for 3 s/));
   click('preview');
   $<HTMLButtonElement>('.layers [data-action="delete"][aria-label^="Delete QR"]').click();
   expect(app.store.state.creative.events).toEqual([]);

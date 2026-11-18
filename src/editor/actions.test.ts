@@ -81,6 +81,7 @@ describe('align and distribute', () => {
 test('eventName: the type and its number, or the type and an id from elsewhere', () => {
   expect(eventName({ id: 'pause-2', type: 'pause', at: 1, duration: 3, fallback: 'skip' })).toBe('Pause 2');
   expect(eventName({ id: 'extend-14', type: 'extend', by: 5, fallback: 'skip' })).toBe('Extend 14');
+  expect(eventName({ id: 'scanned-3', type: 'scanned', duration: 5, qr: 'qr-1' })).toBe('Member scan'); // one per ad: no number
   expect(eventName({ id: 's', type: 'shrink', at: 1, duration: 3, scale: 0.6, corner: 'top-left', fallback: 'skip' })).toBe('Shrink s');
   expect(eventName({ id: 'shrink-2', type: 'mute', at: 1, duration: 3, fallback: 'skip' })).toBe('Mute shrink-2');
 });

@@ -167,7 +167,7 @@ export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on:
     scan() {
       if (dead) return;
       overlay.scanned();
-      for (const e of o.creative.events) if (e.type === 'scanned') log(`A shopper scanned: ${eventName(e)} shows its layers for ${e.duration} s`);
+      for (const e of o.creative.events) if (e.type === 'scanned') log(`A shopper scanned: the reply shows for ${e.duration} s`);
     },
     destroy() {
       if (dead) return;
