@@ -349,3 +349,8 @@ details.props[open] { padding-bottom: 12px; }
 }
 @media (max-width: 760px) { .preview-log { grid-column: 1 / 2; grid-row: 2 / 3; } }
 .preview-log:empty { display: none; }
+
+/* Landscape and portrait: a layer or event for one shape says so; on a frame size showing the other shape's ad it is greyed. */
+.shape-badge { display: inline-block; margin-right: 4px; color: var(--muted); font-size: 12px; line-height: 1; }
+.layers-list .shape-badge { margin: 0 4px; }
+.tl-row[data-other-shape] .tl-label, .tl-row[data-other-shape] .tl-bar, .tl-event[data-other-shape], .layers-list li[data-other-shape] > :not(.row-toggles) { opacity: .45; }

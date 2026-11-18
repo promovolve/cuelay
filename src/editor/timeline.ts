@@ -5,6 +5,8 @@ import type { Layer, PlayerEvent } from '../creative/creative';
 import type { Project } from '../project/project';
 import { eventName, eventWindow, setTiming, tenth, updateEvent } from './actions';
 import { panelOf, pressSelection, toggleSelection } from './groups';
+import { shapeOf, together } from '../creative/orientation';
+import { shapeBadge, viewShape } from './canvas';
 import type { Ui } from './app';
 import type { Store } from './store';
 
@@ -83,14 +85,17 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
       laneOf.set(events[i].id, lane);
     }
 
+    // On a frame size that shows one viewer's ad, what is for the other shape is greyed (still there to change).
+    const viewer = viewShape(ui.frame);
+    const other = (x: Layer | PlayerEvent): boolean => !!viewer && !together(shapeOf(store.state.creative, x), viewer);
     const event = (e: PlayerEvent) => {
       const chip = e.type === 'extend'; // no span on the track: a chip at its end
       const beyond = !chip && past(eventWindow(store.state, e));
       return html`
-        <div class="tl-event ${chip ? 'tl-extend' : ''} ${ui.event === e.id ? 'selected' : ''}" data-event=${e.id} ?data-beyond=${beyond} ?data-refused=${refusal?.id === e.id}
+        <div class="tl-event ${chip ? 'tl-extend' : ''} ${ui.event === e.id ? 'selected' : ''}" data-event=${e.id} ?data-beyond=${beyond} ?data-refused=${refusal?.id === e.id} ?data-other-shape=${other(e)}
           role="button" tabindex="0" title=${beyond ? `${eventName(e)}: past the end of the video` : eventName(e)} aria-label=${eventName(e)}
           style="${chip ? 'right:0px' : span(eventWindow(store.state, e))};--lane:${laneOf.get(e.id)}"
-          @keydown=${(key: KeyboardEvent) => { if (key.key === 'Enter') selectEvent(e.id); }}>${e.type === 'extend'
+          @keydown=${(key: KeyboardEvent) => { if (key.key === 'Enter') selectEvent(e.id); }}>${shapeBadge(shapeOf(store.state.creative, e))}${e.type === 'extend'
             ? `+${e.by} s` // its length is set in the properties, and it sits at the end
             : e.type === 'scanned' ? `On scan · ${e.duration} s` // follows its QR code: set in the code's panel
             : html`${eventName(e)}<i data-edge="in"></i><i data-edge="out"></i>`}</div>`;
@@ -107,8 +112,8 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
       const bound = 'event' in t ? events.find(e => e.id === t.event) : undefined;
       const w = 'event' in t ? bound && eventWindow(store.state, bound) : t;
       return html`
-        <div class="tl-row" data-row=${l.id} ?inert=${!!ui.preview}>
-          <span class="tl-label" title=${name}>${name}</span>
+        <div class="tl-row" data-row=${l.id} ?inert=${!!ui.preview} ?data-other-shape=${other(l)}>
+          <span class="tl-label" title=${name}>${shapeBadge(shapeOf(store.state.creative, l))}${name}</span>
           <div class="tl-track">${w ? html`
             <div class="tl-bar ${ui.selection.includes(l.id) ? 'selected' : ''}" data-bar=${l.id} ?data-bound=${'event' in t} ?data-beyond=${past(w)} style=${span(w)}>
               ${'event' in t ? nothing : html`<i data-edge="in"></i><i data-edge="out"></i>`}

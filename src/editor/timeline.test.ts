@@ -65,7 +65,7 @@ test("a shrink's panels are one row, named for the shrink; pressing it selects t
   if ('error' in made) throw new Error(made.error);
   mount(made.project);
   const rows = [...host.querySelectorAll<HTMLElement>('[data-row]')].filter(r => r.dataset.row !== 'player');
-  expect(rows.map(r => r.querySelector('.tl-label')!.textContent)).toEqual(['Shrink 3 panels', 'Text 2', 'Box 1']);
+  expect(rows.map(r => r.querySelector('.tl-label')!.getAttribute('title'))).toEqual(['Shrink 3 panels', 'Text 2', 'Box 1']);
   const panel = rows[0].dataset.row!;
   click(bar(panel));
   expect([...ui.selection].sort()).toEqual([...made.layers].sort());
@@ -411,4 +411,18 @@ test('a track with no width yet is 600 px; destroy empties the host', () => {
   expect(place(bar('box-1'))).toEqual(['100px', '100px']);
   timeline.destroy();
   expect(host.childElementCount).toBe(0);
+});
+
+test('a squeezeback is landscape only: it says so, and greys out in the portrait view', () => {
+  const made = addSqueezeback(project(), 15);
+  if ('error' in made) throw new Error(made.error);
+  const badge = (sel: string) => $(sel).querySelector<HTMLElement>('.shape-badge')?.getAttribute('title');
+  const panels = `[data-row="${made.layers[2]}"]`;
+  mount(made.project);
+  expect([badge(`${panels} .tl-label`), badge(ev(made.id))]).toEqual(['Landscape only', 'Landscape only']);
+  expect(badge('[data-row="text-2"] .tl-label')).toBeUndefined();
+  expect(host.querySelectorAll('[data-other-shape]')).toHaveLength(0);
+  timeline.destroy(); host.remove();
+  mount(made.project, { frame: 'vertical' });
+  expect([$(panels).hasAttribute('data-other-shape'), $(ev(made.id)).hasAttribute('data-other-shape'), $('[data-row="text-2"]').hasAttribute('data-other-shape')]).toEqual([true, true, false]);
 });

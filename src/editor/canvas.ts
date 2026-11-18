@@ -30,6 +30,10 @@ export const FRAME_SIZES: Record<Exclude<FrameSize, 'design'>, { width: number; 
 export const viewShape = (frame: FrameSize): Orientation | undefined => (frame === 'design' ? undefined : playerShape(FRAME_SIZES[frame]));
 /** How a shape is named on the canvas, in the panels and on the timeline. */
 export const SHAPE_NAMES: Record<Orientation, string> = { landscape: 'Landscape only', portrait: 'Portrait only' };
+/** A layer's or event's one shape, as a glyph (the timeline's label column is narrow); its words on hover. */
+export const shapeBadge = (shape: Orientation | undefined) => (shape
+  ? html`<span class="shape-badge" role="img" title=${SHAPE_NAMES[shape]} aria-label=${SHAPE_NAMES[shape]}>${shape === 'landscape' ? '▭' : '▯'}</span>`
+  : nothing);
 
 export type CanvasOptions = {
   store: Store<Project>;

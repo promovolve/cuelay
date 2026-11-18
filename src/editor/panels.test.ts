@@ -1118,3 +1118,14 @@ describe('row drag', () => {
     expect(store.version).toBe(0);
   });
 });
+
+test("a landscape-only squeezeback's row says so in the Layers panel, and greys out in the portrait view", () => {
+  const made = addSqueezeback(three(), 4);
+  if ('error' in made) throw new Error(made.error);
+  mount(made.project);
+  expect(rows()[0].querySelector('.shape-badge')?.getAttribute('title')).toBe('Landscape only');
+  expect(rows()[1].querySelector('.shape-badge')).toBeNull();
+  expect(rows()[0].hasAttribute('data-other-shape')).toBe(false);
+  show({ frame: 'vertical' });
+  expect(rows().map(r => r.hasAttribute('data-other-shape'))).toEqual([true, false, false, false]);
+});
