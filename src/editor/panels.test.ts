@@ -221,7 +221,7 @@ test('several selected layers are counted, not edited, and can be lined up', () 
   expect(new Set(tops).size).toBe(1);
 });
 
-test("a shrink's panels show the shrink and a colour per panel; locked-only says why nothing arranges", () => {
+test("a shrink's panels show the shrink and one colour for them all; locked-only says why nothing arranges", () => {
   const p = three();
   p.creative.events.push({ id: 'shrink-1', type: 'shrink', at: 0, duration: 5, scale: 0.6, corner: 'top-left', fallback: 'skip', layout: 'corner' });
   p.creative.layers = p.creative.layers.map(l => (l.id === 'box-2' ? { ...l, band: 'vertical' as const, timing: { event: 'shrink-1' } }
@@ -235,11 +235,10 @@ test("a shrink's panels show the shrink and a colour per panel; locked-only says
   expect(field('layout').querySelector('[selected]')!.getAttribute('value')).toBe('corner'); // happy-dom's .value lags the property binding
   const colours = [...root.querySelectorAll<HTMLInputElement>('.properties input[type=color]')];
   expect(colours.map(c => [c.closest('label')!.textContent!.trim(), c.dataset.field, c.value])).toEqual([
-    ['Side', 'fill-box-2', hex(p.creative.layers.find(l => l.id === 'box-2')!.style.fill)], ['Bottom', 'fill-image-3', '#475569'],
+    ['Colour', 'panels-fill', hex(p.creative.layers.find(l => l.id === 'box-2')!.style.fill)],
   ]);
-  colours[0].value = '#ff0000';
-  colours[0].dispatchEvent(new Event('change'));
-  expect(store.state.creative.layers.find(l => l.id === 'box-2')!.style.fill).toBe('#ff0000');
+  change('panels-fill', '#ff0000');
+  expect(['box-2', 'image-3'].map(id => layer(id).style.fill)).toEqual(['#ff0000', '#ff0000']); // every panel
   expect(store.version).toBe(1); // one undo step
   mount({ ...p, locked: ['text-1'] }, ['box-2', 'text-1']);
   expect(arrange()).toBe(0);
@@ -537,7 +536,23 @@ const has = (name: string) => root.querySelector(`.properties [data-field="${nam
 const press = (action: string) => $<HTMLButtonElement>(`.properties [data-action="${action}"]`).click();
 const options = (name: string) => [...field<HTMLSelectElement>(name).options].map(o => o.textContent!.trim());
 
-test('a shrink with bands offers the layout; a band says what places it', () => {
+test("a squeezeback's panels are one row: it selects them, and hides and deletes every one", () => {
+  const made = addSqueezeback(three(), 4);
+  if ('error' in made) throw new Error(made.error);
+  mount(made.project);
+  const name = `${eventName(made.project.creative.events.find(e => e.id === made.id)!)} panels`;
+  expect(rows().map(r => r.querySelector<HTMLInputElement>('.row-name')!.value)).toEqual([name, 'Image 3', 'Box 2', 'Text 1']);
+  const panels = rows()[0];
+  expect(panels.querySelector('[data-action="duplicate"]')).toBeNull();
+  panels.click();
+  expect(ui.selection).toEqual([...made.layers].reverse());
+  panels.querySelector<HTMLElement>('[data-action="hide"]')!.click();
+  expect(made.layers.every(id => store.state.hidden?.includes(id))).toBe(true);
+  rows()[0].querySelector<HTMLElement>('[data-action="delete"]')!.click();
+  expect(store.state.creative.layers.some(l => l.band)).toBe(false);
+});
+
+test('a shrink with bands offers the layout; one band shows the panels as one', () => {
   const made = addSqueezeback(three(), 4);
   if ('error' in made) throw new Error(made.error);
   mount(made.project, [], made.id);
@@ -547,10 +562,12 @@ test('a shrink with bands offers the layout; a band says what places it', () => 
   field('layout').dispatchEvent(new Event('change', { bubbles: true }));
   expect(store.state.creative.events.find(e => e.id === made.id)).toMatchObject({ layout: 'horizontal' });
   mount(made.project, [made.layers[0]]);
-  expect($('.properties .props-hint').textContent).toBe(`Placed by ${eventName(made.project.creative.events.find(e => e.id === made.id)!)}: it fills the space the video leaves`);
-  expect([has('x'), has('h')]).toEqual([false, false]);
-  mount(setLayout(made.project, made.id, 'horizontal'), [made.layers[2]]); // the corner band, under bottom full width
-  expect($('.properties .props-hint').textContent).toBe(`Not shown with ${eventName(made.project.creative.events.find(e => e.id === made.id)!)}'s layout: choose Three pieces to give it the corner`);
+  expect($('.properties .props-title').textContent!.trim()).toBe(`${eventName(made.project.creative.events.find(e => e.id === made.id)!)} panels`);
+  expect([has('panels-fill'), has('panels-opacity'), has('layout'), has('x'), has('h'), has('radius')]).toEqual([true, true, true, false, false, false]);
+  field('panels-opacity').value = '80';
+  field('panels-opacity').dispatchEvent(new Event('change', { bubbles: true }));
+  expect(made.layers.map(id => layer(id).style.opacity)).toEqual([0.8, 0.8, 0.8]); // every panel, from one
+  expect(store.version).toBe(1);
   mount(withEvents(), [], 'shrink-3'); // no bands: no layout
   expect(has('layout')).toBe(false);
 });
@@ -566,7 +583,7 @@ test('Shown offers the bands; picking one puts the layer in it', () => {
   field('timing').dispatchEvent(new Event('change', { bubbles: true }));
   expect(store.state.creative.layers.find(l => l.id === id)!.inBand).toBe(made.layers[1]);
   mount(store.state, [made.layers[0]]);
-  expect(options('timing').some(o => o.startsWith('In '))).toBe(false);
+  expect(has('timing')).toBe(false); // a band shows its shrink: it follows it, and is not put in a band
 });
 
 test('Shown offers only the bands the layout gives a place; a layer left in a placeless one says so', () => {

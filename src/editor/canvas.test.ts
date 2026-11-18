@@ -646,7 +646,7 @@ describe('player events at the playhead', () => {
     at(6);
     down(x, y);
     up(x, y);
-    expect(ui.selection).toEqual([id]);
+    expect(ui.selection).toEqual([...made.layers].reverse()); // the band: with the other panels, top first
   });
 
   test('a plain layer above a band is picked over what is in the band under it', () => {
@@ -712,7 +712,7 @@ describe('player events at the playhead', () => {
     down(x, y);
     move(x + 30, y + 20);
     up(x + 30, y + 20);
-    expect(ui.selection).toEqual([id]);
+    expect(ui.selection).toEqual([...made.layers].reverse()); // a press on one panel selects them all
     expect(box(id)).toEqual(before);
     expect(host.querySelector('[data-handle]')).toBeNull();
   });

@@ -5,9 +5,9 @@ import { html, type TemplateResult } from 'lit-html';
 import { EYE, EYE_OFF, LOCK } from './icons';
 import type { Layer } from '../creative/creative';
 import type { Group, Project } from '../project/project';
-import { deleteLayers, duplicateLayers, reorder, toggleHidden, toggleLocked, updateLayer } from './actions';
+import { deleteLayers, duplicateLayers, eventName, reorder, toggleHidden, toggleLocked, updateLayer } from './actions';
 import type { Ui } from './app';
-import { groupLayers, groupOf, moveRow, pressSelection, renameGroup, reorderGroup, toggleSelection, ungroup, wholeGroup, type Row } from './groups';
+import { groupLayers, groupOf, moveRow, panelOf, pressSelection, renameGroup, reorderGroup, toggleSelection, ungroup, wholeGroup, type Row } from './groups';
 
 export type PanelEvents = {
   select(ids: string[]): void;
@@ -59,6 +59,7 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
 
   // Renaming is local to the row's input: read-only (and click-through) until a double-click.
   const rename = (e: Event): void => {
+    if ((e.currentTarget as HTMLElement).dataset.panels !== undefined) return; // named for its shrink
     const input = (e.currentTarget as HTMLElement).querySelector<HTMLInputElement>('.row-name')!;
     input.readOnly = false;
     input.focus();
@@ -129,29 +130,41 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
   };
   // No up/down buttons, so the narrow panel has room for the name: a row is dragged, or moved with Alt+Up/Down
   // (a grouped layer stopping at its group's edges).
+  // A squeezeback's panels are one row (at the topmost), named for their shrink: selected, hidden, locked and
+  // deleted together. ponytail: not dragged or moved with Alt; add that if panels need restacking.
   const layerRow = (l: Layer, grouped: boolean): TemplateResult => {
-    const r = row([l.id], l.name, 'Layer name', html`<span class="row-kind" title=${l.content.kind}>${KIND[l.content.kind]}</span>`,
+    const shrink = p.creative.events.find(e => e.id === panelOf(l));
+    const ids = shrink ? pressSelection(p, l.id) : [l.id];
+    /** What delete, hide and lock act on: every panel, the corner a layout leaves out too. */
+    const every = shrink ? p.creative.layers.filter(x => panelOf(x) === shrink.id).map(x => x.id) : ids;
+    const name = shrink ? `${eventName(shrink)} panels` : l.name;
+    const r = row(ids, name, 'Layer name', html`<span class="row-kind" title=${l.content.kind}>${KIND[l.content.kind]}</span>`,
       name => on.commit(q => updateLayer(q, l.id, x => ({ ...x, name }))), html`
-        ${button(l.name, 'duplicate', 'Duplicate', '⊕', false, () => {
+        ${shrink ? '' : button(name, 'duplicate', 'Duplicate', '⊕', false, () => {
           let made: string[] = [];
           on.commit(q => { const d = duplicateLayers(q, [l.id]); made = d.ids; return d.project; });
           on.select(made);
         })}
-        ${button(l.name, 'delete', 'Delete', '×', false, () => on.commit(q => deleteLayers(q, [l.id])))}`,
-      (q, dir) => reorder(q, l.id, dir));
-    const hidden = !!p.hidden?.includes(l.id);
-    const locked = !!p.locked?.includes(l.id);
+        ${button(name, 'delete', 'Delete', '×', false, () => on.commit(q => deleteLayers(q, every)))}`,
+      (q, dir) => (shrink ? q : reorder(q, l.id, dir)));
+    const hidden = every.every(id => p.hidden?.includes(id));
+    const locked = every.every(id => p.locked?.includes(id));
+    /** Each of the row's layers not already so, so they all end up the same. */
+    const all = (f: (q: Project, id: string) => Project, now: (id: string) => boolean, on_: boolean) => (q: Project) =>
+      every.filter(id => now(id) === on_).reduce(f, q);
     // Always there when on, so a hidden or locked layer can be told at a glance; on hover otherwise.
     const toggle = (action: string, on_: boolean, label: string, title: string, icon: TemplateResult, f: (q: Project) => Project) => html`
-      <button class="row-toggle" data-action=${action} aria-pressed=${String(on_)} aria-label=${`${label} ${l.name}`} title=${title}
+      <button class="row-toggle" data-action=${action} aria-pressed=${String(on_)} aria-label=${`${label} ${name}`} title=${title}
         @click=${(e: Event) => { e.stopPropagation(); on.commit(f); }}>${icon}</button>`;
     return html`
-      <li data-layer=${l.id} class=${grouped ? 'in-group' : ''} role="option" tabindex="0" draggable="true" aria-selected=${String(ui.selection.includes(l.id))}
-        ?data-hidden=${hidden} ?data-locked=${locked} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+      <li data-layer=${l.id} ?data-panels=${!!shrink} class=${grouped ? 'in-group' : ''} role="option" tabindex="0" draggable=${shrink ? 'false' : 'true'}
+        aria-selected=${String(ids.every(id => ui.selection.includes(id)))} ?data-hidden=${hidden} ?data-locked=${locked} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
         @click=${r.click} @dblclick=${rename} @keydown=${r.key}>${r.body}
         <span class="row-toggles">
-          ${toggle('hide', hidden, hidden ? 'Show' : 'Hide', hidden ? 'Hidden: not in the ad. Show' : 'Hide: leave it out of the ad', hidden ? EYE_OFF : EYE, q => toggleHidden(q, l.id))}
-          ${toggle('lock', locked, locked ? 'Unlock' : 'Lock', locked ? 'Locked on the canvas. Unlock' : 'Lock on the canvas', LOCK, q => toggleLocked(q, l.id))}
+          ${toggle('hide', hidden, hidden ? 'Show' : 'Hide', hidden ? 'Hidden: not in the ad. Show' : 'Hide: leave it out of the ad', hidden ? EYE_OFF : EYE,
+            all(toggleHidden, id => !!p.hidden?.includes(id), hidden))}
+          ${toggle('lock', locked, locked ? 'Unlock' : 'Lock', locked ? 'Locked on the canvas. Unlock' : 'Lock on the canvas', LOCK,
+            all(toggleLocked, id => !!p.locked?.includes(id), locked))}
         </span></li>`;
   };
 
@@ -196,7 +209,9 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
     </div>
     <ul class="layers-list" role="listbox" aria-multiselectable="true" aria-label="Layers"
       @pointerdown=${drag.pointerdown} @dragstart=${drag.dragstart} @dragover=${drag.dragover} @drop=${drag.drop} @dragend=${drag.dragend}>
-      ${layers.map(l => {
+      ${layers.map((l, i) => {
+        const shrink = panelOf(l);
+        if (shrink && layers.findIndex(x => panelOf(x) === shrink) !== i) return ''; // the panels' row is at the topmost
         const g = groupOf(p, l.id);
         const head = g && g !== open ? groupRow(g) : '';
         open = g;

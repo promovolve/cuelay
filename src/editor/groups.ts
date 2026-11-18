@@ -3,13 +3,20 @@
 // ponytail: groups don't nest; give Group a `parent` if designers ask for nesting.
 // ponytail: the timeline has one bar per layer and none per group; add group rows there if designers
 // want to move a group in time.
+import { hasPlace } from '../creative/bands';
+import type { Layer } from '../creative/creative';
 import type { Group, Project } from '../project/project';
 import { moveBlock, nextNumber } from './actions';
 
 export const groupOf = (p: Project, layerId: string): Group | undefined => p.groups.find(g => g.layers.includes(layerId));
 
-/** What a press on the canvas selects: the layer's whole group, top first, or the layer alone. */
+/** The shrink a panel belongs to (its squeezeback); undefined for any other layer. */
+export const panelOf = (l: Layer | undefined): string | undefined => (l?.band && 'event' in l.timing ? l.timing.event : undefined);
+
+/** What a press on the canvas selects: a squeezeback's panels together (those its layout places), the layer's whole group, top first, or the layer alone. */
 export function pressSelection(p: Project, layerId: string): string[] {
+  const shrink = panelOf(p.creative.layers.find(l => l.id === layerId));
+  if (shrink) return p.creative.layers.filter(l => panelOf(l) === shrink && hasPlace(p.creative, l)).map(l => l.id).reverse();
   const g = groupOf(p, layerId);
   return g ? p.creative.layers.filter(l => g.layers.includes(l.id)).map(l => l.id).reverse() : [layerId];
 }

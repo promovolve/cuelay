@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { mountTimeline } from './timeline';
-import { addEvent, addLayer, bindLayer, setMemberScan, setReference, setTiming } from './actions';
+import { addEvent, addLayer, addSqueezeback, bindLayer, setMemberScan, setReference, setTiming } from './actions';
 import { Store } from './store';
 import type { Ui } from './app';
 import { emptyProject, type Project } from '../project/project';
@@ -58,6 +58,19 @@ test("a member scan and its reply layers follow its QR code on the timeline", ()
   expect(place(bar('text-2'))).toEqual(['200px', '300px']);
   expect($(ev(r.id)).querySelectorAll('[data-edge]')).toHaveLength(0);
   expect($(bar('text-2')).querySelectorAll('[data-edge]')).toHaveLength(0);
+});
+
+test("a shrink's panels are one row, named for the shrink; pressing it selects them all", () => {
+  const made = addSqueezeback(project(), 15);
+  if ('error' in made) throw new Error(made.error);
+  mount(made.project);
+  const rows = [...host.querySelectorAll<HTMLElement>('[data-row]')].filter(r => r.dataset.row !== 'player');
+  expect(rows.map(r => r.querySelector('.tl-label')!.textContent)).toEqual(['Shrink 3 panels', 'Text 2', 'Box 1']);
+  const panel = rows[0].dataset.row!;
+  click(bar(panel));
+  expect([...ui.selection].sort()).toEqual([...made.layers].sort());
+  click(bar(panel), { shiftKey: true }); // and Shift takes them all off again
+  expect(ui.selection).toEqual([]);
 });
 
 test('rows: player track first, then layers top first', () => {

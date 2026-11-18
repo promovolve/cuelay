@@ -3,14 +3,14 @@
 import { html, nothing, type TemplateResult } from 'lit-html';
 import { keyed } from 'lit-html/directives/keyed.js';
 import { live } from 'lit-html/directives/live.js';
-import { PRESETS, type BandLayout, type BandPiece, type Box, type BoxStyle, type Content, type Corner, type Fallback, type Layer, type Pin, type PlayerEvent, type TextStyle } from '../creative/creative';
+import { PRESETS, type BandLayout, type Box, type BoxStyle, type Content, type Corner, type Fallback, type Layer, type Pin, type PlayerEvent, type TextStyle } from '../creative/creative';
 import { CURATED } from '../fonts/catalogue';
 import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
 import { bandsOf, hasPlace } from '../creative/bands';
 import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, placeInBand, setBox, setLayout, setMemberScan, updateEvent, updateLayer } from './actions';
 import type { Ui } from './app';
-import { wholeGroup } from './groups';
+import { panelOf, wholeGroup } from './groups';
 import type { PanelEvents } from './layers-panel';
 import { clickUrl as qrClickUrl, type QrProblem } from '../runtime/qr';
 import { qrFor } from '../qr/draw';
@@ -28,7 +28,6 @@ const LAYOUTS: readonly (readonly [BandLayout, string])[] = [['vertical', 'Side 
 const CORNERS: readonly (readonly [Corner, string])[] = [['top-left', 'Top left'], ['top-right', 'Top right'], ['bottom-left', 'Bottom left'], ['bottom-right', 'Bottom right']];
 const FALLBACKS: readonly (readonly [Fallback, string])[] = [['showAnyway', 'Show layers anyway over the full video'], ['skip', 'Skip this part']];
 const DEFAULT_FILL = '#2563eb';
-const PANEL_NAMES: Record<BandPiece, string> = { vertical: 'Side', horizontal: 'Bottom', corner: 'Corner' };
 type Card = Extract<Content, { kind: 'card' }>;
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
@@ -350,6 +349,20 @@ export function properties(p: Project, ui: Ui, events: PanelEvents): TemplateRes
   if (event) return html`${keyed(event.id, eventPanel(p, event, on))}`;
   const selected = p.creative.layers.filter(l => ui.selection.includes(l.id));
   if (!selected.length) return html`<p class="empty">Select a layer to edit it.</p>`;
+  // A squeezeback's panels, one or all: the shrink's own fields and one colour and opacity for every panel,
+  // the corner a layout leaves out too (it has them when the layout brings it back).
+  const shrink = p.creative.events.find(e => e.id === panelOf(selected[0]));
+  if (shrink?.type === 'shrink' && selected.every(l => panelOf(l) === shrink.id)) {
+    const panels = (f: (s: BoxStyle) => BoxStyle) => on.commit(q => q.creative.layers.filter(l => panelOf(l) === shrink.id)
+      .reduce((r, l) => updateLayer(r, l.id, x => ({ ...x, style: f(x.style) })), q));
+    const s = selected[0].style;
+    return html`
+      <h2 class="props-title"><span>${eventName(shrink)} panels</span></h2>
+      ${eventFields(p, shrink, on)}
+      ${section('Panels', html`
+        ${color('panels-fill', 'Colour', s.fill ?? '', v => panels(x => ({ ...x, fill: v })))}
+        ${number('panels-opacity', 'Opacity %', Math.round((s.opacity ?? 1) * 100), { min: 0, max: 100 }, n => panels(x => ({ ...x, opacity: n / 100 })))}`)}`;
+  }
   if (selected.length > 1) {
     const ids = selected.map(l => l.id);
     const group = wholeGroup(p, ids);
@@ -358,18 +371,6 @@ export function properties(p: Project, ui: Ui, events: PanelEvents): TemplateRes
       <button data-action=${action} aria-label=${label} title=${label} ?disabled=${disabled} @click=${() => on.commit(f)}>${glyph}</button>`;
     const few = selected.length < 3;
     const title = html`<h2 class="props-title"><span>${group ? `${group.name} · ${count}` : `${count} selected`}</span></h2>`;
-    // A shrink's panels (what adding a squeezeback selects): the shrink's own fields and a colour per panel.
-    const shrinkOf = (l: Layer) => (l.band && 'event' in l.timing ? p.creative.events.find(e => e.id === (l.timing as { event: string }).event) : undefined);
-    const shrink = shrinkOf(selected[0]);
-    if (shrink?.type === 'shrink' && selected.every(l => shrinkOf(l) === shrink)) {
-      const layout = shrink.layout ?? 'vertical';
-      const panels = selected.filter(l => l.band !== 'corner' || layout === 'corner'); // the corner has no size in the other layouts
-      return html`
-        <h2 class="props-title"><span>${eventName(shrink)} panels</span></h2>
-        ${eventFields(p, shrink, on)}
-        ${section('Colours', panels.map(l => color(`fill-${l.id}`, PANEL_NAMES[l.band!], l.style.fill ?? '',
-          v => on.commit(q => updateLayer(q, l.id, x => ({ ...x, style: { ...x.style, fill: v } }))))))}`;
-    }
     // Align and distribute leave out panels (their shrink places them) and locked layers: with nothing else, say so.
     if (selected.every(l => l.band || p.locked?.includes(l.id))) {
       const shrinks = [...new Set(selected.flatMap(l => {

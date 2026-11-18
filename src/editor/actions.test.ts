@@ -421,8 +421,8 @@ test('setLayout to corner adds a corner band only when the shrink has none', () 
   expect(c.creative.layers.filter(l => l.band === 'corner')).toHaveLength(1);
 });
 
-test('the squeezeback bands have visible fills, one shade per piece', () => {
-  expect(squeezeback().project.creative.layers.map(l => l.style.fill)).toEqual(['#334155', '#475569', '#64748b']);
+test('the squeezeback bands have a visible fill, one colour for them all', () => {
+  expect(squeezeback().project.creative.layers.map(l => l.style.fill)).toEqual(['#334155', '#334155', '#334155']);
 });
 
 test("changing the shrink's scale or corner moves its bands", () => {

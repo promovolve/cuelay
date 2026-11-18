@@ -331,15 +331,15 @@ export function shrunk(size: { width: number; height: number }, scale: number, c
 const bandName = (piece: BandPiece, corner: Corner): string =>
   piece === 'vertical' ? 'Side band' : piece === 'corner' ? 'Corner band' : `${corner.startsWith('bottom') ? 'Top' : 'Bottom'} band`;
 
-/** Placeholder shades, one per piece, so the L reads on the canvas against the video and the dark editor. */
-const BAND_FILL: Record<BandPiece, string> = { vertical: '#334155', horizontal: '#475569', corner: '#64748b' };
+/** One placeholder colour for every piece: the panels are coloured as one (the properties set them together). */
+const BAND_FILL = '#334155';
 
 /** A new band layer bound to the shrink; its box is set by syncBands. */
 function addBand(p: Project, shrink: Extract<PlayerEvent, { type: 'shrink' }>, piece: BandPiece): { project: Project; id: string } {
   const l = addLayer(p, 'box');
   const n = /-(\d+)$/.exec(l.id)![1];
   const project = updateLayer(l.project, l.id, x => ({
-    ...x, name: `${bandName(piece, shrink.corner)} ${n}`, band: piece, timing: { event: shrink.id }, enter: 'none', exit: 'none', style: { fill: BAND_FILL[piece] },
+    ...x, name: `${bandName(piece, shrink.corner)} ${n}`, band: piece, timing: { event: shrink.id }, enter: 'none', exit: 'none', style: { fill: BAND_FILL },
   }));
   return { project, id: l.id };
 }

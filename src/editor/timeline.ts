@@ -1,9 +1,10 @@
-// The timeline (§6.1): a ruler, the Player track and one row per layer, on the video's clock. Everything is
+// The timeline (§6.1): a ruler, the Player track and one row per layer (a shrink's panels share one), on the video's clock. Everything is
 // stored in seconds; pixels exist only here. A drag is one undo step: the first move commits, the rest replace.
 import { html, nothing, render } from 'lit-html';
 import type { Layer, PlayerEvent } from '../creative/creative';
 import type { Project } from '../project/project';
 import { eventName, eventWindow, setTiming, tenth, updateEvent } from './actions';
+import { panelOf, pressSelection, toggleSelection } from './groups';
 import type { Ui } from './app';
 import type { Store } from './store';
 
@@ -45,9 +46,10 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
     return (width > 0 ? width : 600) / store.state.creative.duration;
   };
 
+  /** A squeezeback's panels are one row, and are selected together. */
   const selectLayer = (id: string, shift: boolean): void => {
-    const now = o.ui().selection;
-    o.setUi({ selection: !shift ? [id] : now.includes(id) ? now.filter(x => x !== id) : [...now, id], event: undefined });
+    const ids = panelOf(store.state.creative.layers.find(l => l.id === id)) ? pressSelection(store.state, id) : [id];
+    o.setUi({ selection: shift ? toggleSelection(o.ui().selection, ids) : ids, event: undefined });
   };
   const selectEvent = (id: string): void => o.setUi({ selection: [], event: id });
 
@@ -100,13 +102,13 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
       const i = events.indexOf(e);
       return html`<span class="tl-refusal" role="status" style="left:${Math.round(Math.max(0, Math.min(drawn[i].right + 4, duration * k - 220)) * 100) / 100}px;--lane:${laneOf.get(e.id)}">${refusal.message}</span>`;
     };
-    const row = (l: Layer) => {
+    const row = (l: Layer, name = l.name) => {
       const t = l.timing;
       const bound = 'event' in t ? events.find(e => e.id === t.event) : undefined;
       const w = 'event' in t ? bound && eventWindow(store.state, bound) : t;
       return html`
         <div class="tl-row" data-row=${l.id} ?inert=${!!ui.preview}>
-          <span class="tl-label" title=${l.name}>${l.name}</span>
+          <span class="tl-label" title=${name}>${name}</span>
           <div class="tl-track">${w ? html`
             <div class="tl-bar ${ui.selection.includes(l.id) ? 'selected' : ''}" data-bar=${l.id} ?data-bound=${'event' in t} ?data-beyond=${past(w)} style=${span(w)}>
               ${'event' in t ? nothing : html`<i data-edge="in"></i><i data-edge="out"></i>`}
@@ -135,7 +137,14 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
           </select></span>
         <div class="tl-track">${events.map(event)}${refusalNote()}</div>
       </div>
-      ${[...layers].reverse().map(row)}
+      ${[...layers].reverse().map((l, i, top) => {
+        // A shrink's panels: one row, at its topmost panel, named for the shrink.
+        const shrink = panelOf(l);
+        if (!shrink) return row(l);
+        if (top.findIndex(x => panelOf(x) === shrink) !== i) return nothing;
+        const e = events.find(x => x.id === shrink);
+        return row(l, `${e ? eventName(e) : 'Shrink'} panels`);
+      })}
       <div class="tl-playhead" data-playhead style="left:${LABELS + Math.round(ui.time * k * 100) / 100}px"></div>
     `, el);
   }
