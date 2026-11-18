@@ -1,5 +1,5 @@
 // Wires the creative, the stage, the clock and the Player track to a SIMID session.
-import { fillAnswerLink, parseAdParameters, type Answer } from '../creative/ad-parameters';
+import { answerLinkProblem, fillAnswerLink, parseAdParameters, type Answer } from '../creative/ad-parameters';
 import { parseCreative, type Creative, type Layer } from '../creative/creative';
 import { fillVariables } from '../creative/variables';
 import { forOrientation, playerShape } from '../creative/orientation';
@@ -52,6 +52,12 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void; scanned()
   const send = opts.send ?? ((url: string) => fetch(url, { mode: 'no-cors', credentials: 'omit', keepalive: true }));
   const answered = new Set<string>(); // one request per card per play
   let answerLink: string | undefined;
+  /** A link the tag carries that the ad can't use is said once, in the player's log: else it looks like no answers. */
+  const ignored = (adParameters: string) => {
+    let raw: unknown;
+    try { raw = (JSON.parse(adParameters) as { answers?: unknown } | null)?.answers; } catch { return; }
+    if (raw !== undefined) session.log(`answer link ignored: ${typeof raw === 'string' ? answerLinkProblem(raw) : 'not a string'}`);
+  };
   const clock = new MediaClock();
   let creative: Creative | undefined;
   let init: InitArgs | undefined;
@@ -126,6 +132,7 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void; scanned()
     init: args => {
       const params = parseAdParameters(args.creativeData.adParameters);
       answerLink = params.answers;
+      if (!answerLink) ignored(args.creativeData.adParameters);
       // The player's shape, once, at start: what is for the other shape is dropped for the whole ad.
       const c = forOrientation(fillVariables(parseCreative(opts.read()), params.vars ?? {}), playerShape(args.environmentData?.videoDimensions));
       creative = c;

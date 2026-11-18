@@ -43,6 +43,7 @@ test('fillAnswerLink: the choice counted from 1, skip as is, both encoded', () =
 test('answerLinkProblem says why', () => {
   expect(answerLinkProblem('ftp://x/{choice}')).toBe('must be an http(s) URL');
   expect(answerLinkProblem('not a url {choice}')).toBe('must be an http(s) URL');
+  expect(answerLinkProblem('http://brand.example/a?c={choice}')).toBe('must be https (http only for localhost)');
   expect(answerLinkProblem('https://x/a')).toBe('must contain {choice}');
   expect(answerLinkProblem('https://x/a?c={choice}')).toBeUndefined();
 });

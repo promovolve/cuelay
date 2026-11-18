@@ -19,7 +19,8 @@ export function answerLinkProblem(s: string): string | undefined {
   let u: URL;
   try { u = new URL(s); } catch { return 'must be an http(s) URL'; }
   const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
-  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) return 'must be an http(s) URL';
+  if (u.protocol === 'http:' && !local) return 'must be https (http only for localhost)';
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return 'must be an http(s) URL';
   return s.includes('{choice}') ? undefined : 'must contain {choice}';
 }
 

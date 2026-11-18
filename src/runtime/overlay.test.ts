@@ -376,6 +376,14 @@ describe('the answer link', () => {
     expect(links).toEqual(['https://x/a?card=c1&choice=skip']);
   });
 
+  test('a link the ad cannot use is logged at init, and nothing is loaded', async () => {
+    const { links, buttons, logs } = await showing(JSON.stringify({ answers: 'http://192.168.1.5:8141/a/b?choice={choice}' }));
+    expect(logs()).toEqual(['answer link ignored: must be https (http only for localhost)']);
+    buttons()[0].click();
+    await flush();
+    expect(links).toEqual([]);
+  });
+
   test('no answer link: nothing is loaded', async () => {
     const { links, buttons } = await showing('{}');
     buttons()[0].click();
