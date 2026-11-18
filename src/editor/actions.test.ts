@@ -1,6 +1,6 @@
 import {
   addAsset, addEvent, addLayer, addSqueezeback, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventProblem, eventWindow, moveLayers, placeInBand, reorder, setMemberScan,
-  setBox, setLayout, setReference, setTiming, updateEvent, updateLayer,
+  setBox, setLayout, setOrientation, setReference, setTiming, updateEvent, updateLayer,
   addTag, deleteTag, setBaseUrl, updateTag, eventName, alignLayers, distributeLayers, toggleHidden, toggleLocked, shippedCreative,
 } from './actions';
 
@@ -363,7 +363,7 @@ const squeezeback = () => {
 
 test('addSqueezeback: a shrink and three bands filling the L the video leaves, shown with it', () => {
   const r = squeezeback();
-  expect(event(r.project, r.id)).toEqual({ id: 'shrink-1', type: 'shrink', at: 4.3, duration: 3, scale: 0.6, corner: 'top-left', transition: 1, layout: 'corner', fallback: 'skip' });
+  expect(event(r.project, r.id)).toEqual({ id: 'shrink-1', type: 'shrink', at: 4.3, duration: 3, scale: 0.6, corner: 'top-left', transition: 1, layout: 'corner', fallback: 'skip', orientation: 'landscape' });
   const bands = r.project.creative.layers;
   expect(r.layers).toEqual(bands.map(l => l.id));
   expect(bands.map(l => [l.name, l.band, l.box, l.timing])).toEqual([
@@ -712,4 +712,52 @@ test('a hidden band hides what is in it from the shipped creative', () => {
   const shipped = shippedCreative(p);
   expect(shipped.layers.map(l => l.id)).not.toContain(r.text);
   expect(() => parseCreative(shipped)).not.toThrow();
+});
+
+describe('landscape and portrait', () => {
+  const video = () => setReference(emptyProject(), { name: 'v', width: 1000, height: 500, duration: 30 });
+  const made = <T,>(r: T | { error: string }): T => { if (r && typeof r === 'object' && 'error' in r) throw new Error(r.error); return r as T; };
+  const ev = (p: Project, id: string) => p.creative.events.find(e => e.id === id)!;
+
+  test('a new squeezeback is landscape only, and fits beside a portrait shrink at the same time', () => {
+    const portrait = made(addEvent(video(), 'shrink', 5, 'portrait'));
+    expect(ev(portrait.project, portrait.id)).toMatchObject({ orientation: 'portrait' });
+    const sq = made(addSqueezeback(portrait.project, 5));
+    expect(ev(sq.project, sq.id)).toMatchObject({ orientation: 'landscape' });
+  });
+
+  test('events of a type overlap only when they can play together', () => {
+    const p = made(addEvent(video(), 'pause', 5, 'landscape')).project;
+    const pause = (o?: 'landscape' | 'portrait'): PlayerEvent => ({ id: 'x', type: 'pause', at: 6, duration: 2, fallback: 'skip', ...(o && { orientation: o }) });
+    expect(eventProblem(p, pause('portrait'))).toBeUndefined();
+    expect(eventProblem(p, pause())).toMatch(/^Overlaps/);
+  });
+
+  test('one extend per shape', () => {
+    const p = made(addEvent(video(), 'extend', 0, 'landscape')).project;
+    expect(made(addEvent(p, 'extend', 0, 'portrait')).project.creative.events).toHaveLength(2);
+    expect(addEvent(p, 'extend', 0)).toEqual({ error: 'The ad already has an extend' });
+  });
+
+  test('setOrientation refuses what would overlap, and leaves what follows something alone', () => {
+    const portrait = made(addEvent(video(), 'shrink', 5, 'portrait'));
+    const sq = made(addSqueezeback(portrait.project, 5));
+    const both = setOrientation(sq.project, portrait.id, undefined);
+    expect(both).toEqual({ error: expect.stringMatching(/^Overlaps/) });
+    expect(setOrientation(sq.project, sq.layers[0], 'portrait')).toBe(sq.project); // a panel follows its shrink
+    const t = addLayer(sq.project, 'text');
+    const marked = made(setOrientation(t.project, t.id, 'portrait'));
+    expect(marked.creative.layers.find(l => l.id === t.id)!.orientation).toBe('portrait');
+    expect('orientation' in made(setOrientation(marked, t.id, undefined)).creative.layers.find(l => l.id === t.id)!).toBe(false);
+  });
+
+  test('one member scan per shape', () => {
+    let p = addLayer(addLayer(video(), 'qr').project, 'qr').project;
+    const [q1, q2] = p.creative.layers.map(l => l.id);
+    p = made(setMemberScan(p, q1, true)).project;
+    expect(setMemberScan(p, q2, true)).toEqual({ error: expect.stringMatching(/already replies to member scans$/) });
+    p = made(setOrientation(made(setOrientation(p, q1, 'landscape')), q2, 'portrait'));
+    expect(made(setMemberScan(p, q2, true)).project.creative.events.filter(e => e.type === 'scanned')).toHaveLength(2);
+    expect(setOrientation(made(setMemberScan(p, q2, true)).project, q2, undefined)).toEqual({ error: expect.stringMatching(/already replies to member scans$/) });
+  });
 });

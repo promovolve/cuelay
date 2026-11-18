@@ -1,7 +1,8 @@
 // Every change the editor makes to a project: pure functions that return a new project and share
 // what did not change (undo keeps the old one).
 import { bandsOf, fitInBand, hasPlace, syncBands } from '../creative/bands';
-import type { BandLayout, BandPiece, Box, Content, Corner, Creative, Layer, PlayerEvent, TextStyle } from '../creative/creative';
+import type { BandLayout, BandPiece, Box, Content, Corner, Creative, Layer, Orientation, PlayerEvent, TextStyle } from '../creative/creative';
+import { follows, shapeOf, together } from '../creative/orientation';
 import { baseUrlProblem } from '../export/export';
 import type { Group, Project, ReferenceVideo } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
@@ -268,7 +269,8 @@ export function eventWindow(p: Project, e: PlayerEvent): { in: number; out: numb
 
 /** Why `e` can't be in the project beside its other events (the one with its id is the one it replaces). */
 export function eventProblem(p: Project, e: PlayerEvent): string | undefined {
-  const others = p.creative.events.filter(o => o.id !== e.id);
+  // Only what can play in the same ad counts: a landscape-only and a portrait-only event never meet.
+  const others = p.creative.events.filter(o => o.id !== e.id && together(own(o), own(e)));
   if (e.type === 'extend') return others.some(o => o.type === 'extend') ? 'The ad already has an extend' : undefined;
   if (e.type === 'scanned') return undefined;
   // A shrink's video keeps easing back for its transition after `duration`; that tail counts as its span.
@@ -295,27 +297,57 @@ export function eventName(e: PlayerEvent): string {
 /** Turns the member scan on or off for the QR layer `qr` (the QR panel's switch). On makes a scanned event owned
  *  by that code, unless another code has it; off deletes the event and its reply layers. */
 export function setMemberScan(p: Project, qr: string, on: boolean): { project: Project; id: string } | { error: string } {
-  const scan = p.creative.events.find(e => e.type === 'scanned');
-  if (!on) return { project: scan?.qr === qr ? deleteEvent(p, scan.id) : p, id: scan?.id ?? '' };
-  if (scan) {
-    if (scan.qr === qr) return { project: p, id: scan.id };
-    return { error: `${p.creative.layers.find(l => l.id === scan.qr)?.name ?? scan.qr} already replies to member scans` };
-  }
+  const mine = p.creative.events.find(e => e.type === 'scanned' && e.qr === qr);
+  if (!on) return { project: mine ? deleteEvent(p, mine.id) : p, id: mine?.id ?? '' };
+  if (mine) return { project: p, id: mine.id };
   const id = `scanned-${nextNumber(p.creative.events)}`;
-  return { project: withEvents(p, [...p.creative.events, { id, type: 'scanned', duration: 5, qr }]), id };
+  const q = withEvents(p, [...p.creative.events, { id, type: 'scanned', duration: 5, qr }]);
+  const clash = scanClash(q);
+  return clash ? { error: clash } : { project: q, id };
+}
+
+/** An event's own shape (a member scan has none: it follows its QR code). */
+const own = (e: PlayerEvent): Orientation | undefined => (e.type === 'scanned' ? undefined : e.orientation);
+
+/** Why the ad's member scans can't all be: two that can play in the same ad (one per shape). */
+function scanClash(p: Project): string | undefined {
+  const c = p.creative;
+  const scans = c.events.filter((e): e is Extract<PlayerEvent, { type: 'scanned' }> => e.type === 'scanned');
+  const clash = scans.find((s, i) => scans.slice(0, i).some(o => together(shapeOf(c, o), shapeOf(c, s))));
+  const first = clash && scans.find(o => o !== clash && together(shapeOf(c, o), shapeOf(c, clash)));
+  return first && `${c.layers.find(l => l.id === first.qr)?.name ?? first.qr} already replies to member scans`;
+}
+
+/**
+ * Marks a layer or event for one shape (`undefined`: both). What follows something (a bound layer, a band's
+ * content, a member scan) is left as it is: it takes its shape from what it follows.
+ */
+export function setOrientation(p: Project, id: string, o: Orientation | undefined): Project | { error: string } {
+  const c = p.creative;
+  const x = c.layers.find(l => l.id === id) ?? c.events.find(e => e.id === id);
+  if (!x || follows(c, x) || ('type' in x && x.type === 'scanned')) return p;
+  const set = <T extends { orientation?: Orientation }>(t: T): T => {
+    const { orientation: _, ...rest } = t;
+    return (o ? { ...rest, orientation: o } : rest) as T;
+  };
+  const q = 'type' in x ? updateEvent(p, id, e => (e.type === 'scanned' ? e : set(e))) : updateLayer(p, id, set);
+  if ('error' in q) return q;
+  const clash = scanClash(q);
+  return clash ? { error: clash } : q;
 }
 
 /** A member scan is turned on from its QR code (setMemberScan), never added at a time. */
-export function addEvent(p: Project, type: Exclude<PlayerEvent['type'], 'scanned'>, at: number): { project: Project; id: string } | { error: string } {
+export function addEvent(p: Project, type: Exclude<PlayerEvent['type'], 'scanned'>, at: number, orientation?: Orientation): { project: Project; id: string } | { error: string } {
   const { events, duration: length } = p.creative;
   const id = `${type}-${nextNumber(events)}`;
   const fallback = 'showAnyway';
   const duration = Math.min(EVENT_SECONDS, length);
   // Floored, not rounded: a video's length is rarely a round number, and the event must end inside it.
   const span = { at: Math.max(0, Math.min(tenth(at), Math.floor((length - duration) * 10) / 10)), duration };
-  const e: PlayerEvent = type === 'extend' ? { id, type, by: 5, fallback }
-    : type === 'shrink' ? { id, type, ...span, scale: 0.6, corner: 'top-left', fallback }
-    : { id, type, ...span, fallback };
+  const shape = orientation && { orientation };
+  const e: PlayerEvent = type === 'extend' ? { id, type, by: 5, fallback, ...shape }
+    : type === 'shrink' ? { id, type, ...span, scale: 0.6, corner: 'top-left', fallback, ...shape }
+    : { id, type, ...span, fallback, ...shape };
   const error = eventProblem(p, e);
   return error ? { error } : { project: withEvents(p, [...events, e]), id };
 }
@@ -364,7 +396,7 @@ export function placeInBand(p: Project, layerId: string, bandId: string): Projec
  * fill the L it leaves. The bands are placed by their shrink (syncBands) and kept in step with it.
  */
 export function addSqueezeback(p: Project, at: number): { project: Project; id: string; layers: string[] } | { error: string } {
-  const made = addEvent(p, 'shrink', at);
+  const made = addEvent(p, 'shrink', at, 'landscape'); // a squeezeback doesn't work in a portrait player (the spec)
   if ('error' in made) return made;
   const e = made.project.creative.events.find(x => x.id === made.id) as Extract<PlayerEvent, { type: 'shrink' }>;
   const shrink = { ...e, transition: 1, layout: 'corner' as const, fallback: 'skip' as const };
