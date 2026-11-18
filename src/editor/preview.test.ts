@@ -41,6 +41,17 @@ async function at(t: number): Promise<void> {
   await vi.advanceTimersByTimeAsync(60); // one runtime frame
 }
 let ends = 0;
+test('scan() shows the layers of a scanned event, as a store screen does', async () => {
+  const creative = fixture({ events: [{ id: 'scan', type: 'scanned', duration: 5 }], layers: [bound('scan')] });
+  await start(creative);
+  await at(1);
+  expect(layer('b1').dataset.phase).toBe('before');
+  preview!.scan();
+  await at(1.5);
+  expect(layer('b1').dataset.phase).toBe('on');
+  expect(log).toContain('A shopper scanned: Scanned scan shows its layers for 5 s');
+});
+
 describe('a QR layer', () => {
   const qr = (): Layer => ({ ...fixture().layers[0], id: 'q1', content: { kind: 'qr', color: '#000000', background: '#ffffff' } });
   const dOf = (svg: Element | null) => svg?.querySelector('path')?.getAttribute('d');

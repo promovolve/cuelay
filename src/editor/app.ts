@@ -614,6 +614,9 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             @click=${togglePreview}>${ui.preview ? 'Stop preview' : 'Preview'}</button>
           <label class="check" title="Preview with a player that refuses every request (pause, shrink, …), to check each event's fallback"><input type="checkbox" data-field="refuse" .checked=${refusing}
             @change=${(e: Event) => { refusing = (e.target as HTMLInputElement).checked; preview?.refuse(refusing); }}>Refusing player</label>
+          ${p.creative.events.some(e => e.type === 'scanned') ? html`<button data-action="simulate-scan" ?disabled=${!ui.preview}
+            title=${ui.preview ? 'Show the reply a store screen shows when a member scans the QR code, from now' : 'Preview to simulate a scan'}
+            @click=${() => preview?.scan()}>Simulate a scan</button>` : nothing}
         </div>
         <div class="group end">
           ${menu('export', exporting ? 'Exporting…' : 'Export', 'Export the ad: the overlay and a VAST tag for each place it runs', html`

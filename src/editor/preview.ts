@@ -46,7 +46,7 @@ function describeLog(c: Creative, line: string): string {
   return line;
 }
 
-export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on: boolean): void; destroy(): void } {
+export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on: boolean): void; scan(): void; destroy(): void } {
   const frame = o.size ?? o.creative.frame; // the player's size: the layers' constraints place them in it
   const el = host.appendChild(document.createElement('div'));
   el.className = 'cuelay-preview';
@@ -163,6 +163,12 @@ export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on:
 
   return {
     refuse(on) { player.refuseAll = on; },
+    /** What a store screen does when a member scans this ad's QR code (probe/cuelay-video.ts). */
+    scan() {
+      if (dead) return;
+      overlay.scanned();
+      for (const e of o.creative.events) if (e.type === 'scanned') log(`A shopper scanned: ${eventName(e)} shows its layers for ${e.duration} s`);
+    },
     destroy() {
       if (dead) return;
       dead = true;

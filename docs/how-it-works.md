@@ -153,7 +153,7 @@ Every SIMID message goes through one of three files: `src/protocol/session.ts` c
 | `Creative:clickThru` | A click on a clickable layer or a QR code. With `navigationSupport: adHandles` the overlay opens the page itself first. |
 | `Creative:log` | Refused requests (`refused shrink shrink-1: …`), QR codes not drawn, poll answers. |
 
-A **scanned** event sends no request: its layers show for its `duration` when the host tells the overlay a scan of this ad arrived (`mountOverlay(…).scanned()`; Endcapt's store screens do, through `<cuelay-video>`). In IMA or SIMID nothing tells it, so its layers never show. The editor previews them over the first `duration` seconds.
+A **scanned** event sends no request: its layers show for its `duration` when the host tells the overlay a scan of this ad arrived (`mountOverlay(…).scanned()`; Endcapt's store screens do, through `<cuelay-video>`). In IMA or SIMID nothing tells it, so its layers never show. In the editor, **Player + → On a member scan** adds one; the canvas shows its layers over the first `duration` seconds, and in the preview, **Simulate a scan** shows them from that moment, as a store screen would.
 
 A refused request is logged, and the event's fallback decides its layers: **skip this part** hides them, **show anyway** draws them over the full video. Defined in `messages.ts` but never sent yet: `Creative:getMediaState`, `requestNavigation`, `reportTracking`, `Creative:fatalError`.
 

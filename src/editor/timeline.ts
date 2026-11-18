@@ -15,7 +15,7 @@ export type TimelineOptions = {
   seek?: (done: boolean) => void;
 };
 const EVENT_TYPES: readonly (readonly [PlayerEvent['type'] | 'squeezeback', string])[] = [
-  ['shrink', 'Shrink'], ['pause', 'Pause'], ['mute', 'Mute'], ['fullscreen', 'Fullscreen'], ['extend', 'Extend'], ['squeezeback', 'Squeezeback: shrink + bands'],
+  ['shrink', 'Shrink'], ['pause', 'Pause'], ['mute', 'Mute'], ['fullscreen', 'Fullscreen'], ['extend', 'Extend'], ['scanned', 'On a member scan'], ['squeezeback', 'Squeezeback: shrink + bands'],
 ];
 
 const LABELS = 120; // px, the column of row names
