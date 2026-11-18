@@ -1,5 +1,5 @@
 // Wires the creative, the stage, the clock and the Player track to a SIMID session.
-import { parseAdParameters, type Answer } from '../creative/ad-parameters';
+import { fillAnswerLink, parseAdParameters, type Answer } from '../creative/ad-parameters';
 import { parseCreative, type Creative, type Layer } from '../creative/creative';
 import { fillVariables } from '../creative/variables';
 import { forOrientation, playerShape } from '../creative/orientation';
@@ -21,6 +21,8 @@ export type OverlayOptions = {
   openWindow?: (url: string) => void;
   /** Where answers go. Default is the §8 stub: a Creative:log line. */
   onAnswer?: (a: Answer, session: SimidSession) => void;
+  /** Loads the filled answer link. Default: a fetch without cookies that outlives the ad; the preview logs instead. */
+  send?: (url: string) => Promise<unknown> | void;
   now?: () => number;
 };
 
@@ -47,6 +49,9 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void; scanned()
   const now = opts.now ?? (() => performance.now());
   const openWindow = opts.openWindow ?? ((url: string) => { window.open(url, '_blank', 'noopener'); });
   const onAnswer = opts.onAnswer ?? ((a: Answer, s: SimidSession) => s.log(`answer ${a.card} ${a.choice}`));
+  const send = opts.send ?? ((url: string) => fetch(url, { mode: 'no-cors', credentials: 'omit', keepalive: true }));
+  const answered = new Set<string>(); // one request per card per play
+  let answerLink: string | undefined;
   const clock = new MediaClock();
   let creative: Creative | undefined;
   let init: InitArgs | undefined;
@@ -89,7 +94,15 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void; scanned()
   };
 
   const answer = (layer: Layer, choice: number | 'skip') => {
-    onAnswer({ card: layer.id, choice }, session);
+    const a = { card: layer.id, choice };
+    onAnswer(a, session);
+    if (answerLink && !answered.has(a.card)) {
+      answered.add(a.card);
+      const url = fillAnswerLink(answerLink, a);
+      // A failure never reaches the viewer: no error, no delay to the thank-you or the pause.
+      void Promise.resolve().then(() => send(url))
+        .catch((e: unknown) => session.log(`answer link failed: ${e instanceof Error ? e.message : String(e)}`));
+    }
     const done = () => {
       stage?.dismiss(layer.id);
       if ('event' in layer.timing) track?.resume(layer.timing.event);
@@ -112,6 +125,7 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void; scanned()
   const session: SimidSession = opts.connect({
     init: args => {
       const params = parseAdParameters(args.creativeData.adParameters);
+      answerLink = params.answers;
       // The player's shape, once, at start: what is for the other shape is dropped for the whole ad.
       const c = forOrientation(fillVariables(parseCreative(opts.read()), params.vars ?? {}), playerShape(args.environmentData?.videoDimensions));
       creative = c;

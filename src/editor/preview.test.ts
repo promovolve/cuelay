@@ -188,6 +188,22 @@ test("a pause event pauses the video, and its card's answer resumes it", async (
   expect(play).toHaveBeenCalledTimes(2);
 });
 
+test('the preview logs the answer link and does not load it', async () => {
+  const fetch = vi.fn(() => Promise.resolve(new Response(null)));
+  vi.stubGlobal('fetch', fetch);
+  try {
+    const creative = fixture({ events: [{ id: 'p', type: 'pause', at: 1, duration: 8, fallback: 'showAnyway' }], layers: [card()] });
+    preview = mountPreview(host, { creative, videoUrl: 'https://cdn.example/v.mp4', log: line => { log.push(line); },
+      adParameters: JSON.stringify({ answers: 'https://x/a?card={card}&choice={choice}' }) });
+    await flush();
+    await at(1);
+    layer('card-1').querySelector('button')!.click();
+    await flush();
+    expect(log).toContain('1.0 s · Answer link, not loaded while designing: https://x/a?card=card-1&choice=1');
+    expect(fetch).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});
+
 test('mute, fullscreen and the end of an extended ad', async () => {
   await start(fixture({
     events: [

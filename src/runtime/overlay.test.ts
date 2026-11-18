@@ -338,3 +338,87 @@ describe('the player shape, at start', () => {
     expect(drawn((await started(twoShapes(), env(0, 0))).root)).toEqual(['wide']);
   });
 });
+
+describe('the answer link', () => {
+  const LINK = 'https://x/a?card={card}&choice={choice}';
+  const thanked = () => {
+    const c = withPause();
+    Object.assign(c.layers[0].content, { thanks: 'Thank you!', skip: 'Skip' });
+    return c;
+  };
+  /** Started with `adParameters`, the card showing; `sent` are the links loaded. */
+  async function showing(adParameters: string, opts: Partial<OverlayOptions> = {}) {
+    const links: string[] = [];
+    const s = await setup(thanked(), {}, { send: url => { links.push(url); }, ...opts });
+    expect((await s.player.init(adParameters)).type).toBe('resolve');
+    expect((await s.player.startCreative()).type).toBe('resolve');
+    s.player.notify('Media:timeupdate', { currentTime: 1 });
+    await vi.advanceTimersByTimeAsync(100);
+    const buttons = () => [...s.layer('c1').querySelectorAll('button')];
+    const logs = () => s.sent('Creative:log').map(m => m.args.message);
+    return { ...s, links, buttons, logs };
+  }
+
+  test('an answer loads the filled link once; the log line stays', async () => {
+    const { links, buttons, logs } = await showing(JSON.stringify({ answers: LINK }));
+    const first = buttons()[0];
+    first.click();
+    first.click();
+    await flush();
+    expect(links).toEqual(['https://x/a?card=c1&choice=1']);
+    expect(logs()[0]).toBe('answer c1 0');
+  });
+
+  test('a skip loads the link with skip', async () => {
+    const { links, buttons } = await showing(JSON.stringify({ answers: LINK }));
+    buttons().at(-1)!.click();
+    await flush();
+    expect(links).toEqual(['https://x/a?card=c1&choice=skip']);
+  });
+
+  test('no answer link: nothing is loaded', async () => {
+    const { links, buttons } = await showing('{}');
+    buttons()[0].click();
+    await flush();
+    expect(links).toEqual([]);
+  });
+
+  test('an unanswered card sends nothing', async () => {
+    const { links } = await showing(JSON.stringify({ answers: LINK }));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(links).toEqual([]);
+  });
+
+  test('a failed request is logged, and the thank-you and the pause carry on', async () => {
+    const { buttons, logs, sent, layer } = await showing(JSON.stringify({ answers: LINK }), { send: () => Promise.reject(new Error('offline')) });
+    buttons()[0].click();
+    await flush();
+    expect(logs()).toContain('answer link failed: offline');
+    expect(layer('c1').querySelector('[data-thanks]')).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(layer('c1').dataset.phase).toBe('after');
+    expect(sent('Creative:requestPlay')).toHaveLength(1);
+  });
+
+  test('a send that throws at once is logged too', async () => {
+    const { buttons, logs, sent } = await showing(JSON.stringify({ answers: LINK }), { send: () => { throw new Error('blocked'); } });
+    buttons()[0].click();
+    await flush();
+    expect(logs()).toContain('answer link failed: blocked');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(sent('Creative:requestPlay')).toHaveLength(1);
+  });
+
+  test('without send, the default request carries no credentials', async () => {
+    const fetch = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(new Response(null)));
+    vi.stubGlobal('fetch', fetch);
+    try {
+      const { buttons } = await showing(JSON.stringify({ answers: LINK }), { send: undefined });
+      buttons()[0].click();
+      await flush();
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch.mock.calls[0][0]).toBe('https://x/a?card=c1&choice=1');
+      expect(fetch.mock.calls[0][1]).toMatchObject({ mode: 'no-cors', credentials: 'omit', keepalive: true });
+    } finally { vi.unstubAllGlobals(); }
+  });
+});

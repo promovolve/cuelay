@@ -136,6 +136,7 @@ export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on:
     root,
     read: () => JSON.parse(JSON.stringify(o.creative)), // the runtime's own copy, as from overlay.html
     connect: h => (session = new SimidSession({ post: data => later(() => player.handle({ data })) }, h)),
+    send: url => say(`Answer link, not loaded while designing: ${url}`), // no counts from designing
   });
 
   const notify = (type: 'Media:play' | 'Media:pause' | 'Media:ended') => (): void => player.notify(type);
