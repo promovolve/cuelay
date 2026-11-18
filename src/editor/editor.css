@@ -306,7 +306,6 @@ details.props[open] { padding-bottom: 12px; }
 .tl-bar [data-edge=out], .tl-event [data-edge=out] { right: 0; }
 .tl-event { background: var(--player); color: var(--player-text); padding: 0 5px; }
 .tl-event.tl-extend { cursor: pointer; background: #3d5a2c; color: #d6f2c4; }
-.tl-bar[data-scan] { left: auto; width: auto; padding: 0 6px; }
 .tl-event[data-beyond], .tl-bar[data-beyond] { background: #5a2a31; color: var(--danger); }
 .tl-playhead { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--guide); pointer-events: none; }
 

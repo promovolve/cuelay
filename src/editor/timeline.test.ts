@@ -49,16 +49,15 @@ const bar = (id: string) => `[data-bar="${id}"]`;
 const ev = (id: string) => `[data-event="${id}"]`;
 const place = (sel: string) => [$(sel).style.left, $(sel).style.width];
 
-test('a member scan and its reply layers are chips, not bars at a time: a scan has none', () => {
+test("a member scan and its reply layers follow its QR code on the timeline", () => {
   const r = setMemberScan(addLayer(project(), 'qr').project, 'qr-3', true);
   if ('error' in r) throw new Error(r.error);
-  mount(bindLayer(r.project, 'text-2', r.id));
+  mount(bindLayer(setTiming(r.project, 'qr-3', { in: 10, out: 20 }), 'text-2', r.id));
   expect($(ev(r.id)).textContent!.trim()).toBe('On scan · 5 s');
-  expect($(ev(r.id)).style.right).toBe('0px');
-  expect($(ev(r.id)).style.left).toBe('');
+  expect(place(ev(r.id))).toEqual(['200px', '300px']); // 10–25 s: the QR code's 10–20 s, and 5 s for a late scan's reply
+  expect(place(bar('text-2'))).toEqual(['200px', '300px']);
   expect($(ev(r.id)).querySelectorAll('[data-edge]')).toHaveLength(0);
-  const reply = $(bar('text-2'));
-  expect([reply.textContent!.trim(), reply.style.right, reply.style.left, reply.hasAttribute('data-scan')]).toEqual(['On scan', '0px', '', true]);
+  expect($(bar('text-2')).querySelectorAll('[data-edge]')).toHaveLength(0);
 });
 
 test('rows: player track first, then layers top first', () => {

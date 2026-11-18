@@ -514,6 +514,15 @@ test('eventWindow', () => {
 const withQr = (): Project => addLayer(three(), 'qr').project; // qr-4
 const scanOf = (p: Project, qr = 'qr-4'): Project => { const r = setMemberScan(p, qr, true); if ('error' in r) throw new Error(r.error); return r.project; };
 
+test("a member scan's window follows its QR code: from when it shows to `duration` after it goes", () => {
+  const scan = (p: Project) => eventWindow(p, p.creative.events.find(e => e.type === 'scanned')!);
+  const p = scanOf(withQr());
+  expect(scan(setTiming(p, 'qr-4', { in: 10, out: 20 }))).toEqual({ in: 10, out: 25 });
+  expect(scan(setTiming(p, 'qr-4', { in: 20, out: 28 }))).toEqual({ in: 20, out: 30 }); // the ad ends at 30 s
+  const paused = ok(addEvent(p, 'pause', 4)); // pause-2, 4–7 s
+  expect(scan(bindLayer(paused, 'qr-4', 'pause-2'))).toEqual({ in: 4, out: 12 });
+});
+
 test('a QR code turns on the member scan: one per ad, and turning it off takes its reply layers', () => {
   let p = scanOf(withQr());
   expect(p.creative.events).toEqual([{ id: 'scanned-1', type: 'scanned', duration: 5, qr: 'qr-4' }]);
