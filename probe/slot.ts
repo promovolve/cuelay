@@ -2,6 +2,7 @@
 // store screen's GET /screen/state, whose ads it plays in turn (`playlist`). No DOM here, so it is tested in Node.
 import { parseCreative, type Creative } from '../src/creative/creative';
 import { isHttpUrl } from '../src/protocol/messages';
+import { urlProblem } from '../src/creative/ad-parameters';
 
 export type Ad = {
   videoUrl: string; creative: Creative; clickThrough?: string; adParameters: string; booking?: string;
@@ -21,7 +22,7 @@ export function checkAd(v: unknown): Ad {
     clickThrough: isHttpUrl(a.clickThrough) ? a.clickThrough : undefined,
     adParameters: typeof a.adParameters === 'string' ? a.adParameters : '{}',
     ...(typeof a.booking === 'string' ? { booking: a.booking } : {}),
-    ...(isHttpUrl(a.views) ? { views: a.views } : {}),
+    ...(typeof a.views === 'string' && !urlProblem(a.views) ? { views: a.views } : {}),
   };
 }
 

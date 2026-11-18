@@ -359,14 +359,15 @@ describe('the answer link', () => {
     return { ...s, links, buttons, logs };
   }
 
-  test('an answer loads the filled link once; the log line stays', async () => {
+  test('an answer loads the filled link once, whatever is clicked after; the log line stays', async () => {
     const { links, buttons, logs } = await showing(JSON.stringify({ answers: LINK }));
-    const first = buttons()[0];
+    const [first, , skip] = buttons();
     first.click();
     first.click();
+    skip.click();
     await flush();
     expect(links).toEqual(['https://x/a?card=c1&choice=1']);
-    expect(logs()[0]).toBe('answer c1 0');
+    expect(logs()).toEqual(['answer c1 0']);
   });
 
   test('a skip loads the link with skip', async () => {
@@ -426,7 +427,7 @@ describe('the answer link', () => {
       await flush();
       expect(fetch).toHaveBeenCalledTimes(1);
       expect(fetch.mock.calls[0][0]).toBe('https://x/a?card=c1&choice=1');
-      expect(fetch.mock.calls[0][1]).toMatchObject({ mode: 'no-cors', credentials: 'omit', keepalive: true });
+      expect(fetch.mock.calls[0][1]).toMatchObject({ mode: 'no-cors', credentials: 'omit', keepalive: true, cache: 'no-store' });
     } finally { vi.unstubAllGlobals(); }
   });
 });

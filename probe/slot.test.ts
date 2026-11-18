@@ -30,6 +30,9 @@ test('a creative that does not parse is refused', () => {
 test('an ad keeps its views link only if it is an http(s) URL', () => {
   expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { views: 'https://e.test/v/b1' })] }, 0)?.views).toBe('https://e.test/v/b1');
   expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { views: 'javascript:x' })] }, 0)?.views).toBeUndefined();
+  // the answer link's rule: https, or http for this computer
+  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { views: 'http://e.test/v/b1' })] }, 0)?.views).toBeUndefined();
+  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { views: 'http://localhost:8141/v/b1' })] }, 0)?.views).toBe('http://localhost:8141/v/b1');
   expect(pickAd({ ads: [ad('https://cdn.example/a.mp4')] }, 0)).not.toHaveProperty('views');
 });
 

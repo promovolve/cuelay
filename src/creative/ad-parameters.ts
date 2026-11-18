@@ -14,15 +14,20 @@ export type AdParameters = {
 /** A question card's answer: `choice` counted from 0, or `skip`. */
 export type Answer = { card: string; choice: number | 'skip' };
 
-/** Why `s` can't be an answer link (https, or http for localhost; holds `{choice}`), or undefined when it can. */
-export function answerLinkProblem(s: string): string | undefined {
+/** This computer: the one place Cuelay loads plain http from (a dev server, a test). */
+export const isLocal = (u: URL): boolean => ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+
+/** Why the ad can't load `s` by itself (https, or http for this computer), or undefined when it can. */
+export function urlProblem(s: string): string | undefined {
   let u: URL;
   try { u = new URL(s); } catch { return 'must be an http(s) URL'; }
-  const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
-  if (u.protocol === 'http:' && !local) return 'must be https (http only for localhost)';
-  if (u.protocol !== 'https:' && u.protocol !== 'http:') return 'must be an http(s) URL';
-  return s.includes('{choice}') ? undefined : 'must contain {choice}';
+  if (u.protocol === 'http:' && !isLocal(u)) return 'must be https (http only for localhost)';
+  return u.protocol === 'https:' || u.protocol === 'http:' ? undefined : 'must be an http(s) URL';
 }
+
+/** Why `s` can't be an answer link (`urlProblem`, and it holds `{choice}`), or undefined when it can. */
+export const answerLinkProblem = (s: string): string | undefined =>
+  urlProblem(s) ?? (s.includes('{choice}') ? undefined : 'must contain {choice}');
 
 /** The link to load for `a`: `{choice}` its number counted from 1 (or `skip`), `{card}` the card id, both encoded. */
 export const fillAnswerLink = (link: string, a: Answer): string =>

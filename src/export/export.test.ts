@@ -54,6 +54,7 @@ describe('rejects', () => {
 test('baseUrlProblem says why, without the field name', () => {
   expect(baseUrlProblem('https://cdn.example/c/')).toBeUndefined();
   expect(baseUrlProblem('http://127.0.0.1:5173/export/')).toBeUndefined();
+  expect(baseUrlProblem('http://[::1]:5173/export/')).toBeUndefined();
   expect(baseUrlProblem('nope')).toBe('not a URL');
   expect(baseUrlProblem('http://cdn.example/c/')).toBe('must be https (http only for localhost)');
   expect(baseUrlProblem('https://cdn.example/c')).toBe('must end with "/" and have no query or hash');

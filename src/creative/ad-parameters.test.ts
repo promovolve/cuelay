@@ -46,4 +46,6 @@ test('answerLinkProblem says why', () => {
   expect(answerLinkProblem('http://brand.example/a?c={choice}')).toBe('must be https (http only for localhost)');
   expect(answerLinkProblem('https://x/a')).toBe('must contain {choice}');
   expect(answerLinkProblem('https://x/a?c={choice}')).toBeUndefined();
+  for (const local of ['http://localhost:8142/a?c={choice}', 'http://127.0.0.1/a?c={choice}', 'http://[::1]:8142/a?c={choice}'])
+    expect(answerLinkProblem(local)).toBeUndefined();
 });

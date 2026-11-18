@@ -3,7 +3,7 @@
 import runtime from 'virtual:cuelay-runtime';
 import { CreativeError, parseCreative, type Creative } from '../creative/creative';
 import { isHttpUrl } from '../protocol/messages';
-import { answerLinkProblem } from '../creative/ad-parameters';
+import { answerLinkProblem, isLocal } from '../creative/ad-parameters';
 import qrJs from 'virtual:cuelay-qr';
 import { clickUrl } from '../runtime/qr';
 import { encodeQr } from '../qr/qrcodegen';
@@ -30,8 +30,7 @@ const ORIGIN_RULE = 'both https://imasdk.googleapis.com and http://imasdk.google
 export function baseUrlProblem(s: string): string | undefined {
   let u: URL;
   try { u = new URL(s); } catch { return 'not a URL'; }
-  const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
-  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) return 'must be https (http only for localhost)';
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && isLocal(u))) return 'must be https (http only for localhost)';
   if (u.search || u.hash || !s.endsWith('/')) return 'must end with "/" and have no query or hash';
   return undefined;
 }

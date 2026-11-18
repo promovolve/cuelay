@@ -224,7 +224,8 @@ class CuelayVideo extends HTMLElement {
       if (!viewed && seen >= VIEW_SECONDS) {
         viewed = true;
         this.beacon('view');
-        if (!loop && ad.views) navigator.sendBeacon?.(ad.views); // a store screen's plays are counted by Endcapt itself
+        // A store screen's plays are counted by Endcapt itself. fetch, not sendBeacon: a beacon always sends cookies.
+        if (!loop && ad.views) fetch(ad.views, { method: 'POST', mode: 'no-cors', credentials: 'omit', keepalive: true }).catch(() => {});
       }
       const moved = video.currentTime !== at;
       at = video.currentTime;

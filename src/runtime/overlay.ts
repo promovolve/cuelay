@@ -49,8 +49,8 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void; scanned()
   const now = opts.now ?? (() => performance.now());
   const openWindow = opts.openWindow ?? ((url: string) => { window.open(url, '_blank', 'noopener'); });
   const onAnswer = opts.onAnswer ?? ((a: Answer, s: SimidSession) => s.log(`answer ${a.card} ${a.choice}`));
-  const send = opts.send ?? ((url: string) => fetch(url, { mode: 'no-cors', credentials: 'omit', keepalive: true }));
-  const answered = new Set<string>(); // one request per card per play
+  // no-store: a replay's identical answer must reach the server, not a cached pixel.
+  const send = opts.send ?? ((url: string) => fetch(url, { mode: 'no-cors', credentials: 'omit', keepalive: true, cache: 'no-store' }));
   let answerLink: string | undefined;
   /** A link the tag carries that the ad can't use is said once, in the player's log: else it looks like no answers. */
   const ignored = (adParameters: string) => {
@@ -102,8 +102,8 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void; scanned()
   const answer = (layer: Layer, choice: number | 'skip') => {
     const a = { card: layer.id, choice };
     onAnswer(a, session);
-    if (answerLink && !answered.has(a.card)) {
-      answered.add(a.card);
+    // Once per card per play: the stage answers a card once, then dismisses it for the rest of the play.
+    if (answerLink) {
       const url = fillAnswerLink(answerLink, a);
       // A failure never reaches the viewer: no error, no delay to the thank-you or the pause.
       void Promise.resolve().then(() => send(url))
