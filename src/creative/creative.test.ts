@@ -203,18 +203,27 @@ describe('a QR layer', () => {
 });
 
 describe('a scanned event', () => {
-  const scanned = (duration: number) => ({ id: 'scan', type: 'scanned', duration }) as PlayerEvent;
+  const scanned = (duration: number, qr = 'q1') => ({ id: 'scan', type: 'scanned', duration, qr }) as PlayerEvent;
+  const qr: Layer = { ...fixture().layers[0], id: 'q1', content: { kind: 'qr', color: '#000000', background: '#ffffff' } };
+  const withQr = (...events: PlayerEvent[]) => fixture({ events, layers: [fixture().layers[0], qr] });
 
   test('parses, and a layer may be timed to it', () => {
-    const c = fixture({ events: [scanned(5)] });
+    const c = withQr(scanned(5));
     c.layers[0] = { ...c.layers[0], timing: { event: 'scan' } };
     expect(parseCreative(c)).toEqual(c);
   });
   test('needs a positive duration', () => {
-    expect(() => parseCreative(fixture({ events: [scanned(0)] }))).toThrow('events[0].duration');
+    expect(() => parseCreative(withQr(scanned(0)))).toThrow('events[0].duration');
+  });
+  test('belongs to a QR code: a member scan with nothing to scan never happens', () => {
+    expect(() => parseCreative(withQr({ id: 'scan', type: 'scanned', duration: 5 } as PlayerEvent))).toThrow('events[0].qr');
+    expect(() => parseCreative(withQr(scanned(5, 't1')))).toThrow('events[0].qr: must name a QR layer');
+  });
+  test('one per ad: a scan does not tell the screen which code was scanned', () => {
+    expect(() => parseCreative(withQr(scanned(5), { ...scanned(5), id: 'scan2' }))).toThrow('events[1]: an ad has one member scan');
   });
   test('cannot own a band', () => {
-    const c = fixture({ events: [scanned(5)] });
+    const c = withQr(scanned(5));
     c.layers[0] = { ...c.layers[0], timing: { event: 'scan' }, band: 'vertical' };
     expect(() => parseCreative(c)).toThrow('layers[0].band: must be bound to a shrink');
   });

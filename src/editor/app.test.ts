@@ -863,7 +863,7 @@ test('add card, add marquee, add event at the playhead; an overlapping event sho
   expect(layers().map(l => l.content.kind)).toEqual(['card', 'marquee', 'qr']);
 
   const add = $<HTMLSelectElement>('[data-field="add-event"]');
-  expect([...add.options].map(o => o.value)).toEqual(['', 'shrink', 'pause', 'mute', 'fullscreen', 'extend', 'scanned', 'squeezeback']);
+  expect([...add.options].map(o => o.value)).toEqual(['', 'shrink', 'pause', 'mute', 'fullscreen', 'extend', 'squeezeback']);
   seek(4);
   change('[data-field="add-event"]', 'pause');
   expect(events()).toEqual([{ id: 'pause-1', type: 'pause', at: 4, duration: 3, fallback: 'showAnyway' }]);
@@ -1106,23 +1106,32 @@ test('the refusing-player switch reaches the preview, and the log shows what the
   vi.restoreAllMocks();
 });
 
-test('On a member scan adds a scanned event; Simulate a scan shows its reply in the preview', async () => {
+test('a QR code turns on the member scan; Simulate a scan shows its reply; deleting the code takes the scan', async () => {
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
   mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }) });
   change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
   await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
-  expect(document.querySelector('[data-action="simulate-scan"]')).toBeNull(); // no scanned event: no button
-  change('[data-field="add-event"]', 'scanned');
-  expect(app.store.state.creative.events).toEqual([{ id: 'scanned-1', type: 'scanned', duration: 5 }]);
-  expect(app.ui().event).toBe('scanned-1');
+  expect([...$<HTMLSelectElement>('[data-field="add-event"]').options].map(o => o.value)).not.toContain('scanned');
+  expect(document.querySelector('[data-action="simulate-scan"]')).toBeNull(); // no member scan: no button
+  click('add-qr'); // selected: its panel shows
+  const turn = $<HTMLInputElement>('[data-field="member-scan"]');
+  expect(turn.checked).toBe(false);
+  turn.checked = true;
+  turn.dispatchEvent(new Event('change', { bubbles: true }));
+  const qr = app.store.state.creative.layers.find(l => l.content.kind === 'qr')!.id;
+  expect(app.store.state.creative.events).toEqual([{ id: 'scanned-1', type: 'scanned', duration: 5, qr }]);
+  change('[data-field="scan-duration"]', '3');
+  expect(app.store.state.creative.events).toMatchObject([{ duration: 3 }]);
   const simulate = () => $<HTMLButtonElement>('[data-action="simulate-scan"]');
   expect(simulate().disabled).toBe(true); // only while previewing
   click('preview');
   expect(simulate().disabled).toBe(false);
   click('simulate-scan');
-  await vi.waitFor(() => expect($('.preview-log').textContent).toMatch(/A shopper scanned: Scanned 1 shows its layers for 5 s/));
+  await vi.waitFor(() => expect($('.preview-log').textContent).toMatch(/A shopper scanned: Scanned 1 shows its layers for 3 s/));
   click('preview');
+  $<HTMLButtonElement>('.layers [data-action="delete"][aria-label^="Delete QR"]').click();
+  expect(app.store.state.creative.events).toEqual([]);
   vi.restoreAllMocks();
 });
 

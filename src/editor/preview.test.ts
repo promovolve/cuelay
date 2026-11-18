@@ -42,7 +42,7 @@ async function at(t: number): Promise<void> {
 }
 let ends = 0;
 test('scan() shows the layers of a scanned event, as a store screen does', async () => {
-  const creative = fixture({ events: [{ id: 'scan', type: 'scanned', duration: 5 }], layers: [bound('scan')] });
+  const creative = fixture({ events: [{ id: 'scan', type: 'scanned', duration: 5, qr: 'q1' }], layers: [bound('scan'), { ...fixture().layers[0], id: 'q1', content: { kind: 'qr', color: '#000000', background: '#ffffff' } }] });
   await start(creative);
   await at(1);
   expect(layer('b1').dataset.phase).toBe('before');

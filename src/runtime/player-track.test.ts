@@ -333,7 +333,7 @@ test('destroy during an active pause sends nothing after', async () => {
 });
 
 test('scanned layers show for their duration and restart on a second scan', async () => {
-  const { track, player } = await setup([{ id: 'scan', type: 'scanned', duration: 5 }]);
+  const { track, player } = await setup([{ id: 'scan', type: 'scanned', duration: 5, qr: 'q1' }]);
   track.tick(1);
   expect(track.phase('scan', 1)).toBe('before');
   track.scanned();

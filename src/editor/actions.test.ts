@@ -1,5 +1,5 @@
 import {
-  addAsset, addEvent, addLayer, addSqueezeback, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventProblem, eventWindow, moveLayers, placeInBand, reorder,
+  addAsset, addEvent, addLayer, addSqueezeback, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventProblem, eventWindow, moveLayers, placeInBand, reorder, setMemberScan,
   setBox, setLayout, setReference, setTiming, updateEvent, updateLayer,
   addTag, deleteTag, setBaseUrl, updateTag, eventName, alignLayers, distributeLayers, toggleHidden, toggleLocked, shippedCreative,
 } from './actions';
@@ -511,8 +511,42 @@ test('eventWindow', () => {
   expect(eventWindow(p, { id: 'x', type: 'extend', by: 40, fallback: 'skip' })).toEqual({ in: 0, out: 30 });
 });
 
+const withQr = (): Project => addLayer(three(), 'qr').project; // qr-4
+const scanOf = (p: Project, qr = 'qr-4'): Project => { const r = setMemberScan(p, qr, true); if ('error' in r) throw new Error(r.error); return r.project; };
+
+test('a QR code turns on the member scan: one per ad, and turning it off takes its reply layers', () => {
+  let p = scanOf(withQr());
+  expect(p.creative.events).toEqual([{ id: 'scanned-1', type: 'scanned', duration: 5, qr: 'qr-4' }]);
+  expect(() => parseCreative(p.creative)).not.toThrow();
+  const two = addLayer(p, 'qr').project;
+  const name = p.creative.layers.find(l => l.id === 'qr-4')!.name;
+  expect(setMemberScan(two, 'qr-5', true)).toEqual({ error: `${name} already replies to member scans` });
+  expect(setMemberScan(p, 'qr-4', true)).toEqual({ project: p, id: 'scanned-1' }); // already on: unchanged
+  p = bindLayer(p, 'box-2', 'scanned-1');
+  const off = setMemberScan(deepFreeze(p), 'qr-4', false);
+  if ('error' in off) throw new Error(off.error);
+  expect(off.project.creative.events).toEqual([]);
+  expect(ids(off.project)).toEqual(['text-1', 'box-3', 'qr-4']);
+});
+
+test('deleting the QR code deletes its member scan and the reply layers', () => {
+  const p = bindLayer(scanOf(withQr()), 'box-2', 'scanned-1');
+  const q = deleteLayers(deepFreeze(p), ['qr-4']);
+  expect(q.creative.events).toEqual([]);
+  expect(ids(q)).toEqual(['text-1', 'box-3']);
+  expect(() => parseCreative(q.creative)).not.toThrow();
+});
+
+test('a hidden QR code ships without its member scan or the reply layers', () => {
+  const p = toggleHidden(bindLayer(scanOf(withQr()), 'box-2', 'scanned-1'), 'qr-4');
+  const c = shippedCreative(p);
+  expect(c.events).toEqual([]);
+  expect(c.layers.map(l => l.id)).toEqual(['text-1', 'box-3']);
+  expect(() => parseCreative(c)).not.toThrow();
+});
+
 test('deleting a scanned event deletes its reply layers, so they never show on every play', () => {
-  let p = ok(addEvent(three(), 'scanned', 0));
+  let p = scanOf(withQr());
   p = bindLayer(p, 'box-2', 'scanned-1');
   p = deleteEvent(deepFreeze(p), 'scanned-1');
   expect(p.creative.events).toEqual([]);

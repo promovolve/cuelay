@@ -128,6 +128,8 @@ export function moveLayers(p: Project, all: string[], dx: number, dy: number): P
 
 /** A group loses its deleted layers, and goes with its last one. */
 export function deleteLayers(p: Project, ids: string[]): Project {
+  const scan = p.creative.events.find(e => e.type === 'scanned' && ids.includes(e.qr));
+  if (scan) p = deleteEvent(p, scan.id); // its QR code goes, so its member scan and the reply layers go too
   const groups = p.groups.some(g => g.layers.some(l => ids.includes(l)))
     ? p.groups.map(g => ({ ...g, layers: g.layers.filter(l => !ids.includes(l)) })).filter(g => g.layers.length)
     : p.groups;
@@ -152,7 +154,13 @@ export const toggleHidden = (p: Project, id: string): Project => toggle(p, 'hidd
 export const toggleLocked = (p: Project, id: string): Project => toggle(p, 'locked', id);
 /** The creative the preview plays and the export ships: without the hidden layers. */
 export function shippedCreative(p: Project): Creative {
-  const hidden = p.hidden ?? [];
+  let hidden = p.hidden ?? [];
+  // A hidden QR code ships without its member scan, and so without the reply layers.
+  const scan = p.creative.events.find(e => e.type === 'scanned' && hidden.includes(e.qr));
+  if (scan) {
+    hidden = [...hidden, ...p.creative.layers.filter(l => 'event' in l.timing && l.timing.event === scan.id).map(l => l.id)];
+    p = { ...p, creative: { ...p.creative, events: p.creative.events.filter(e => e !== scan) } };
+  }
   return hidden.length ? { ...p.creative, layers: p.creative.layers.filter(l => !hidden.includes(l.id) && !(l.inBand && hidden.includes(l.inBand))) } : p.creative;
 }
 
@@ -278,15 +286,28 @@ export function eventName(e: PlayerEvent): string {
   return `${type} ${n ? n[1] : e.id}`;
 }
 
-export function addEvent(p: Project, type: PlayerEvent['type'], at: number): { project: Project; id: string } | { error: string } {
+/** Turns the member scan on or off for the QR layer `qr` (the QR panel's switch). On makes a scanned event owned
+ *  by that code, unless another code has it; off deletes the event and its reply layers. */
+export function setMemberScan(p: Project, qr: string, on: boolean): { project: Project; id: string } | { error: string } {
+  const scan = p.creative.events.find(e => e.type === 'scanned');
+  if (!on) return { project: scan?.qr === qr ? deleteEvent(p, scan.id) : p, id: scan?.id ?? '' };
+  if (scan) {
+    if (scan.qr === qr) return { project: p, id: scan.id };
+    return { error: `${p.creative.layers.find(l => l.id === scan.qr)?.name ?? scan.qr} already replies to member scans` };
+  }
+  const id = `scanned-${nextNumber(p.creative.events)}`;
+  return { project: withEvents(p, [...p.creative.events, { id, type: 'scanned', duration: 5, qr }]), id };
+}
+
+/** A member scan is turned on from its QR code (setMemberScan), never added at a time. */
+export function addEvent(p: Project, type: Exclude<PlayerEvent['type'], 'scanned'>, at: number): { project: Project; id: string } | { error: string } {
   const { events, duration: length } = p.creative;
   const id = `${type}-${nextNumber(events)}`;
   const fallback = 'showAnyway';
   const duration = Math.min(EVENT_SECONDS, length);
   // Floored, not rounded: a video's length is rarely a round number, and the event must end inside it.
   const span = { at: Math.max(0, Math.min(tenth(at), Math.floor((length - duration) * 10) / 10)), duration };
-  const e: PlayerEvent = type === 'scanned' ? { id, type, duration: 5 }
-    : type === 'extend' ? { id, type, by: 5, fallback }
+  const e: PlayerEvent = type === 'extend' ? { id, type, by: 5, fallback }
     : type === 'shrink' ? { id, type, ...span, scale: 0.6, corner: 'top-left', fallback }
     : { id, type, ...span, fallback };
   const error = eventProblem(p, e);
@@ -379,10 +400,10 @@ export function updateEvent(p: Project, id: string, f: (e: PlayerEvent) => Playe
 export function deleteEvent(p: Project, id: string): Project {
   const e = p.creative.events.find(x => x.id === id);
   if (!e) return p;
-  if (e.type === 'scanned') {
+  if (e.type === 'scanned') { // the event first: deleteLayers would otherwise come back here for its QR code
     const replies = p.creative.layers.filter(l => 'event' in l.timing && l.timing.event === id).map(l => l.id);
-    p = replies.length ? deleteLayers(p, replies) : p;
-    return synced({ ...p, creative: { ...p.creative, events: p.creative.events.filter(x => x.id !== id) } });
+    const q = synced({ ...p, creative: { ...p.creative, events: p.creative.events.filter(x => x !== e) } });
+    return replies.length ? deleteLayers(q, replies) : q;
   }
   const layers = p.creative.layers.map(l => ('event' in l.timing && l.timing.event === id ? { ...dropBand(l), timing: eventWindow(p, e) } : l));
   return synced({ ...p, creative: { ...p.creative, layers, events: p.creative.events.filter(x => x !== e) } });

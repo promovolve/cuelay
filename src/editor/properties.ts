@@ -8,7 +8,7 @@ import { CURATED } from '../fonts/catalogue';
 import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
 import { bandsOf, hasPlace } from '../creative/bands';
-import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, placeInBand, setBox, setLayout, updateEvent, updateLayer } from './actions';
+import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, placeInBand, setBox, setLayout, setMemberScan, updateEvent, updateLayer } from './actions';
 import type { Ui } from './app';
 import { wholeGroup } from './groups';
 import type { PanelEvents } from './layers-panel';
@@ -117,6 +117,30 @@ function textControls(s: TextStyle, text: (s: Partial<TextStyle>) => void, align
 }
 
 const eventLabel = (e: PlayerEvent): string => `With ${eventName(e)}`;
+
+/** A QR layer's member scan: the reply a store screen shows when a retailer's member scans this code. */
+function memberScan(p: Project, l: Layer, on: PanelEvents): TemplateResult {
+  const scan = p.creative.events.find(e => e.type === 'scanned');
+  const mine = scan?.qr === l.id ? scan : undefined;
+  if (scan && !mine) {
+    const owner = p.creative.layers.find(x => x.id === scan.qr)?.name ?? scan.qr;
+    return section('Member scan', html`<p class="props-hint">${owner} replies to member scans: an ad has one</p>`);
+  }
+  const turn = (e: Event): void => {
+    const r = setMemberScan(p, l.id, (control(e) as HTMLInputElement).checked);
+    if ('error' in r) on.refuse?.(r.error); else on.commit(() => r.project);
+  };
+  return section('Member scan', html`
+    <label class="field check"><input type="checkbox" data-field="member-scan" .checked=${live(!!mine)} @change=${turn}>
+      <span>Show a reply when a member scans</span></label>
+    ${mine ? html`
+      ${number('scan-duration', 'Shows for (s)', mine.duration, { min: 0.1, step: 0.1 }, n => {
+        const r = updateEvent(p, mine.id, x => (x.type === 'scanned' ? { ...x, duration: n } : x));
+        if ('error' in r) return r.error;
+        on.commit(() => r);
+      })}
+      <p class="props-hint">Time the reply layers “${eventLabel(mine)}”: they show on a store screen when a member scans this code.</p>` : nothing}`);
+}
 
 /** The event's own fields (when, how far, which corner, the squeezeback layout): its panel, and its panels' view. */
 function eventFields(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResult {
@@ -281,6 +305,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         ${color('qr-background', 'Background', c.background, v => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, background: v } } : x)))}
       </div>
       ${qrNote(p, l, ui)}`) : nothing}
+    ${c.kind === 'qr' ? memberScan(p, l, on) : nothing}
     ${c.kind === 'card' ? nothing : section('Click', html`
       ${c.kind === 'qr' ? nothing : html`<label class="field check"><input type="checkbox" data-field="click" .checked=${live(l.click !== undefined)}
         @change=${(e: Event) => {

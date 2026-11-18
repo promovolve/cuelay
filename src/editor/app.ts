@@ -305,7 +305,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     setUi({ selection: [made.id] });
   }
   /** A Player event at the playhead, selected (a squeezeback: its bands). One that can't be there is refused with the reason. */
-  function addPlayerEvent(type: PlayerEvent['type'] | 'squeezeback'): void {
+  function addPlayerEvent(type: Exclude<PlayerEvent['type'], 'scanned'> | 'squeezeback'): void {
     if (type === 'squeezeback') {
       const made = addSqueezeback(store.state, ui.time);
       if ('error' in made) return setUi({ error: made.error });

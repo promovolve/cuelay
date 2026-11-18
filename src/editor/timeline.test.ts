@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { mountTimeline } from './timeline';
-import { addEvent, addLayer, bindLayer, setReference, setTiming } from './actions';
+import { addEvent, addLayer, bindLayer, setMemberScan, setReference, setTiming } from './actions';
 import { Store } from './store';
 import type { Ui } from './app';
 import { emptyProject, type Project } from '../project/project';
@@ -50,7 +50,7 @@ const ev = (id: string) => `[data-event="${id}"]`;
 const place = (sel: string) => [$(sel).style.left, $(sel).style.width];
 
 test('a scanned event has no drag handles: it is edited in the properties', () => {
-  const r = addEvent(project(), 'scanned', 0);
+  const r = setMemberScan(addLayer(project(), 'qr').project, 'qr-3', true);
   if ('error' in r) throw new Error(r.error);
   mount(r.project);
   expect($(ev(r.id)).querySelectorAll('[data-edge]')).toHaveLength(0);
@@ -87,7 +87,7 @@ test("the Player row's + adds an event at the playhead", () => {
   expect(add.getAttribute('aria-label')).toBe('Add a Player event at the playhead');
   expect([...add.options].map(o => [o.value, o.textContent])).toEqual([
     ['', '+'], ['shrink', 'Shrink'], ['pause', 'Pause'], ['mute', 'Mute'], ['fullscreen', 'Fullscreen'], ['extend', 'Extend'],
-    ['scanned', 'On a member scan'], ['squeezeback', 'Squeezeback: shrink + bands'],
+    ['squeezeback', 'Squeezeback: shrink + bands'],
   ]);
   add.value = 'mute';
   add.dispatchEvent(new Event('change', { bubbles: true }));

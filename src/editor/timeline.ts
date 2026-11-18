@@ -10,12 +10,12 @@ import type { Store } from './store';
 export type TimelineOptions = {
   store: Store<Project>; ui: () => Ui; setUi: (u: Partial<Ui>) => void;
   /** The Player row's +: an event of this type at the playhead, or a squeezeback (a shrink and its bands). */
-  addEvent?: (type: PlayerEvent['type'] | 'squeezeback') => void;
+  addEvent?: (type: Exclude<PlayerEvent['type'], 'scanned'> | 'squeezeback') => void;
   /** The playhead placed by hand: `done` false while a press on the ruler is still down, true when it is let go or a key placed it. */
   seek?: (done: boolean) => void;
 };
-const EVENT_TYPES: readonly (readonly [PlayerEvent['type'] | 'squeezeback', string])[] = [
-  ['shrink', 'Shrink'], ['pause', 'Pause'], ['mute', 'Mute'], ['fullscreen', 'Fullscreen'], ['extend', 'Extend'], ['scanned', 'On a member scan'], ['squeezeback', 'Squeezeback: shrink + bands'],
+const EVENT_TYPES: readonly (readonly [Exclude<PlayerEvent['type'], 'scanned'> | 'squeezeback', string])[] = [
+  ['shrink', 'Shrink'], ['pause', 'Pause'], ['mute', 'Mute'], ['fullscreen', 'Fullscreen'], ['extend', 'Extend'], ['squeezeback', 'Squeezeback: shrink + bands'],
 ];
 
 const LABELS = 120; // px, the column of row names
@@ -125,7 +125,7 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
           <select class="tl-add" data-field="add-event" aria-label="Add a Player event at the playhead" title="Add a Player event at the playhead"
             @change=${(e: Event) => {
               const select = e.target as HTMLSelectElement;
-              const type = select.value as PlayerEvent['type'] | 'squeezeback';
+              const type = select.value as (typeof EVENT_TYPES)[number][0];
               select.value = '';
               if (type) o.addEvent?.(type);
             }}>

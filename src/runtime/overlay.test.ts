@@ -49,7 +49,8 @@ const card = (over: Partial<Layer> = {}): Layer => ({
 const withPause = () => fixture({ events: [{ id: 'p', type: 'pause', at: 1, duration: 8, fallback: 'showAnyway' }], layers: [card()] });
 
 test('scanned() shows the scanned layers for their duration', async () => {
-  const c = fixture({ events: [{ id: 's', type: 'scanned', duration: 5 }] });
+  const c = fixture({ events: [{ id: 's', type: 'scanned', duration: 5, qr: 'q1' }] });
+  c.layers.push({ ...fixture().layers[0], id: 'q1', content: { kind: 'qr', color: '#000000', background: '#ffffff' } });
   c.layers[0] = { ...c.layers[0], timing: { event: 's' } };
   const { overlay, layer } = await started(c);
   await vi.advanceTimersByTimeAsync(100);

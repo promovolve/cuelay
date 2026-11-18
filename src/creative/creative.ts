@@ -43,8 +43,9 @@ export type PlayerEvent =
   | { id: string; type: 'pause' | 'mute' | 'fullscreen'; at: Seconds; duration: Seconds; fallback: Fallback }
   | { id: string; type: 'extend'; by: Seconds; fallback: Fallback }
   /** A scan of this ad reached the player (a store screen's host feeds it): its layers show for `duration`, from
-   *  the latest scan. No player asks for anything; in IMA or SIMID nothing feeds it, so they never show. */
-  | { id: string; type: 'scanned'; duration: Seconds };
+   *  the latest scan. No player asks for anything; in IMA or SIMID nothing feeds it, so they never show.
+   *  `qr`: the QR layer the member scans. One per ad: a scan does not say which code it came from. */
+  | { id: string; type: 'scanned'; duration: Seconds; qr: string };
 /** `duration` is the reference video's length; layers are bottom-to-top. */
 export type Creative = {
   version: 1; frame: { width: number; height: number }; duration: Seconds;
@@ -179,6 +180,7 @@ function event(v: unknown, p: string): { id: string; type: string; layout?: Band
   const type = oneOf(e.type, EVENT_TYPES, `${p}.type`);
   if (type === 'scanned') {
     num(e.duration, `${p}.duration`, 'pos');
+    str(e.qr, `${p}.qr`);
     return { id, type };
   }
   oneOf(e.fallback, FALLBACKS, `${p}.fallback`);
@@ -250,5 +252,12 @@ export function parseCreative(v: unknown): Creative {
     const t = l.timing as Record<string, unknown>, b = parsed.find(o => o.id === id);
     if (!('event' in t) || !b?.band || (b.timing as Record<string, unknown>).event !== t.event) fail(p, 'must name a band bound to the same shrink');
   });
+  // A member scan comes from the ad's QR code: without one, nothing could ever be scanned.
+  const events = c.events as { type?: unknown; qr?: unknown }[];
+  const scans = events.flatMap((e, i) => (e.type === 'scanned' ? [i] : []));
+  if (scans.length > 1) fail(`events[${scans[1]}]`, 'an ad has one member scan');
+  for (const i of scans) {
+    if (!parsed.some(l => l.id === events[i].qr && (l.content as { kind?: unknown }).kind === 'qr')) fail(`events[${i}].qr`, 'must name a QR layer');
+  }
   return v as Creative;
 }
