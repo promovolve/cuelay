@@ -18,6 +18,7 @@ import { clickUrl as qrClickUrl, type QrProblem } from '../runtime/qr';
 import { qrFor } from '../qr/draw';
 import { tagClickThrough } from '../vast/tag';
 import { tagInView } from './tags';
+import { adPanel } from './ad-panel';
 
 type Options = readonly (readonly [value: string, label: string])[];
 const PINS_H: readonly (readonly [Pin, string])[] = [['start', 'Left'], ['end', 'Right'], ['both', 'Left and right'], ['center', 'Centre'], ['scale', 'Scale']];
@@ -371,7 +372,7 @@ export function properties(p: Project, ui: Ui, events: PanelEvents): TemplateRes
   const event = p.creative.events.find(e => e.id === ui.event);
   if (event) return html`${keyed(event.id, eventPanel(p, event, on))}`;
   const selected = p.creative.layers.filter(l => ui.selection.includes(l.id));
-  if (!selected.length) return html`<p class="empty">Select a layer to edit it.</p>`;
+  if (!selected.length) return adPanel(p, on);
   // A squeezeback's panels, one or all: the shrink's own fields and one colour and opacity for every panel,
   // the corner a layout leaves out too (it has them when the layout brings it back).
   const shrink = p.creative.events.find(e => e.id === panelOf(selected[0]));

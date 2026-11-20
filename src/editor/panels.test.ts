@@ -147,7 +147,7 @@ test('an empty project says so', () => {
   mount(emptyProject());
   expect(rows().length).toBe(0);
   expect($('.layers').textContent).toMatch(/No layers/);
-  expect($('.properties').textContent).toMatch(/Select a layer/);
+  expect($('.properties h2').textContent).toBe('Ad');
 });
 
 test('rename commits once on change, Escape cancels', () => {
@@ -682,7 +682,7 @@ test('delete event', () => {
   expect(store.state.creative.events.map(e => e.id)).toEqual(['pause-2', 'shrink-3', 'extend-4']);
   expect(layer('box-2').timing).toEqual({ in: 4, out: 7 });
   expect(store.version).toBe(1);
-  expect($('.properties').textContent).toMatch(/Select a layer/);
+  expect($('.properties h2').textContent).toBe('Ad');
 });
 
 test('timing select binds a layer to an event and back', () => {
@@ -1207,4 +1207,20 @@ describe('member scans, one per shape (final review)', () => {
     expect(errorOf('timing')).toMatch(/already replies to member scans$/);
     expect(store.version).toBe(0);
   });
+});
+
+test('the Ad panel edits the ad', () => {
+  mount(emptyProject());
+  change('ad-click', ' https://shop.example/x ');
+  change('ad-variables', 'price = ¥980\nstore=Shibuya');
+  change('ad-answers', 'https://a.example/?c={card}&v={choice}');
+  expect(store.state).toMatchObject({ clickThrough: 'https://shop.example/x', variables: { price: '¥980', store: 'Shibuya' }, answers: 'https://a.example/?c={card}&v={choice}' });
+  const v = store.version;
+  change('ad-variables', 'oops');
+  expect(errorOf('ad-variables')).toBe('Line 1: write name = value');
+  expect(store.version).toBe(v);
+  expect(store.state.variables).toEqual({ price: '¥980', store: 'Shibuya' });
+  change('ad-click', 'nope');
+  expect(errorOf('ad-click')).toMatch(/http/);
+  expect(field('ad-click').value).toBe('https://shop.example/x');
 });

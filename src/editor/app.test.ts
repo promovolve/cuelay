@@ -1450,6 +1450,21 @@ describe('tags', () => {
     vi.restoreAllMocks();
   });
 
+  test("with no tag, the preview uses the ad's own variables", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 30 }) });
+    change('[data-field="ad-variables"]', 'price = ¥777');
+    change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
+    await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
+    click('add-text');
+    change('[data-field="text"]', 'Now {price}');
+    click('preview');
+    await vi.waitFor(() => expect($('.canvas .cuelay-preview [data-layer="text-1"]')?.textContent).toBe('Now ¥777'));
+    click('preview');
+    vi.restoreAllMocks();
+  });
+
   describe('export', () => {
     const exportButton = () => $<HTMLButtonElement>('[data-action="export"]');
     const baseUrl = () => $<HTMLInputElement>('[data-field="base-url"]');

@@ -15,6 +15,7 @@ import { trustReport, type TrustReport } from '../project/trust';
 import type { Content, PlayerEvent } from '../creative/creative';
 import { FetchError, snapshot as takeSnapshot, type Snapshot } from '../vast/snapshot';
 import { tagAdParameters } from '../vast/write';
+import { adParameters } from '../project/ad';
 import { addAsset, addEvent, addLayer, addSqueezeback, addTag, deleteEvent, deleteLayers, duplicateLayers, moveLayers, setBaseUrl, setBox, setReference, shippedCreative, updateLayer, updateTag } from './actions';
 import { FRAME_SIZES, MOD, mountCanvas, shownCreative } from './canvas';
 import { BOX, FULL_SCREEN, IMAGE, MARQUEE, QR, PLAY, QUESTION, REDO, RESTART, STOP, TEXT, UNDO } from './icons';
@@ -240,8 +241,9 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     const inView = tagInView(store.state, ui);
     preview = mountPreview(root.querySelector<HTMLElement>('.canvas')!, {
       creative: shownCreative(shippedCreative(store.state), assetUrl), // as it ships: without the hidden layers
-      videoUrl: url, adParameters: inView && JSON.stringify(tagAdParameters(inView, store.state)),
-      clickThrough: inView && tagClickThrough(inView),
+      videoUrl: url,
+      adParameters: JSON.stringify(inView ? tagAdParameters(inView, store.state) : adParameters(store.state)),
+      clickThrough: inView ? tagClickThrough(inView) : store.state.clickThrough,
       log: line => { previewLog = [...previewLog.slice(-199), line]; draw(); },
       // The playhead follows the player's time, and stays where the preview stops.
       time: t => setUi({ time: Math.min(t, store.state.creative.duration) }),
