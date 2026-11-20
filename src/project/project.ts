@@ -159,7 +159,7 @@ export function parseProject(text: string): Project {
       if (!NAME.test(k)) fail('variables', `"${k}" is not a variable name`);
       vars[k] = str(val, `variables.${k}`);
     }
-    out.variables = vars;
+    if (Object.keys(vars).length) out.variables = vars;
   }
   if (hidden) out.hidden = hidden;
   if (locked) out.locked = locked;

@@ -134,6 +134,10 @@ describe('the ad settings', () => {
     const p = { ...emptyProject(), clickThrough: 'https://brand.example/', variables: { price: '¥980' }, answers: 'https://a.example/?c={card}&x={choice}' };
     expect(parseProject(serializeProject(p))).toEqual(p);
   });
+  test('an empty variables object is dropped on parse', () => {
+    const back = parseProject(JSON.stringify({ ...JSON.parse(serializeProject(emptyProject())), variables: {} }));
+    expect('variables' in back).toBe(false);
+  });
   test('bad ones are refused by name', () => {
     const bad = (extra: object) => () => parseProject(JSON.stringify({ ...JSON.parse(serializeProject(emptyProject())), ...extra }));
     expect(bad({ clickThrough: 'javascript:x' })).toThrow(/^clickThrough: /);

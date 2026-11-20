@@ -1,5 +1,5 @@
 // The Ad panel: shown when nothing is selected. The ad's own click-through, text variables and answer link,
-// which every tag uses unless it sets its own (tags.ts). Same controls and wording as the tag panel.
+// which every tag uses unless it sets its own (tags.ts); for the click-through a tag's own overrides, else the agency's. Same controls and wording as the tag panel.
 import { html, type TemplateResult } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import type { Project } from '../project/project';

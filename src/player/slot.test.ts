@@ -107,5 +107,6 @@ describe('loadAdJson', () => {
 
   test('a bad ad.json is refused', async () => {
     await expect(loadAdJson(URL_, stub({ creative: fixture(), adParameters: '{}' }))).rejects.toThrow('the video is not an http(s) URL');
+    await expect(loadAdJson(URL_, stub({ creative: fixture(), adParameters: '{}' }))).rejects.toThrow(/^the video/);
   });
 });

@@ -79,3 +79,15 @@ test("a verification's own pixels and executables are listed", async () => {
 test('an empty project reports nothing', () => {
   expect(trustReport(emptyProject())).toEqual({ scripts: [], hosts: [], clicks: [] });
 });
+
+test("the ad's click-through, video and answer link are listed like a tag's", () => {
+  const p: Project = {
+    ...emptyProject(), clickThrough: 'https://brand.example/x', answers: 'https://ans.example/?c={card}&x={choice}',
+    reference: { name: 'v.mp4', url: 'https://cdn.video.example/v.mp4', width: 640, height: 360, duration: 30 },
+  };
+  const r = trustReport(p);
+  expect(r.clicks).toEqual(['brand.example']);
+  expect(r.hosts).toContainEqual({ host: 'cdn.video.example', uses: ['video'] });
+  expect(r.hosts).toContainEqual({ host: 'ans.example', uses: ['answers'] });
+  expect(trustReport({ ...emptyProject(), reference: { name: 'v.mp4', width: 1, height: 1, duration: 1 } }).hosts).toEqual([]);
+});

@@ -51,7 +51,7 @@ test("a page slot's Replay plays the same ad again, not another of the slot's", 
   const raw = (n: string) => ({ booking: n, video: `https://cdn.example/${n}.mp4`, adParameters: '{}', creative: fixture() });
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ slot: 's', ads: [raw('a'), raw('b')] }))));
   vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValue(0.99);
-  el.setAttribute('slot', 'https://endcapt.test/slot/s');
+  el.setAttribute('slot', 'https://slots.example/slot/s');
   document.body.append(el);
   await flush();
   expect(playing()).toBe('https://cdn.example/a.mp4');
@@ -102,7 +102,7 @@ describe("the view goes to the ad's views link", () => {
   test('a page slot sends its view there once, without cookies', async () => {
     const raw = { booking: 'b1', video: 'https://cdn.example/a.mp4', adParameters: '{}', creative: fixture(), views: VIEWS };
     stubFetch({ slot: 's', ads: [raw] });
-    el.setAttribute('slot', 'https://endcapt.test/slot/s');
+    el.setAttribute('slot', 'https://slots.example/slot/s');
     document.body.append(el);
     await flush();
     await vi.advanceTimersByTimeAsync(1_000);
@@ -122,6 +122,23 @@ describe("the view goes to the ad's views link", () => {
     expect(lines).toContain('view');
     expect(viewCalls).toEqual([]);
   });
+});
+
+test('dev pixels are sent only with a pixels attribute', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ video: 'cafe.mp4', creative: fixture(), adParameters: '{}' }))));
+  el.setAttribute('src', 'https://cdn.example/ads/x/ad.json');
+  document.body.append(el);
+  await flush();
+  expect(lines).toContain('loaded');
+  expect(navigator.sendBeacon).not.toHaveBeenCalled();
+  el.remove();
+  el = document.createElement('cuelay-video') as El;
+  el.addEventListener('cuelay', e => lines.push((e as CustomEvent<string>).detail));
+  el.setAttribute('pixels', '');
+  el.setAttribute('src', 'https://cdn.example/ads/x/ad.json');
+  document.body.append(el);
+  await flush();
+  expect(navigator.sendBeacon).toHaveBeenCalled();
 });
 
 test('cuelay-video plays src', async () => {

@@ -13,9 +13,9 @@ export type Ad = {
 /** One ad from a slot server's JSON. It comes from another server, so it is checked as the overlay checks a creative:
  *  a bad one throws rather than plays. */
 export function checkAd(v: unknown): Ad {
-  if (typeof v !== 'object' || v === null) throw new Error('slot: an ad is not an object');
+  if (typeof v !== 'object' || v === null) throw new Error('an ad is not an object');
   const a = v as Record<string, unknown>;
-  if (!isHttpUrl(a.video)) throw new Error('slot: the video is not an http(s) URL');
+  if (!isHttpUrl(a.video)) throw new Error('the video is not an http(s) URL');
   return {
     videoUrl: a.video,
     creative: parseCreative(a.creative),
@@ -50,7 +50,7 @@ export function pickAd(json: unknown, random: number): Ad | undefined {
   const ads = (json as { ads?: unknown } | null)?.ads;
   if (!Array.isArray(ads)) throw new Error('slot: not a slot (no ads list)');
   if (!ads.length) return undefined;
-  return checkAd(ads[Math.floor(random * ads.length)]);
+  try { return checkAd(ads[Math.floor(random * ads.length)]); } catch (e) { throw new Error(`slot: ${e instanceof Error ? e.message : e}`); }
 }
 
 /** A screen's state: its ads (a bad one is skipped, with why), and when to fetch it again: the slot's midnight,

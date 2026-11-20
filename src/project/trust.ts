@@ -4,7 +4,7 @@ import { isHttpUrl } from '../protocol/messages';
 import { verificationSummary } from '../vast/vast';
 import type { Project } from './project';
 
-const USES = ['overlay', 'video','impression', 'tracking', 'click tracking', 'viewability', 'error', 'measurement script', 'image', 'font'] as const;
+const USES = ['overlay', 'video','impression', 'tracking', 'click tracking', 'viewability', 'error', 'answers', 'measurement script', 'image', 'font'] as const;
 export type Use = typeof USES[number];
 export type TrustReport = {
   /** Scripts the exported VAST asks players to run on publishers' pages. Deduped by url, in tag order. */
@@ -30,6 +30,10 @@ export function trustReport(p: Project): TrustReport {
 
   // The export names baseUrl + overlay.html as the creative: whoever hosts it runs code in the player.
   if (p.baseUrl) add('overlay', [p.baseUrl]);
+  // The ad's own URLs: ad.json plays the reference video, a click opens clickThrough, an answer loads the link.
+  add('video', [p.reference?.url].filter(isHttpUrl));
+  if (p.clickThrough) clicks.add(host(p.clickThrough));
+  add('answers', [p.answers].filter((u): u is string => !!u));
   for (const t of p.tags) {
     const { linear, m } = t.snapshot;
     add('video', linear.mediaFiles.map(f => f.url));
@@ -38,6 +42,7 @@ export function trustReport(p: Project): TrustReport {
     add('click tracking', m.clickTracking);
     add('viewability', [...m.viewable.viewable, ...m.viewable.notViewable, ...m.viewable.undetermined]);
     add('error', m.errors);
+    add('answers', [t.answers].filter((u): u is string => !!u));
     for (const v of m.verifications) {
       const s = verificationSummary(v);
       for (const url of s.scripts) if (!scripts.has(url)) scripts.set(url, s.vendor);

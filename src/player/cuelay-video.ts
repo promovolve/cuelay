@@ -4,7 +4,7 @@
 // and no iframe. <cuelay-video slot="…/slot/<id>"> plays one of the ads booked in that slot today instead. The overlay runtime talks SIMID in-process to a player that is this element, as the editor preview
 // does (src/editor/preview.ts), so every event and fallback behaves as in a real player. Its Shadow DOM keeps the
 // page's CSS out of the ad and the ad's out of the page.
-// Prototype: it fires a `cuelay` event per beacon (detail: the line) and sends px/v-<name> to the dev server.
+// Prototype: it fires a `cuelay` event per beacon (detail: the line) and, only with a `pixels` attribute, sends px/v-<name> to the page's own dev server.
 import { withVars } from '../creative/ad-parameters';
 import { parseCreative } from '../creative/creative';
 import { FakePlayer } from '../protocol/fake-player';
@@ -126,7 +126,7 @@ class CuelayVideo extends HTMLElement {
 
   private beacon(name: string): void {
     this.say(name);
-    navigator.sendBeacon?.(new URL(`px/v-${name.split(' ')[0]}`, location.href));
+    if (this.hasAttribute('pixels')) navigator.sendBeacon?.(new URL(`px/v-${name.split(' ')[0]}`, location.href));
   }
 
   private async mount(
