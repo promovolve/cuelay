@@ -324,7 +324,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       if (usedFonts(creative).length) {
         fonts = await prepareFonts(creative, p.tags, { load: loadFont, subset: await subsetter() });
       }
-      const bundle = exportBundle({ baseUrl: deps.exportTo?.baseUrl ?? p.baseUrl, creative, tags: p.tags, assets: new Map(Object.entries(p.assets)), fonts });
+      const bundle = exportBundle({ baseUrl: deps.exportTo?.baseUrl ?? p.baseUrl, creative, tags: p.tags, assets: new Map(Object.entries(p.assets)), fonts, ad: { clickThrough: p.clickThrough, variables: p.variables, answers: p.answers } });
       if (deps.exportTo) {
         await deps.exportTo.run(bundle);
         exporting = false;

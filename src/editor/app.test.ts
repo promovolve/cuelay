@@ -1731,6 +1731,18 @@ describe('tags', () => {
       expect(downloads).toEqual([]);
     });
 
+    test('exportTo: the ad\'s variables and answer link reach the tag\'s VAST', async () => {
+      const run = vi.fn(async (_: Map<string, string | Uint8Array>) => {});
+      mount({ snapshot: answering(plainSnapshot()), exportTo: { label: 'Ready to book', baseUrl: 'https://cdn.example/c/', run } });
+      await addFromUrl();
+      app.store.commit(p => ({ ...p, variables: { shop: 'A' }, answers: 'https://a.example/{choice}' }));
+      click('export');
+      await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+      const xml = run.mock.calls[0][0].get(`vast/${app.store.state.tags[0].id}.xml`) as string;
+      expect(xml).toContain('"vars":{"shop":"A"}');
+      expect(xml).toContain('"answers":"https://a.example/{choice}"');
+    });
+
     test('exportTo: the button is disabled and reads Exporting… while run is pending', async () => {
       let done!: () => void;
       const run = () => new Promise<void>(r => { done = r; });
