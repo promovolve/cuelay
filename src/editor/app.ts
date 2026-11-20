@@ -411,9 +411,16 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   }
   /** Said after the commit: a change to the project clears the banner. */
   const notify = (notice?: string): void => { if (notice) setUi({ error: notice }); };
+  /** What a host's chosen file must have to be saved and opened again: an http(s) address and a real size (an SVG may report 0). */
+  function usable(c: Chosen, video: boolean): void {
+    const ok = (n: number | undefined, min: number) => Number.isFinite(n) && n! >= min;
+    const min = video ? Number.MIN_VALUE : 0;
+    if (!isHttpUrl(c.url) || !ok(c.width, min) || !ok(c.height, min) || (video && !ok(c.duration, min))) throw new Error(`${c.name}: the chosen file has no usable web address or size`);
+  }
   async function addImage(): Promise<void> {
     if (deps.chooseFile) {
       const c = await deps.chooseFile('image');
+      if (c) usable(c, false);
       if (c) placeImage({ path: c.url, width: c.width, height: c.height }, undefined, undefined, false);
       return;
     }
@@ -469,6 +476,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   async function replaceImage(id: string): Promise<void> {
     if (deps.chooseFile) {
       const c = await deps.chooseFile('image');
+      if (c) usable(c, false);
       if (c) store.commit(p => updateLayer(p, id, l => (l.content.kind === 'image' ? { ...l, content: { ...l.content, src: c.url } } : l)));
       return;
     }
@@ -489,6 +497,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       const c = await deps.chooseFile('video');
       if (!c) return;
       if (c.duration === undefined) throw new Error(`${c.name}: the video's length is unknown`);
+      usable(c, true);
       return refer({ name: c.name, url: c.url, width: c.width, height: c.height, duration: c.duration });
     }
     const file = await pickFile('video/mp4,video/webm,video/*');
@@ -732,7 +741,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
         <aside class="panel layers" aria-label="Layers" ?inert=${!!ui.preview}>${layersPanel(p, ui, panel)}${deps.tags === false ? nothing : tagsList(p, ui, tagEvents)}</aside>
         <section class="canvas" aria-label="Canvas" ?data-previewing=${!!ui.preview}></section>
         ${ui.preview && deps.debug ? html`<ol class="preview-log" aria-label="What the player did">${previewLog.map(line => html`<li>${line}</li>`)}</ol>` : nothing}
-        <aside class="panel properties" aria-label="Properties" ?inert=${!!ui.preview}>${ui.tag === undefined || deps.tags === false ? properties(p, ui, panel) : tagPanel(p, ui, setup, tagEvents)}</aside>
+        <aside class="panel properties" aria-label="Properties" ?inert=${!!ui.preview}>${ui.tag === undefined || deps.tags === false ? properties(withTags(p), ui, panel) : tagPanel(p, ui, setup, tagEvents)}</aside>
       </main>
       ${timelineEdge()}
       <footer class="timeline-row" aria-label="Timeline" ?inert=${behind} ?data-previewing=${!!ui.preview}
@@ -766,7 +775,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   window.addEventListener('beforeunload', onLeave);
   root.classList.add('cuelay-editor');
   draw();
-  canvas = mountCanvas(root.querySelector<HTMLElement>('.canvas')!, { store, ui: () => ui, setUi, assetUrl, videoUrl });
+  canvas = mountCanvas(root.querySelector<HTMLElement>('.canvas')!, { store, ui: () => ui, setUi, assetUrl, videoUrl, forTags: withTags });
   const undrop = mountDrop(root.querySelector<HTMLElement>('.canvas')!, (files, at) => run(() => dropFiles(files, at))());
   timeline = mountTimeline(root.querySelector<HTMLElement>('.timeline-row')!, { store, ui: () => ui, setUi, addEvent: addPlayerEvent, seek: seekPreview });
 

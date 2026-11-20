@@ -358,7 +358,7 @@ const QR_PROBLEMS: Record<QrProblem, string> = {
 /** What the code encodes and how scannable it is. The URL is the layer's, else the click-through of the tag in view. */
 function qrNote(p: Project, l: Layer, ui: Ui): TemplateResult {
   const tag = tagInView(p, ui);
-  const ct = tag && tagClickThrough(tag);
+  const ct = tag ? tagClickThrough(tag) : p.clickThrough;
   const r = qrFor(qrClickUrl(l, ct));
   const px = 'modules' in r ? Math.min(l.box.width, l.box.height) / (r.modules.length + 8) : 0;
   return html`

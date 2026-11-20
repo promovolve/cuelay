@@ -2,6 +2,7 @@
 import '../qr/main';
 import { mountApp, type AppDeps } from './app';
 import { addLayer, addTag } from './actions';
+import { tagClickThrough } from '../vast/tag';
 import { readZip } from '../export/zip-fixture';
 import type { Subset } from '../fonts/subset';
 import { emptyProject, parseProject, serializeProject, type Project } from '../project/project';
@@ -1848,6 +1849,39 @@ describe('tags', () => {
         await vi.waitFor(() => expect(alert()).toBe('Use the Video menu or the image button to add files.'));
         expect(app.store.state.reference).toBeNull();
         expect(app.store.version).toBe(0);
+      });
+
+      test('a chosen file without a usable address or size is refused, nothing changes', async () => {
+        for (const [kind, c] of [['video', { ...video, url: 'blob:https://x/1' }], ['video', { ...video, duration: NaN }], ['image', { ...image, url: 'javascript:alert(1)' }]] as const) {
+          mount({ chooseFile: async () => c });
+          const v = app.store.version;
+          click(kind === 'video' ? 'start-reference-file' : 'add-image');
+          await vi.waitFor(() => expect(alert()).toBe(`${c.name}: the chosen file has no usable web address or size`));
+          expect(app.store.version).toBe(v);
+          app.destroy(); root.remove();
+        }
+        mount();
+      });
+
+      test('a chosen video and image save and open again', async () => {
+        mount({ chooseFile: async k => (k === 'video' ? video : image) });
+        click('start-reference-file');
+        await vi.waitFor(() => expect(app.store.state.reference).toEqual(video));
+        click('add-image');
+        await vi.waitFor(() => expect(layers().length).toBe(1));
+        expect(parseProject(serializeProject(app.store.state)).reference).toEqual(video);
+      });
+
+      test('tags off: a QR code encodes the ad\'s click-through, not the hidden tag\'s', async () => {
+        const base = addTag(emptyProject(), plainSnapshot()).project;
+        const q = addLayer({ ...base, tags: base.tags.map(t => ({ ...t, clickThrough: 'https://tag.example/' })), clickThrough: 'https://ad.example/' }, 'qr');
+        mount({ tags: false, project: serializeProject(q.project) });
+        app.store.commit(p => p);
+        $(`[data-layer="${q.id}"]`).click();
+        await vi.waitFor(() => expect(root.querySelector('[data-field="qr-status"]')).not.toBeNull());
+        expect($('.properties').textContent).not.toContain('click-through'); // no "The code shows <tag>'s click-through"
+        expect(root.querySelector('.canvas')!.innerHTML).not.toContain('tag.example');
+        expect(app.store.state.tags[0].clickThrough).toBe('https://tag.example/');
       });
 
       test('tags off keeps them in the file, out of the export', async () => {

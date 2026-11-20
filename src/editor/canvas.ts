@@ -43,6 +43,8 @@ export type CanvasOptions = {
   assetUrl: (path: string) => string;
   /** The reference video to show, or null when there is none to show. */
   videoUrl: () => string | null;
+  /** The project as the tag in view is chosen from it (the host may hide tags). */
+  forTags?: (p: Project) => Project;
 };
 
 const MARGIN = 24; // px around the fitted frame
@@ -305,8 +307,8 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
 
     // ponytail: the Stage is rebuilt on every project change (each move of a drag). Stage has no
     // per-layer update; add one there if a creative with many images makes dragging stutter.
-    const tag = tagInView(p, ui);
-    const clickThrough = tag && tagClickThrough(tag);
+    const tag = tagInView(o.forTags?.(p) ?? p, ui);
+    const clickThrough = tag ? tagClickThrough(tag) : p.clickThrough; // as the preview: the tag's, else the ad's
     // Another frame size shows one viewer's ad: what is for the other shape is not drawn, nor played.
     const viewer = viewShape(ui.frame);
     const shipped = shippedCreative(p); // hidden layers are not drawn
