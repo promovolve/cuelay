@@ -36,12 +36,12 @@ Without `HTTP=1` the dev server uses a self-signed https certificate, so phones 
 
 ## Embedding the editor
 
-Another page can host the editor: import `mountApp` from `src/editor/app.ts` and `src/editor/editor.css`, and add `...cuelayPlugins()` (from `vite.plugins.ts`) to that page's Vite config. All of these `mountApp(root, deps)` hooks are optional; with none, the editor is as it is standalone.
+Another page can host the editor: import `mountApp` from `src/editor/app.ts` and `src/editor/editor.css`, and add `...cuelayPlugins()` (from `vite.plugins.ts`) to that page's Vite config. All of these `mountApp(root, deps)` hooks are optional; with none, the editor is as it is standalone. `mountApp` returns `{ store, ui, destroy }`.
 
 - `project`: a project file's text to open at mount, as the designer's own (cleaned, not reviewed). Text that doesn't parse shows the error and starts empty.
 - `save(name, text)`: where Save puts the project instead of a download. It is awaited; on rejection the project stays unsaved and the error is shown.
 - `fileMenu: false`: hides New and Open….
-- `exportTo { label, baseUrl, run(files) }`: replaces the zip download. The Export menu is titled `label` and has no Base URL field; the files are built for `baseUrl` and handed to `run` as a `Map` of path to text or bytes. A rejection is shown as `Export failed: <message>`.
+- `exportTo { label, baseUrl, run(files) }`: replaces the zip download. The Export menu is titled `label` and has no Base URL field; the files are built for `baseUrl` and handed to `run` as a `Map` of path to text or bytes. The Export button is disabled and reads `Exporting…` while `run` is pending. A rejection is shown as `Export failed: <message>`.
 
 ## Documentation
 
