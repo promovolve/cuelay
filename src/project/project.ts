@@ -2,6 +2,8 @@
 // boundary: parseProject validates all of it before the editor uses any of it.
 import { syncBands } from '../creative/bands';
 import { CreativeError, parseCreative, type Creative } from '../creative/creative';
+import { answerLinkProblem } from '../creative/ad-parameters';
+import { NAME } from '../creative/variables';
 import { isHttpUrl } from '../protocol/messages';
 import { parseTag, TagError, type Tag } from '../vast/tag';
 import { assetProblem } from './assets';
@@ -23,7 +25,10 @@ export type Project = {
   hidden?: string[];
   /** Layer ids the canvas does not pick or move; still exported. Absent when none. */
   locked?: string[];
+  /** The ad's own click-through, text variables and answer link (a tag's own win). Each absent when empty. */
+  clickThrough?: string; variables?: Record<string, string>; answers?: string;
 };
+export type AdSettings = Pick<Project, 'clickThrough' | 'variables' | 'answers'>;
 
 /** The message is `<path>: <problem>`. */
 export class ProjectError extends Error {}
@@ -146,6 +151,16 @@ export function parseProject(text: string): Project {
   const out: Project = { version: 1, name, baseUrl, reference: ref, creative: syncBands(creative), tags, assets, groups: groups(p.groups, creative) };
   const hidden = layerList(p.hidden, 'hidden', creative);
   const locked = layerList(p.locked, 'locked', creative);
+  if (p.clickThrough !== undefined) out.clickThrough = isHttpUrl(p.clickThrough) ? p.clickThrough : fail('clickThrough', 'must be an http(s) URL');
+  if (p.answers !== undefined) out.answers = answerLinkProblem(str(p.answers, 'answers')) ? fail('answers', answerLinkProblem(p.answers as string)!) : (p.answers as string);
+  if (p.variables !== undefined) {
+    const vars: Record<string, string> = {};
+    for (const [k, val] of Object.entries(obj(p.variables, 'variables'))) {
+      if (!NAME.test(k)) fail('variables', `"${k}" is not a variable name`);
+      vars[k] = str(val, `variables.${k}`);
+    }
+    out.variables = vars;
+  }
   if (hidden) out.hidden = hidden;
   if (locked) out.locked = locked;
   return out;

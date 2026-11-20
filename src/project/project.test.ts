@@ -124,3 +124,20 @@ test('an empty base url and no reference are allowed', () => {
 test('a local reference has no url', () => {
   expect(parseProject(file(o => { delete o.reference.url; })).reference).toEqual({ name: 'spring.mp4', width: 640, height: 360, duration: 30 });
 });
+
+describe('the ad settings', () => {
+  test('old project round-trips without new keys', () => {
+    const back = JSON.parse(serializeProject(parseProject(serializeProject(emptyProject()))));
+    for (const k of ['clickThrough', 'variables', 'answers']) expect(k in back).toBe(false);
+  });
+  test('parse and round-trip', () => {
+    const p = { ...emptyProject(), clickThrough: 'https://brand.example/', variables: { price: '¥980' }, answers: 'https://a.example/?c={card}&x={choice}' };
+    expect(parseProject(serializeProject(p))).toEqual(p);
+  });
+  test('bad ones are refused by name', () => {
+    const bad = (extra: object) => () => parseProject(JSON.stringify({ ...JSON.parse(serializeProject(emptyProject())), ...extra }));
+    expect(bad({ clickThrough: 'javascript:x' })).toThrow(/^clickThrough: /);
+    expect(bad({ answers: 'https://a.example/' })).toThrow(/^answers: .*\{choice\}/);
+    expect(bad({ variables: { 'no-dash': 'x' } })).toThrow(/^variables/);
+  });
+});

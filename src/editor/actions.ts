@@ -5,6 +5,8 @@ import type { BandLayout, BandPiece, Box, Content, Corner, Creative, Layer, Orie
 import { follows, shapeOf, together } from '../creative/orientation';
 import { baseUrlProblem } from '../export/export';
 import type { Group, Project, ReferenceVideo } from '../project/project';
+import { answerLinkProblem } from '../creative/ad-parameters';
+import { NAME } from '../creative/variables';
 import { isHttpUrl } from '../protocol/messages';
 import type { Snapshot } from '../vast/snapshot';
 import { parseTag, TagError, type Tag } from '../vast/tag';
@@ -509,4 +511,20 @@ export function deleteTag(p: Project, id: string): Project {
 export function setBaseUrl(p: Project, url: string): Project | { error: string } {
   const error = url ? baseUrlProblem(url) : undefined;
   return error ? { error } : { ...p, baseUrl: url };
+}
+
+/** The ad's own settings; '' or {} removes one. */
+export function setAd(p: Project, change: Partial<Record<'clickThrough' | 'answers', string>> & { variables?: Record<string, string> }): Project | { error: string } {
+  if (change.clickThrough && !isHttpUrl(change.clickThrough)) return { error: 'Click-through: must be an http(s) URL' };
+  const why = change.answers ? answerLinkProblem(change.answers) : undefined;
+  if (why) return { error: `Answer link: ${why}` };
+  const bad = Object.keys(change.variables ?? {}).find(k => !NAME.test(k));
+  if (bad !== undefined) return { error: `Text variables: "${bad}" is not a variable name` };
+  const out: Project = { ...p };
+  for (const k of ['clickThrough', 'answers'] as const) {
+    if (change[k] === undefined) continue;
+    if (change[k]) out[k] = change[k]; else delete out[k];
+  }
+  if (change.variables) { if (Object.keys(change.variables).length) out.variables = change.variables; else delete out.variables; }
+  return out;
 }

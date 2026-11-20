@@ -5,6 +5,7 @@ import { html, nothing, type TemplateResult } from 'lit-html';
 import { keyed } from 'lit-html/directives/keyed.js';
 import { live } from 'lit-html/directives/live.js';
 import type { Project } from '../project/project';
+import { tagVariables } from '../project/ad';
 import { checkTag, type Tag } from '../vast/tag';
 import { verificationSummary } from '../vast/vast';
 import { isHttpUrl } from '../protocol/messages';
@@ -53,9 +54,22 @@ const fieldValue = (e: Event, name: string): string =>
   (e.currentTarget as HTMLElement).closest('.tag-panel')!.querySelector<Control>(`[data-field="${name}"]`)!.value;
 const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
 
+/** One `name = value` per line. A value can't hold a line break. */
+export function parseVariableLines(text: string): Record<string, string> | { error: string } {
+  const pairs: [string, string][] = [];
+  for (const [i, line] of text.split('\n').entries()) {
+    if (!line.trim()) continue;
+    const at = line.indexOf('=');
+    if (at < 0) return { error: `Line ${i + 1}: write name = value` };
+    pairs.push([line.slice(0, at).trim(), line.slice(at + 1).trim()]);
+  }
+  // fromEntries defines own properties, so "__proto__" is a name like any other.
+  return Object.fromEntries(pairs);
+}
+
 export function tagsList(p: Project, ui: Ui, on: TagEvents): TemplateResult {
   const row = (t: Tag): TemplateResult => {
-    const n = checkTag(t.snapshot, p.creative, t.variables ?? {}).length;
+    const n = checkTag(t.snapshot, p.creative, tagVariables(t, p)).length;
     const pick = (): void => on.select(ui.tag === t.id ? undefined : t.id);
     return html`
       <li data-tag=${t.id} data-warnings=${n || nothing} role="option" tabindex="0" aria-selected=${String(ui.tag === t.id)}
@@ -136,21 +150,15 @@ function existing(p: Project, tag: Tag, setup: TagSetup, on: TagEvents): Templat
   };
   // ponytail: one `name = value` per line, so a value can't hold a line break. A table of fields if one ever must.
   const variables = (e: Event): void => {
-    const pairs: [string, string][] = [];
-    for (const [i, line] of control(accept(e)).value.split('\n').entries()) {
-      if (!line.trim()) continue;
-      const at = line.indexOf('=');
-      if (at < 0) { refuse(e, `Line ${i + 1}: write name = value`); return; }
-      pairs.push([line.slice(0, at).trim(), line.slice(at + 1).trim()]);
-    }
-    // fromEntries defines own properties, so "__proto__" is a name like any other.
-    set(e, t => { const { variables: _, ...rest } = t; return pairs.length ? { ...rest, variables: Object.fromEntries(pairs) } : rest; });
+    const vars = parseVariableLines(control(accept(e)).value);
+    if ('error' in vars) { refuse(e, vars.error); return; }
+    set(e, t => { const { variables: _, ...rest } = t; return Object.keys(vars).length ? { ...rest, variables: vars } : rest; });
   };
 
   const s = tag.snapshot;
   const { m, linear } = s;
   const pasted = !('url' in s.source);
-  const checks = checkTag(s, p.creative, tag.variables ?? {});
+  const checks = checkTag(s, p.creative, tagVariables(tag, p));
   const scripts = m.verifications.map(verificationSummary).flatMap(v => v.scripts.map(u => `${v.vendor} — ${u}`));
   const video = (linear.mediaFiles.find(f => f.attrs.type?.toLowerCase() === 'video/mp4') ?? linear.mediaFiles[0])?.url;
   const view = m.viewable.viewable.length + m.viewable.notViewable.length + m.viewable.undetermined.length;

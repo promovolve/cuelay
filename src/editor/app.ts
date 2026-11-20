@@ -240,7 +240,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     const inView = tagInView(store.state, ui);
     preview = mountPreview(root.querySelector<HTMLElement>('.canvas')!, {
       creative: shownCreative(shippedCreative(store.state), assetUrl), // as it ships: without the hidden layers
-      videoUrl: url, adParameters: inView && JSON.stringify(tagAdParameters(inView)),
+      videoUrl: url, adParameters: inView && JSON.stringify(tagAdParameters(inView, store.state)),
       clickThrough: inView && tagClickThrough(inView),
       log: line => { previewLog = [...previewLog.slice(-199), line]; draw(); },
       // The playhead follows the player's time, and stays where the preview stops.

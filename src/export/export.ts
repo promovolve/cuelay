@@ -9,12 +9,13 @@ import { clickUrl } from '../runtime/qr';
 import { encodeQr } from '../qr/qrcodegen';
 import { tagClickThrough, type Tag } from '../vast/tag';
 import { writeVast } from '../vast/write';
+import type { AdSettings } from '../project/project';
 import type { ExportFont } from '../fonts/export-fonts';
 import { overlayHtml } from './overlay-html';
 import { crc32 } from './zip';
 
 /** `fonts` are the curated fonts the creative uses, already subset (src/fonts/export-fonts.ts). */
-export type ExportInput = { baseUrl: string; creative: Creative; tags: Tag[]; assets: Map<string, Uint8Array>; fonts?: ExportFont[] };
+export type ExportInput = { baseUrl: string; creative: Creative; tags: Tag[]; assets: Map<string, Uint8Array>; fonts?: ExportFont[]; ad?: AdSettings };
 export class ExportError extends Error {
   override name = 'ExportError';
 }
@@ -96,7 +97,7 @@ export function exportBundle(i: ExportInput, runtimeJs: string = runtime, qrScri
 
   out.set('overlay.html', overlayHtml(creative, runtimeJs, qrLayers.length ? qrScript : undefined));
   const overlayUrl = `${i.baseUrl}overlay.html`;
-  for (const t of i.tags) out.set(`vast/${t.id}.xml`, writeVast(t, { overlayUrl, creative }));
+  for (const t of i.tags) out.set(`vast/${t.id}.xml`, writeVast(t, { overlayUrl, creative, ad: i.ad }));
   out.set('README.txt', [
     `Cuelay export. Base URL: ${i.baseUrl}`,
     '',

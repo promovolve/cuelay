@@ -2,6 +2,8 @@
 // snapshot, verbatim, plus our SIMID file with the tag config in AdParameters.
 import type { Creative } from '../creative/creative';
 import type { AdParameters } from '../creative/ad-parameters';
+import { tagVariables } from '../project/ad';
+import type { AdSettings } from '../project/project';
 import { tagClickThrough, type Tag } from './tag';
 
 /** CDATA section that survives `]]>` in the text. */
@@ -17,16 +19,18 @@ function hms(seconds: number): string {
 }
 
 /** The tag config the runtime reads from AdParameters (§6.4): the skip offset and the text variables. */
-export function tagAdParameters(tag: Tag): AdParameters {
+export function tagAdParameters(tag: Tag, ad: AdSettings = {}): AdParameters {
+  const vars = tagVariables(tag, ad);
+  const answers = tag.answers ?? ad.answers;
   const { skipOffset } = tag.snapshot.linear;
   return {
     ...(skipOffset === undefined ? {} : { skipOffset }),
-    ...(tag.variables && Object.keys(tag.variables).length ? { vars: tag.variables } : {}),
-    ...(tag.answers ? { answers: tag.answers } : {}),
+    ...(Object.keys(vars).length ? { vars } : {}),
+    ...(answers ? { answers } : {}),
   };
 }
 
-export function writeVast(tag: Tag, o: { overlayUrl: string; creative: Creative }): string {
+export function writeVast(tag: Tag, o: { overlayUrl: string; creative: Creative; ad?: AdSettings }): string {
   const { linear: l, m } = tag.snapshot;
   const variable = o.creative.events.some(e => e.type === 'extend');
   const clickThrough = tagClickThrough(tag);
@@ -51,7 +55,7 @@ export function writeVast(tag: Tag, o: { overlayUrl: string; creative: Creative 
     el('UniversalAdId', uid.value, ` idRegistry="${attr(uid.registry)}"`),
     `<Linear${l.skipOffset === undefined ? '' : ` skipoffset="${hms(l.skipOffset)}"`}>`,
     `<Duration>${hms(l.duration)}</Duration>`,
-    el('AdParameters', JSON.stringify(tagAdParameters(tag)), ' xmlEncoded="false"'),
+    el('AdParameters', JSON.stringify(tagAdParameters(tag, o.ad)), ' xmlEncoded="false"'),
     `<MediaFiles>${media}`,
     el('InteractiveCreativeFile', o.overlayUrl, ` type="text/html" apiFramework="SIMID" variableDuration="${variable}"`),
     `</MediaFiles>`,

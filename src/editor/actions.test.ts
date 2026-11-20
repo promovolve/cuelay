@@ -1,7 +1,7 @@
 import {
   addAsset, addEvent, addLayer, addSqueezeback, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventProblem, eventWindow, moveLayers, placeInBand, reorder, setMemberScan,
   scanClash, setBox, setLayout, setOrientation, setReference, setTiming, updateEvent, updateLayer,
-  addTag, deleteTag, setBaseUrl, updateTag, eventName, alignLayers, distributeLayers, toggleHidden, toggleLocked, shippedCreative,
+  addTag, deleteTag, setAd, setBaseUrl, updateTag, eventName, alignLayers, distributeLayers, toggleHidden, toggleLocked, shippedCreative,
 } from './actions';
 
 describe('hide and lock', () => {
@@ -814,4 +814,11 @@ describe('landscape and portrait: the file stays valid (final review)', () => {
     expect(scanClash(bindLayer(free.project, q2, free.id))).toMatch(/already replies to member scans$/);
     expect(scanClash(p)).toBeUndefined();
   });
+});
+
+test('setAd sets, clears and refuses', () => {
+  const p = setAd(emptyProject(), { clickThrough: 'https://b.example/' }) as Project;
+  expect(p.clickThrough).toBe('https://b.example/');
+  expect('clickThrough' in (setAd(p, { clickThrough: '' }) as Project)).toBe(false);
+  expect(setAd(p, { clickThrough: 'ftp://x' })).toEqual({ error: 'Click-through: must be an http(s) URL' });
 });
