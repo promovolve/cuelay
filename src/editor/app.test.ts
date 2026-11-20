@@ -1664,4 +1664,91 @@ describe('tags', () => {
       expect(downloads[0][0]).toBe('Untitled.zip');
     });
   });
+
+  describe('host hooks', () => {
+    const hosted = () => serializeProject(twoLayers());
+    const alert = () => root.querySelector('[role=alert]')?.textContent?.replace(/\s*×\s*$/, '').trim();
+    const toolbar = () => ['new', 'open', 'save', 'export'].map(a => !!root.querySelector(`[data-action="${a}"]`));
+
+    test('project opens the given text at mount, unreviewed', () => {
+      mount({ project: hosted(), known: { has: () => false, add: () => {} } });
+      expect($<HTMLInputElement>('[data-field="name"]').value).toBe('Two');
+      expect(layers().length).toBe(2);
+      expect(root.querySelector('[data-action="review-cancel"]')).toBeNull();
+      expect($('[data-action="save"]').className).not.toContain('primary'); // clean
+    });
+
+    test('project that does not parse shows the error and starts empty', () => {
+      mount({ project: 'not json' });
+      expect(alert()).toBeTruthy();
+      expect(layers()).toEqual([]);
+    });
+
+    test('save hook gets the name and text; the project is clean after', async () => {
+      const save = vi.fn(async () => {});
+      mount({ project: hosted(), save });
+      change('[data-field="name"]', 'Spring');
+      expect($('[data-action="save"]').className).toContain('primary');
+      click('save');
+      await vi.waitFor(() => expect($('[data-action="save"]').className).not.toContain('primary'));
+      expect(save).toHaveBeenCalledWith('Spring.cuelay', serializeProject(app.store.state));
+      expect(downloads).toEqual([]);
+    });
+
+    test('a rejected save keeps the project dirty and shows the error', async () => {
+      mount({ project: hosted(), save: async () => { throw new Error('offline'); } });
+      change('[data-field="name"]', 'Spring');
+      click('save');
+      await vi.waitFor(() => expect(alert()).toBe('offline'));
+      expect($('[data-action="save"]').className).toContain('primary');
+    });
+
+    test('fileMenu false hides New and Open', () => {
+      mount({ fileMenu: false });
+      expect(toolbar()).toEqual([false, false, true, true]);
+    });
+
+    test('without hooks the toolbar is unchanged', () => {
+      mount();
+      expect(toolbar()).toEqual([true, true, true, true]);
+      expect($('[data-field="base-url"]')).not.toBeNull();
+      expect($('[data-menu="export"]').textContent).toBe('Export');
+    });
+
+    test('exportTo: label, no base URL field, run gets the file map', async () => {
+      const run = vi.fn(async (_: Map<string, string | Uint8Array>) => {});
+      mount({ snapshot: answering(plainSnapshot()), exportTo: { label: 'Ready to book', baseUrl: 'https://cdn.example/c/', run } });
+      await addFromUrl();
+      expect($('[data-menu="export"]').textContent).toBe('Ready to book');
+      expect($('[data-action="export"]').textContent).toBe('Ready to book');
+      expect(root.querySelector('[data-field="base-url"]')).toBeNull();
+      click('export');
+      await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+      const files = run.mock.calls[0][0];
+      expect(files).toBeInstanceOf(Map);
+      expect(files.has('overlay.html')).toBe(true);
+      expect(files.has(`vast/${app.store.state.tags[0].id}.xml`)).toBe(true);
+      expect(downloads).toEqual([]);
+    });
+
+    test('exportTo: the button is disabled and reads Exporting… while run is pending', async () => {
+      let done!: () => void;
+      const run = () => new Promise<void>(r => { done = r; });
+      mount({ snapshot: answering(plainSnapshot()), exportTo: { label: 'Ready to book', baseUrl: 'https://cdn.example/c/', run } });
+      await addFromUrl();
+      click('export');
+      await vi.waitFor(() => expect($('[data-action="export"]').textContent).toBe('Exporting…'));
+      expect($<HTMLButtonElement>('[data-action="export"]').disabled).toBe(true);
+      done();
+      await vi.waitFor(() => expect($('[data-action="export"]').textContent).toBe('Ready to book'));
+    });
+
+    test('exportTo: a rejected run shows "Export failed: <message>"', async () => {
+      mount({ snapshot: answering(plainSnapshot()), exportTo: { label: 'Ready to book', baseUrl: 'https://cdn.example/c/', run: async () => { throw new Error('no video'); } } });
+      await addFromUrl();
+      click('export');
+      await vi.waitFor(() => expect(alert()).toBe('Export failed: no video'));
+      expect($<HTMLButtonElement>('[data-action="export"]').disabled).toBe(false);
+    });
+  });
 });

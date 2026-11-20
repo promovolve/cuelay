@@ -54,6 +54,14 @@ export type AppDeps = {
   known?: { has(hash: string): boolean; add(hash: string): void };
   /** Shows the preview's log of what the player did, over the canvas (main.ts: `?debug` in the URL). */
   debug?: boolean;
+  /** A project file's text to open at mount, as the designer's own (cleaned, not reviewed); text that doesn't parse shows the error and starts empty. */
+  project?: string;
+  /** Where Save puts the project instead of a download; awaited, and a rejection leaves the project unsaved and shows the error. */
+  save?: (name: string, text: string) => Promise<void>;
+  /** `false` hides New and Open… (default `true`). */
+  fileMenu?: boolean;
+  /** Replaces the zip download: the Export menu is titled `label`, has no Base URL field, builds with `baseUrl`, and hands the file map to `run`. */
+  exportTo?: { label: string; baseUrl: string; run(files: Map<string, string | Uint8Array>): Promise<void> };
 };
 
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', woff2: 'font/woff2' };
@@ -87,6 +95,14 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   const store = new Store<Project>(emptyProject());
   let ui: Ui = { selection: [], time: 0, frame: 'design' };
   let saved = store.version;
+  if (deps.project !== undefined) {
+    try {
+      store.reset(cleanProject(parseProject(deps.project)).project);
+      saved = store.version;
+    } catch (e) {
+      ui = { ...ui, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
   /** A local reference video lives only in this session: the project keeps its name, not the file. */
   let local: { name: string; url: string } | null = null;
   /** A file from elsewhere, parsed and cleaned, waiting for the designer to open it or not. */
@@ -281,8 +297,15 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   }
   async function save(): Promise<void> {
     const text = serializeProject(store.state);
-    download(`${store.state.name || 'Untitled'}.cuelay`, text);
-    saved = store.version;
+    const name = `${store.state.name || 'Untitled'}.cuelay`;
+    const at = store.version;
+    if (deps.save) {
+      await deps.save(name, text);
+      saved = at; // edits made while it was saving stay unsaved
+      return draw();
+    }
+    download(name, text);
+    saved = at;
     draw();
     known.add(await fileHash(text));
   }
@@ -297,11 +320,17 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       // Curated fonts are subset here and only here. Without one, nothing is awaited or loaded.
       const creative = shippedCreative(p); // the hidden layers are not in the ad
       let fonts: ExportFont[] = [];
+      draw(); // the button reads "Exporting…"
       if (usedFonts(creative).length) {
-        draw(); // the button reads "Exporting…"
         fonts = await prepareFonts(creative, p.tags, { load: loadFont, subset: await subsetter() });
       }
-      const bytes = zip(exportBundle({ baseUrl: p.baseUrl, creative, tags: p.tags, assets: new Map(Object.entries(p.assets)), fonts }));
+      const bundle = exportBundle({ baseUrl: deps.exportTo?.baseUrl ?? p.baseUrl, creative, tags: p.tags, assets: new Map(Object.entries(p.assets)), fonts });
+      if (deps.exportTo) {
+        await deps.exportTo.run(bundle);
+        exporting = false;
+        return draw();
+      }
+      const bytes = zip(bundle);
       exporting = false;
       draw();
       download(`${p.name || 'Untitled'}.zip`, bytes, 'application/zip');
@@ -590,13 +619,14 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   function view() {
     const p = store.state;
     const r = p.reference;
+    const label = deps.exportTo?.label ?? 'Export';
     const behind = !!pendingReview; // the review is modal: everything else is inert
     return html`
       <header class="toolbar" ?inert=${behind}>
         <input class="name" data-field="name" aria-label="Project name" .value=${p.name}
           @change=${(e: Event) => store.commit(q => ({ ...q, name: value(e).trim() || 'Untitled' }))}>
         <div class="group">
-          ${menu('file', 'File', 'New or open a project', html`
+          ${deps.fileMenu === false ? nothing : menu('file', 'File', 'New or open a project', html`
             <button data-action="new" @click=${newProject}>New</button>
             <button data-action="open" @click=${run(open)}>Open…</button>`)}
           <button data-action="save" class=${dirty() ? 'primary' : ''} title=${dirty() ? 'Save: there are unsaved changes' : 'Save the project file'} @click=${run(save)}>Save</button>
@@ -643,14 +673,14 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             @click=${() => preview?.scan()}>Simulate a scan</button>` : nothing}
         </div>
         <div class="group end">
-          ${menu('export', exporting ? 'Exporting…' : 'Export', 'Export the ad: the overlay and a VAST tag for each place it runs', html`
-            <label class="field stack"><span>Hosted at: the URL the exported files will be served from</span>
+          ${menu('export', exporting ? 'Exporting…' : label, 'Export the ad: the overlay and a VAST tag for each place it runs', html`
+            ${deps.exportTo ? nothing : html`<label class="field stack"><span>Hosted at: the URL the exported files will be served from</span>
               <input class="url" type="url" data-field="base-url" aria-label="Base URL"
-                placeholder="https://cdn.example/campaign/" .value=${live(p.baseUrl)} @change=${changeBaseUrl}></label>
+                placeholder="https://cdn.example/campaign/" .value=${live(p.baseUrl)} @change=${changeBaseUrl}></label>`}
             ${!p.tags.length ? html`<p class="menu-note">Add a tag first: a tag is one place the ad runs.</p>` : nothing}
             ${hiddenNote(p)}
-            <button data-action="export" class="primary" ?disabled=${!p.tags.length || !p.baseUrl || exporting}
-              title=${!p.tags.length ? 'Add a tag to export' : !p.baseUrl ? 'Set the base URL to export' : ''} @click=${exportZip}>${exporting ? 'Exporting…' : 'Export'}</button>`)}
+            <button data-action="export" class="primary" ?disabled=${!p.tags.length || (!deps.exportTo && !p.baseUrl) || exporting}
+              title=${!p.tags.length ? 'Add a tag to export' : !deps.exportTo && !p.baseUrl ? 'Set the base URL to export' : ''} @click=${exportZip}>${exporting ? 'Exporting…' : label}</button>`)}
           <span class="build" data-field="build" title="The commit this editor was built from">${__BUILD__}</span>
         </div>
       </header>

@@ -34,6 +34,15 @@ Without `HTTP=1` the dev server uses a self-signed https certificate, so phones 
 | `npm run typecheck` | TypeScript, no output |
 | `npm run build` | Static site in `dist/`: upload it anywhere |
 
+## Embedding the editor
+
+Another page can host the editor: import `mountApp` from `src/editor/app.ts` and `src/editor/editor.css`, and add `...cuelayPlugins()` (from `vite.plugins.ts`) to that page's Vite config. All of these `mountApp(root, deps)` hooks are optional; with none, the editor is as it is standalone.
+
+- `project`: a project file's text to open at mount, as the designer's own (cleaned, not reviewed). Text that doesn't parse shows the error and starts empty.
+- `save(name, text)`: where Save puts the project instead of a download. It is awaited; on rejection the project stays unsaved and the error is shown.
+- `fileMenu: false`: hides New and Open….
+- `exportTo { label, baseUrl, run(files) }`: replaces the zip download. The Export menu is titled `label` and has no Base URL field; the files are built for `baseUrl` and handed to `run` as a `Map` of path to text or bytes. A rejection is shown as `Export failed: <message>`.
+
 ## Documentation
 
 - [How Cuelay works](docs/how-it-works.md): the build, the export, SIMID wiring, how layers are drawn, and how to add a layer kind or a player event.
