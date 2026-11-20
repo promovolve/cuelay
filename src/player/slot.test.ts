@@ -1,5 +1,5 @@
-import { fixture } from '../src/creative/fixture';
-import { nextIndex, ofThisPlay, parseScanned, parseScreenState, pickAd } from './slot';
+import { fixture } from '../creative/fixture';
+import { loadAdJson, nextIndex, ofThisPlay, parseScanned, parseScreenState, pickAd } from './slot';
 
 const ad = (video: string, over: Record<string, unknown> = {}) => ({
   booking: video, video, clickThrough: 'https://brand.example/', adParameters: '{"skipOffset":5}', creative: fixture(), ...over,
@@ -65,7 +65,7 @@ test('parseScreenState skips a bad ad and keeps the rest', () => {
   const s = parseScreenState({ slot: 's', until: '2026-11-22T00:00:00+09:00', seconds: 3600, ads: [ad('https://cdn.example/a.mp4'), ad('javascript:x')] });
   expect(s.ads.map(a => a.videoUrl)).toEqual(['https://cdn.example/a.mp4']);
   expect(s.until).toBe('2026-11-22T00:00:00+09:00');
-  expect(s.seconds).toBe(3600); // left until then by Endcapt's clock, so a screen's own clock can be off
+  expect(s.seconds).toBe(3600); // left until then by the server's clock, so a screen's own clock can be off
   expect(s.skipped).toHaveLength(1);
   expect(() => parseScreenState({ ads: [] })).toThrow(/^screen: /);
   expect(() => parseScreenState({ until: 'x' })).toThrow(/^screen: /);
@@ -86,4 +86,26 @@ test('a scan belongs to this play only if it came after the play began', () => {
   expect(ofThisPlay(started, started + 30_000, 30)).toBe(true); // just as it began
   expect(ofThisPlay(started, started + 30_000, 45)).toBe(false); // during an earlier play
   expect(ofThisPlay(undefined, started, 0)).toBe(false); // nothing playing
+});
+
+describe('loadAdJson', () => {
+  const URL_ = 'https://cdn.example/ads/x/ad.json';
+  const stub = (json: unknown) => (async () => new Response(JSON.stringify(json))) as unknown as typeof fetch;
+  const layer = (src: string, id = src) => ({ id, name: id, box: { x: 0, y: 0, width: 10, height: 10, h: 'start', v: 'start' }, timing: { in: 0, out: 1 }, enter: 'none', exit: 'none', style: {}, content: { kind: 'image', src, fit: 'contain' } });
+
+  test('relative video and srcs resolve against ad.json', async () => {
+    const c = fixture({
+      fonts: [{ family: 'F', src: 'assets/f.ttf' }],
+      layers: [layer('assets/a.png'), layer('https://other.example/b.png')] as never,
+    });
+    const a = await loadAdJson(URL_, stub({ video: 'cafe.mp4', creative: c, adParameters: '{}' }));
+    expect(a.videoUrl).toBe('https://cdn.example/ads/x/cafe.mp4');
+    expect(a.creative.fonts[0].src).toBe('https://cdn.example/ads/x/assets/f.ttf');
+    const srcs = a.creative.layers.map(l => (l.content as { src: string }).src);
+    expect(srcs).toEqual(['https://cdn.example/ads/x/assets/a.png', 'https://other.example/b.png']);
+  });
+
+  test('a bad ad.json is refused', async () => {
+    await expect(loadAdJson(URL_, stub({ creative: fixture(), adParameters: '{}' }))).rejects.toThrow('the video is not an http(s) URL');
+  });
 });

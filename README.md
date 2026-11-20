@@ -32,7 +32,11 @@ Without `HTTP=1` the dev server uses a self-signed https certificate, so phones 
 | `npm run dev` | Editor at `/editor/`, IMA probe at `/probe/` |
 | `npm test` | All tests (Vitest) |
 | `npm run typecheck` | TypeScript, no output |
-| `npm run build` | Static site in `dist/`: upload it anywhere |
+| `npm run build` | Static site in `dist/`, and the player `dist/cuelay-video.js`: upload them anywhere |
+
+## Playing an exported ad
+
+The export's `ad.json` plays in Cuelay's own player, no IMA needed: load `dist/cuelay-video.js` (one script) and write `<cuelay-video src="https://…/ad.json"></cuelay-video>`. The video and any image or font in `ad.json` may be relative to it, so copy a local video next to `ad.json`.
 
 ## Embedding the editor
 

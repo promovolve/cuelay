@@ -47,7 +47,7 @@
     // Before the element is defined (a static import would run first), so it starts with the slot, not the tag.
     const slot = new URLSearchParams(location.search).get('slot');
     if (slot) { const el = document.querySelector('cuelay-video'); el.removeAttribute('tag'); el.setAttribute('slot', slot); }
-    await import('./cuelay-video.ts');
+    await import('../src/player/cuelay-video.ts');
     // A logged-in shopper: the shop fills the ad's {name} in this browser. Signed out, the tag's own value shows.
     document.querySelector('cuelay-video').vars = { name: '太郎' };
     const out = document.getElementById('log');

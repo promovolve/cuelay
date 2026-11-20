@@ -1,7 +1,7 @@
 // probe/screen.html: a store screen. Pairs once by code, then plays its slot's ads in a loop, refetching them on
 // each `changed` Endcapt pushes, and at the slot's midnight. The token stays in localStorage and in headers only.
-import './cuelay-video';
-import { parseScanned, parseScreenState, type Ad } from './slot';
+import '../src/player/cuelay-video';
+import { parseScanned, parseScreenState, type Ad } from '../src/player/slot';
 import { readSse } from './sse';
 
 const IDLE_MS = 60_000; // Endcapt pings every 25 s: two missed pings and some mean the stream is dead

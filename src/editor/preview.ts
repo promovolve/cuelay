@@ -164,7 +164,7 @@ export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on:
 
   return {
     refuse(on) { player.refuseAll = on; },
-    /** What a store screen does when a member scans this ad's QR code (probe/cuelay-video.ts). */
+    /** What a store screen does when a member scans this ad's QR code (src/player/cuelay-video.ts). */
     scan() {
       if (dead) return;
       overlay.scanned();

@@ -1,16 +1,17 @@
-// <cuelay-video tag="…/vast/tag-1.xml">: Cuelay's own player, as one HTML element. It plays the files an export
+// <cuelay-video src="…/ad.json"> plays an exported ad.json; tag="…/vast/tag-1.xml" and slot="…" are the other sources
+// (precedence: slot, tag, src). Cuelay's own player, as one HTML element. For a tag it plays the files an export
 // already writes (the tag's VAST for the video and click-through, overlay.html for the creative JSON) with no IMA
-// and no iframe. <cuelay-video slot="…/slot/<id>"> plays one of the ads booked in that Endcapt slot today instead. The overlay runtime talks SIMID in-process to a player that is this element, as the editor preview
+// and no iframe. <cuelay-video slot="…/slot/<id>"> plays one of the ads booked in that slot today instead. The overlay runtime talks SIMID in-process to a player that is this element, as the editor preview
 // does (src/editor/preview.ts), so every event and fallback behaves as in a real player. Its Shadow DOM keeps the
 // page's CSS out of the ad and the ad's out of the page.
 // Prototype: it fires a `cuelay` event per beacon (detail: the line) and sends px/v-<name> to the dev server.
-import { withVars } from '../src/creative/ad-parameters';
-import { parseCreative } from '../src/creative/creative';
-import { FakePlayer } from '../src/protocol/fake-player';
-import type { Dimensions } from '../src/protocol/messages';
-import { SimidSession } from '../src/protocol/session';
-import { mountOverlay } from '../src/runtime/overlay';
-import { nextIndex, ofThisPlay, pickAd, type Ad } from './slot';
+import { withVars } from '../creative/ad-parameters';
+import { parseCreative } from '../creative/creative';
+import { FakePlayer } from '../protocol/fake-player';
+import type { Dimensions } from '../protocol/messages';
+import { SimidSession } from '../protocol/session';
+import { mountOverlay } from '../runtime/overlay';
+import { loadAdJson, nextIndex, ofThisPlay, pickAd, type Ad } from './slot';
 
 /** The ad from an exported tag: the VAST's MP4 and click-through, the creative JSON inside its overlay.html. */
 async function loadAd(tagUrl: string): Promise<Ad> {
@@ -30,7 +31,7 @@ async function loadAd(tagUrl: string): Promise<Ad> {
   return { videoUrl, creative, clickThrough: text('ClickThrough'), adParameters: text('AdParameters') ?? '{}' };
 }
 
-/** One of the ads booked in an Endcapt slot today (their files' URLs are already absolute), or none. */
+/** One of the ads booked in a slot today (their files' URLs are already absolute), or none. */
 async function loadSlot(slotUrl: string): Promise<Ad | undefined> {
   const r = await fetch(slotUrl);
   if (!r.ok) throw new Error(`${slotUrl}: HTTP ${r.status}`);
@@ -83,10 +84,10 @@ class CuelayVideo extends HTMLElement {
   connectedCallback(): void {
     if (this.stop) return;
     if (this.list) { this.shadow(); this.advance(); return; }
-    const tag = this.getAttribute('tag'), slot = this.getAttribute('slot');
-    if (!tag && !slot) return this.say('ad not shown: no tag or slot attribute');
+    const tag = this.getAttribute('tag'), slot = this.getAttribute('slot'), src = this.getAttribute('src');
+    if (!tag && !slot && !src) return this.say('ad not shown: no src, tag or slot attribute');
     const at = (url: string) => new URL(url, location.href).href;
-    const load = slot ? () => loadSlot(at(slot)) : () => loadAd(at(tag!));
+    const load = slot ? () => loadSlot(at(slot)) : tag ? () => loadAd(at(tag)) : () => loadAdJson(at(src!));
     const shadow = this.shadow();
     this.stop = () => {}; // mounting
     this.mount(shadow, load).catch(e => this.say(`ad not shown: ${e instanceof Error ? e.message : e}`));
@@ -135,7 +136,7 @@ class CuelayVideo extends HTMLElement {
     if (!this.stop) return; // removed while loading
     if (!ad) return this.say('ad not shown: nothing booked');
     // The QR encoder only when the ad draws a QR code: it registers itself on a global the Stage reads.
-    if (ad.creative.layers.some(l => l.content.kind === 'qr')) await import('../src/qr/main');
+    if (ad.creative.layers.some(l => l.content.kind === 'qr')) await import('../qr/main');
     if (!this.stop) return; // removed while loading
     const { width: W, height: H } = ad.creative.frame;
 
@@ -224,7 +225,7 @@ class CuelayVideo extends HTMLElement {
       if (!viewed && seen >= VIEW_SECONDS) {
         viewed = true;
         this.beacon('view');
-        // A store screen's plays are counted by Endcapt itself. fetch, not sendBeacon: a beacon always sends cookies.
+        // A store screen's plays are counted by the slot server itself. fetch, not sendBeacon: a beacon always sends cookies.
         if (!loop && ad.views) fetch(ad.views, { method: 'POST', mode: 'no-cors', credentials: 'omit', keepalive: true }).catch(() => {});
       }
       const moved = video.currentTime !== at;

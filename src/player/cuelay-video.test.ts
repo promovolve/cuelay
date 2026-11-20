@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { fixture } from '../src/creative/fixture';
+import { fixture } from '../creative/fixture';
 import type { Ad } from './slot';
 import './cuelay-video';
 
@@ -122,4 +122,12 @@ describe("the view goes to the ad's views link", () => {
     expect(lines).toContain('view');
     expect(viewCalls).toEqual([]);
   });
+});
+
+test('cuelay-video plays src', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ video: 'cafe.mp4', creative: fixture(), adParameters: '{}' }))));
+  el.setAttribute('src', 'https://cdn.example/ads/x/ad.json');
+  document.body.append(el);
+  await flush();
+  expect(playing()).toBe('https://cdn.example/ads/x/cafe.mp4');
 });

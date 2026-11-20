@@ -1,16 +1,16 @@
-// <cuelay-video slot="…">'s side of Endcapt's GET /slot/{id}: today's booked ads, one picked per page view; and a
+// <cuelay-video slot="…">'s side of a slot server's JSON (GET /slot/{id}): today's booked ads, one picked per page view; and a
 // store screen's GET /screen/state, whose ads it plays in turn (`playlist`). No DOM here, so it is tested in Node.
-import { parseCreative, type Creative } from '../src/creative/creative';
-import { isHttpUrl } from '../src/protocol/messages';
-import { urlProblem } from '../src/creative/ad-parameters';
+import { parseCreative, type Creative } from '../creative/creative';
+import { isHttpUrl } from '../protocol/messages';
+import { urlProblem } from '../creative/ad-parameters';
 
 export type Ad = {
   videoUrl: string; creative: Creative; clickThrough?: string; adParameters: string; booking?: string;
-  /** Where a page slot's view is sent (Endcapt's `/v/{booking}`). */
+  /** Where a page slot's view is sent (a slot server's `/v/{booking}`). */
   views?: string;
 };
 
-/** One ad from Endcapt's JSON. It comes from another server, so it is checked as the overlay checks a creative:
+/** One ad from a slot server's JSON. It comes from another server, so it is checked as the overlay checks a creative:
  *  a bad one throws rather than plays. */
 export function checkAd(v: unknown): Ad {
   if (typeof v !== 'object' || v === null) throw new Error('slot: an ad is not an object');
@@ -26,6 +26,25 @@ export function checkAd(v: unknown): Ad {
   };
 }
 
+/** An exported ad.json (`<cuelay-video src>`): its `video` and every image and font `src` may be relative to the
+ *  file's own URL. Checked as any ad is. */
+export async function loadAdJson(url: string, fetchFn: typeof fetch = fetch): Promise<Ad> {
+  const r = await fetchFn(url);
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+  const json = await r.json() as Record<string, unknown> | null;
+  const at = (s: string) => new URL(s, url).href;
+  const ad = checkAd(json && typeof json.video === 'string' ? { ...json, video: at(json.video) } : json);
+  const c = ad.creative;
+  return {
+    ...ad,
+    creative: {
+      ...c,
+      fonts: c.fonts.map(f => ({ ...f, src: at(f.src) })),
+      layers: c.layers.map(l => (l.content.kind === 'image' ? { ...l, content: { ...l.content, src: at(l.content.src) } } : l)),
+    },
+  };
+}
+
 /** One of the slot's ads, by `random` in [0, 1); undefined when nothing is booked today. */
 export function pickAd(json: unknown, random: number): Ad | undefined {
   const ads = (json as { ads?: unknown } | null)?.ads;
@@ -35,7 +54,7 @@ export function pickAd(json: unknown, random: number): Ad | undefined {
 }
 
 /** A screen's state: its ads (a bad one is skipped, with why), and when to fetch it again: the slot's midnight,
- *  `seconds` from now by Endcapt's clock. */
+ *  `seconds` from now by the server's clock. */
 export function parseScreenState(json: unknown): { ads: Ad[]; until: string; seconds: number; skipped: string[] } {
   const s = json as { ads?: unknown; until?: unknown; seconds?: unknown } | null;
   if (!Array.isArray(s?.ads)) throw new Error('screen: not a screen state (no ads list)');
@@ -56,7 +75,7 @@ export function nextIndex(ads: Ad[], playing: string | undefined): number {
   return i < 0 ? 0 : (i + 1) % ads.length;
 }
 
-/** A `scanned` event's data from Endcapt: the booking scanned, and the seconds from the scan to its claim. */
+/** A `scanned` event's data from the server: the booking scanned, and the seconds from the scan to its claim. */
 export function parseScanned(data: string): { booking: string; age: number } {
   const d = JSON.parse(data) as { booking?: unknown; age?: unknown };
   if (typeof d.booking !== 'string') throw new Error('no booking');
