@@ -324,7 +324,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       if (usedFonts(creative).length) {
         fonts = await prepareFonts(creative, p.tags, { load: loadFont, subset: await subsetter() });
       }
-      const bundle = exportBundle({ baseUrl: deps.exportTo?.baseUrl ?? p.baseUrl, creative, tags: p.tags, assets: new Map(Object.entries(p.assets)), fonts, ad: { clickThrough: p.clickThrough, variables: p.variables, answers: p.answers } });
+      const bundle = exportBundle({ baseUrl: deps.exportTo?.baseUrl ?? p.baseUrl, creative, tags: p.tags, assets: new Map(Object.entries(p.assets)), fonts, ad: { video: p.reference?.url ?? p.reference?.name, clickThrough: p.clickThrough, variables: p.variables, answers: p.answers } });
       if (deps.exportTo) {
         await deps.exportTo.run(bundle);
         exporting = false;
@@ -677,10 +677,9 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             ${deps.exportTo ? nothing : html`<label class="field stack"><span>Hosted at: the URL the exported files will be served from</span>
               <input class="url" type="url" data-field="base-url" aria-label="Base URL"
                 placeholder="https://cdn.example/campaign/" .value=${live(p.baseUrl)} @change=${changeBaseUrl}></label>`}
-            ${!p.tags.length ? html`<p class="menu-note">Add a tag first: a tag is one place the ad runs.</p>` : nothing}
             ${hiddenNote(p)}
-            <button data-action="export" class="primary" ?disabled=${!p.tags.length || (!deps.exportTo && !p.baseUrl) || exporting}
-              title=${!p.tags.length ? 'Add a tag to export' : !deps.exportTo && !p.baseUrl ? 'Set the base URL to export' : ''} @click=${exportZip}>${exporting ? 'Exporting…' : label}</button>`)}
+            <button data-action="export" class="primary" ?disabled=${(!p.reference && !p.tags.length) || (p.tags.length > 0 && !deps.exportTo && !p.baseUrl) || exporting}
+              title=${!p.reference && !p.tags.length ? 'Pick a video or add a tag to export' : p.tags.length && !deps.exportTo && !p.baseUrl ? 'Set the base URL to export' : ''} @click=${exportZip}>${exporting ? 'Exporting…' : label}</button>`)}
           <span class="build" data-field="build" title="The commit this editor was built from">${__BUILD__}</span>
         </div>
       </header>

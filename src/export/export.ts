@@ -9,13 +9,14 @@ import { clickUrl } from '../runtime/qr';
 import { encodeQr } from '../qr/qrcodegen';
 import { tagClickThrough, type Tag } from '../vast/tag';
 import { writeVast } from '../vast/write';
+import { adParameters } from '../project/ad';
 import type { AdSettings } from '../project/project';
 import type { ExportFont } from '../fonts/export-fonts';
 import { overlayHtml } from './overlay-html';
 import { crc32 } from './zip';
 
 /** `fonts` are the curated fonts the creative uses, already subset (src/fonts/export-fonts.ts). */
-export type ExportInput = { baseUrl: string; creative: Creative; tags: Tag[]; assets: Map<string, Uint8Array>; fonts?: ExportFont[]; ad?: AdSettings };
+export type ExportInput = { baseUrl: string; creative: Creative; tags: Tag[]; assets: Map<string, Uint8Array>; fonts?: ExportFont[]; ad?: AdSettings & { video?: string } };
 export class ExportError extends Error {
   override name = 'ExportError';
 }
@@ -42,14 +43,18 @@ function checkBase(s: string): void {
 }
 
 export function exportBundle(i: ExportInput, runtimeJs: string = runtime, qrScript: string = qrJs): Map<string, string | Uint8Array> {
-  checkBase(i.baseUrl);
+  const video = i.ad?.video;
+  if (!video && !i.tags.length) throw new ExportError("video: pick the ad's video, or add a tag");
+  if (i.tags.length) checkBase(i.baseUrl);
+  if (i.ad?.clickThrough !== undefined && !isHttpUrl(i.ad.clickThrough)) throw new ExportError('clickThrough: must be an http(s) URL');
+  const adWhy = i.ad?.answers === undefined ? undefined : answerLinkProblem(i.ad.answers);
+  if (adWhy) throw new ExportError(`answers: ${adWhy}`);
   let creative: Creative;
   try {
     creative = parseCreative(i.creative);
   } catch (e) {
     throw e instanceof CreativeError ? new ExportError(`creative: ${e.message}`) : e;
   }
-  if (!i.tags.length) throw new ExportError('tags: at least one tag is needed');
   const ids = new Set<string>();
   i.tags.forEach((t, n) => {
     if (!TAG_ID.test(t.id)) throw new ExportError(`tags[${n}].id: lowercase letters, digits and "-" only`);
@@ -63,6 +68,11 @@ export function exportBundle(i: ExportInput, runtimeJs: string = runtime, qrScri
 
   // A QR layer draws the URL a click opens, so every tag it runs on must give it one the encoder can hold.
   const qrLayers = creative.layers.filter(l => l.content.kind === 'qr');
+  if (!i.tags.length) for (const l of qrLayers) {
+    const url = clickUrl(l, i.ad?.clickThrough);
+    if (!url) throw new ExportError(`QR "${l.name}" has no URL: give the layer a click URL or the ad a click-through`);
+    if (!encodeQr(url)) throw new ExportError(`QR "${l.name}" URL is too long for a QR code`);
+  }
   i.tags.forEach((t, n) => {
     for (const l of qrLayers) {
       const where = `tags[${n}] "${t.name}": QR "${l.name}"`;
@@ -95,17 +105,29 @@ export function exportBundle(i: ExportInput, runtimeJs: string = runtime, qrScri
   });
   if (fonts.length) creative = { ...creative, fonts: [...creative.fonts, ...fonts] };
 
-  out.set('overlay.html', overlayHtml(creative, runtimeJs, qrLayers.length ? qrScript : undefined));
-  const overlayUrl = `${i.baseUrl}overlay.html`;
-  for (const t of i.tags) out.set(`vast/${t.id}.xml`, writeVast(t, { overlayUrl, creative, ad: i.ad }));
+  if (video) out.set('ad.json', JSON.stringify({ video, creative, ...(i.ad?.clickThrough ? { clickThrough: i.ad.clickThrough } : {}), adParameters: JSON.stringify(adParameters(i.ad!)) }));
+  if (i.tags.length) {
+    out.set('overlay.html', overlayHtml(creative, runtimeJs, qrLayers.length ? qrScript : undefined));
+    const overlayUrl = `${i.baseUrl}overlay.html`;
+    for (const t of i.tags) out.set(`vast/${t.id}.xml`, writeVast(t, { overlayUrl, creative, ad: i.ad }));
+  }
   out.set('README.txt', [
-    `Cuelay export. Base URL: ${i.baseUrl}`,
-    '',
-    'VAST tags for ad ops:',
-    ...i.tags.map(t => `${t.name}: ${i.baseUrl}vast/${t.id}.xml`),
-    '',
-    `Upload every file at the base URL, keeping paths. Serve .xml as application/xml and .html as text/html. The player fetches vast/*.xml from another origin: allow CORS from ${ORIGIN_RULE}.`,
-    ...(qrLayers.length ? [
+    ...(video ? [
+      "Play the ad with Cuelay's player (dist/cuelay-video.js from Cuelay's build):",
+      '<script src="cuelay-video.js"></script>',
+      '<cuelay-video src="<where ad.json is served>"></cuelay-video>',
+      ...(isHttpUrl(video) ? [] : [`Copy ${video} next to ad.json.`]),
+      '',
+    ] : []),
+    ...(i.tags.length ? [
+      `Cuelay export. Base URL: ${i.baseUrl}`,
+      '',
+      'VAST tags for ad ops:',
+      ...i.tags.map(t => `${t.name}: ${i.baseUrl}vast/${t.id}.xml`),
+      '',
+      `Upload every file at the base URL, keeping paths. Serve .xml as application/xml and .html as text/html. The player fetches vast/*.xml from another origin: allow CORS from ${ORIGIN_RULE}.`,
+    ] : []),
+    ...(qrLayers.length && i.tags.length ? [
       '',
       "QR codes: a QR layer with no click URL of its own shows the click-through the player passes the ad (the VAST ClickThrough); a player that doesn't pass one shows no code.",
     ] : []),

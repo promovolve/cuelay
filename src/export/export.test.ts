@@ -33,7 +33,7 @@ describe('rejects', () => {
     expect(() => exportBundle(input(over), 'js')).toThrow(ExportError);
     expect(() => exportBundle(input(over), 'js')).toThrow(msg);
   };
-  test('no tags', () => bad({ tags: [] }, /tag/));
+  test('no video and no tags', () => bad({ tags: [] }, /^video: pick the ad's video, or add a tag$|video: pick the ad's video, or add a tag/));
   test('duplicate id', () => bad({ tags: [tag('a'), tag('a')] }, /tags\[1\]\.id/));
   test('bad id', () => bad({ tags: [tag('A b')] }, /tags\[0\]\.id/));
   test('no trailing slash', () => bad({ baseUrl: 'https://cdn.example/c' }, /baseUrl/));
@@ -154,4 +154,40 @@ test('an image src that is not an image file name is refused', () => {
 test('http localhost is allowed', () => {
   expect(() => exportBundle(input({ baseUrl: 'http://127.0.0.1:5173/export/' }), 'js')).not.toThrow();
   expect(() => exportBundle(input({ baseUrl: 'http://localhost:5173/' }), 'js')).not.toThrow();
+});
+
+describe('ad.json', () => {
+  const files = (b: Map<string, unknown>) => [...b.keys()].sort();
+  test('without tags', () => {
+    const b = exportBundle(input({ tags: [], baseUrl: '', ad: { video: 'https://cdn.example/a.mp4', clickThrough: 'https://b.example/', variables: { price: '¥980' } } }), 'js');
+    expect(files(b)).toEqual(['README.txt', 'ad.json', 'assets/logo.png']);
+    const j = JSON.parse(b.get('ad.json') as string);
+    expect(j.video).toBe('https://cdn.example/a.mp4');
+    expect(j.clickThrough).toBe('https://b.example/');
+    expect(JSON.parse(j.adParameters).vars.price).toBe('¥980');
+    expect(j.creative.layers.length).toBeGreaterThan(0);
+  });
+  test('tags without a video export as today', () => {
+    expect(files(exportBundle(input(), 'js'))).toEqual(['README.txt', 'assets/logo.png', 'overlay.html', 'vast/a.xml', 'vast/b.xml']);
+  });
+  test('both', () => {
+    expect(files(exportBundle(input({ ad: { video: 'https://cdn.example/a.mp4' } }), 'js'))).toEqual(['README.txt', 'ad.json', 'assets/logo.png', 'overlay.html', 'vast/a.xml', 'vast/b.xml']);
+  });
+  test('a local video is named by file', () => {
+    const b = exportBundle(input({ tags: [], baseUrl: '', ad: { video: 'cafe.mp4' } }), 'js');
+    expect(JSON.parse(b.get('ad.json') as string).video).toBe('cafe.mp4');
+    expect(b.get('README.txt') as string).toContain('Copy cafe.mp4 next to ad.json.');
+    expect(b.get('README.txt') as string).toContain('<cuelay-video src="<where ad.json is served>"></cuelay-video>');
+  });
+  test('a QR layer takes the ad click-through when there are no tags', () => {
+    const i = input({ tags: [], baseUrl: '', ad: { video: 'a.mp4' } });
+    i.creative.layers.push({ ...i.creative.layers[0], id: 'qr', name: 'Code', content: { kind: 'qr', color: '#000000', background: '#ffffff' } } as never);
+    expect(() => exportBundle(i, 'js')).toThrow('QR "Code" has no URL: give the layer a click URL or the ad a click-through');
+    i.ad = { video: 'a.mp4', clickThrough: 'https://b.example/' };
+    expect(files(exportBundle(i, 'js'))).toContain('ad.json');
+  });
+  test('a bad click-through or answer link', () => {
+    expect(() => exportBundle(input({ tags: [], baseUrl: '', ad: { video: 'a.mp4', clickThrough: 'javascript:1' } }), 'js')).toThrow(/^clickThrough: /);
+    expect(() => exportBundle(input({ tags: [], baseUrl: '', ad: { video: 'a.mp4', answers: 'https://x/a' } }), 'js')).toThrow(/^answers: /);
+  });
 });

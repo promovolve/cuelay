@@ -1522,13 +1522,18 @@ describe('tags', () => {
       expect(note()).toBe('2 hidden layers won’t be in the ad: Text 1, Box 2');
     });
 
+    test('export is off with neither video nor tags', () => {
+      mount();
+      expect([exportButton().disabled, exportButton().title]).toEqual([true, 'Pick a video or add a tag to export']);
+    });
+
     test('export waits for a tag and a base URL', async () => {
       mount({ snapshot: answering(plainSnapshot()) });
       expect(baseUrl().getAttribute('placeholder')).toBe('https://cdn.example/campaign/');
       expect(baseUrl().getAttribute('aria-label')).toBe('Base URL');
-      expect([exportButton().disabled, exportButton().title]).toEqual([true, 'Add a tag to export']);
+      expect([exportButton().disabled, exportButton().title]).toEqual([true, 'Pick a video or add a tag to export']);
       change('[data-field="base-url"]', 'https://cdn.example/c/');
-      expect([exportButton().disabled, exportButton().title]).toEqual([true, 'Add a tag to export']);
+      expect([exportButton().disabled, exportButton().title]).toEqual([true, 'Pick a video or add a tag to export']);
       change('[data-field="base-url"]', '');
       await addFromUrl();
       expect([exportButton().disabled, exportButton().title]).toEqual([true, 'Set the base URL to export']);
