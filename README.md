@@ -42,6 +42,8 @@ Another page can host the editor: import `mountApp` from `src/editor/app.ts` and
 - `save(name, text)`: where Save puts the project instead of a download. It is awaited; on rejection the project stays unsaved and the error is shown.
 - `fileMenu: false`: hides New and Open….
 - `exportTo { label, baseUrl, run(files) }`: replaces the zip download. The Export menu is titled `label` and has no Base URL field; the files are built for `baseUrl` and handed to `run` as a `Map` of path to text or bytes. The Export button is disabled and reads `Exporting…` while `run` is pending. A rejection is shown as `Export failed: <message>`.
+- `chooseFile(kind)`: the host's own file chooser, `'video'` or `'image'`, resolving `{ url, name, width, height, duration? }` or `null` for no choice. With it, `Pick a video file…`, the add-image button and an image layer's Replace call it instead of the file dialog, and the video and image are kept by `url` (the project holds no image bytes); the paste-a-URL fields are gone and a dropped image or video is refused. A video needs a `duration`. A rejection is shown as its message.
+- `tags: false`: hides the Tags list and panel. The preview and the export act as if the project had no tags (the file keeps any it has).
 
 ## Documentation
 

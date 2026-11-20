@@ -63,7 +63,17 @@ export type AppDeps = {
   fileMenu?: boolean;
   /** Replaces the zip download: the Export menu is titled `label`, has no Base URL field, builds with `baseUrl`, and hands the file map to `run`. */
   exportTo?: { label: string; baseUrl: string; run(files: Map<string, string | Uint8Array>): Promise<void> };
+  /**
+   * The host's own file chooser, instead of the file dialog and the URL fields: `Pick a video file…`, the add-image button and an
+   * image layer's Replace call it, and its `url` is the video's or the layer's address (no bytes are kept in the project). Resolves
+   * `null` when nothing was chosen (nothing changes); a rejection shows its message. Dropped images and videos are then refused.
+   */
+  chooseFile?: (kind: 'video' | 'image') => Promise<Chosen | null>;
+  /** `false` hides the Tags list and panel: no tag is in view or in the export (the project keeps any it has). Default `true`. */
+  tags?: boolean;
 };
+/** A file the host's `chooseFile` returns: where it is, and its size (a video also its length in seconds). */
+export type Chosen = { url: string; name: string; width: number; height: number; duration?: number };
 
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', woff2: 'font/woff2' };
 const IMAGE_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/svg+xml': 'svg' };
@@ -104,6 +114,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       ui = { ...ui, error: e instanceof Error ? e.message : String(e) };
     }
   }
+  /** The project as the tags hook shows it: with `tags: false` it has none (the file keeps them). */
+  const withTags = (p: Project): Project => (deps.tags === false ? { ...p, tags: [] } : p);
   /** A local reference video lives only in this session: the project keeps its name, not the file. */
   let local: { name: string; url: string } | null = null;
   /** A file from elsewhere, parsed and cleaned, waiting for the designer to open it or not. */
@@ -238,7 +250,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     previewLog = [];
     // The preview runs as the tag in view's VAST would (the selected tag, else the first): its text variables,
     // skip offset and click-through (what a QR layer's code encodes). With no tags, as written.
-    const inView = tagInView(store.state, ui);
+    const inView = tagInView(withTags(store.state), ui);
     preview = mountPreview(root.querySelector<HTMLElement>('.canvas')!, {
       creative: shownCreative(shippedCreative(store.state), assetUrl), // as it ships: without the hidden layers
       videoUrl: url,
@@ -316,7 +328,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   let exporting = false;
   async function exportZip(): Promise<void> {
     if (exporting) return;
-    const p = store.state;
+    const p = withTags(store.state);
     exporting = true;
     try {
       // Curated fonts are subset here and only here. Without one, nothing is awaited or loaded.
@@ -400,16 +412,21 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   /** Said after the commit: a change to the project clears the banner. */
   const notify = (notice?: string): void => { if (notice) setUi({ error: notice }); };
   async function addImage(): Promise<void> {
+    if (deps.chooseFile) {
+      const c = await deps.chooseFile('image');
+      if (c) placeImage({ path: c.url, width: c.width, height: c.height }, undefined, undefined, false);
+      return;
+    }
     const image = await pickImage();
     if (image) placeImage(image);
   }
   /** An image layer at natural size, shrunk to fit the frame, centred there or on `at` (in frame pixels) but inside it. */
-  function placeImage(image: Image, at?: { x: number; y: number }, notice = image.notice): void {
+  function placeImage(image: Pick<Image, 'path' | 'width' | 'height'> & Partial<Image>, at?: { x: number; y: number }, notice = image.notice, asset = true): void {
     // An SVG without a size reports 0: addLayer's default then.
     const { frame } = store.state.creative;
     const k = Math.min(1, frame.width / image.width, frame.height / image.height);
     const sized = image.width > 0 && image.height > 0 ? { width: image.width * k, height: image.height * k } : {};
-    const made = addLayer(addAsset(store.state, image.path, image.bytes), 'image', { src: image.path, ...sized });
+    const made = addLayer(asset ? addAsset(store.state, image.path, image.bytes!) : store.state, 'image', { src: image.path, ...sized });
     let p = made.project;
     if (at) {
       const { width, height } = p.creative.layers.find(l => l.id === made.id)!.box;
@@ -429,6 +446,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   async function dropFiles(files: File[], at: { clientX: number; clientY: number }): Promise<void> {
     const [file] = files;
     if (pendingReview || !file) return; // the page behind the review takes nothing
+    if (deps.chooseFile && !/\.cuelay$/i.test(file.name)) throw new Error('Use the Video menu or the image button to add files.');
     // A value typed but not yet committed: a drag from outside takes no focus, so blur it to fire its change.
     const active = document.activeElement;
     if (active instanceof HTMLElement && root.contains(active)) active.blur();
@@ -449,6 +467,11 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     notify(say());
   }
   async function replaceImage(id: string): Promise<void> {
+    if (deps.chooseFile) {
+      const c = await deps.chooseFile('image');
+      if (c) store.commit(p => updateLayer(p, id, l => (l.content.kind === 'image' ? { ...l, content: { ...l.content, src: c.url } } : l)));
+      return;
+    }
     const image = await pickImage();
     if (!image) return;
     store.commit(p => updateLayer(addAsset(p, image.path, image.bytes), id, l => (l.content.kind === 'image' ? { ...l, content: { ...l.content, src: image.path } } : l)));
@@ -462,6 +485,12 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     if (!same) store.commit(p => setReference(p, r));
   }
   async function referenceFile(): Promise<void> {
+    if (deps.chooseFile) {
+      const c = await deps.chooseFile('video');
+      if (!c) return;
+      if (c.duration === undefined) throw new Error(`${c.name}: the video's length is unknown`);
+      return refer({ name: c.name, url: c.url, width: c.width, height: c.height, duration: c.duration });
+    }
     const file = await pickFile('video/mp4,video/webm,video/*');
     if (file) await referenceFromFile(file);
   }
@@ -650,8 +679,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
           ${menu('video', r ? `Video: ${r.name}` : 'Video', 'The reference video: the ad’s video, to place the overlay on and preview with', html`
             <p class="menu-note">The ad's video, to place the overlay on and preview with.</p>
             <button data-action="reference-file" @click=${run(referenceFile)}>Pick a video file…</button>
-            <input class="url" type="url" data-field="reference-url" aria-label="Reference video URL" placeholder="or paste an MP4 URL"
-              .value=${r?.url ?? ''} @change=${(e: Event) => run(() => referenceUrl(value(e).trim()))()}>`)}
+            ${deps.chooseFile ? nothing : html`<input class="url" type="url" data-field="reference-url" aria-label="Reference video URL" placeholder="or paste an MP4 URL"
+              .value=${r?.url ?? ''} @change=${(e: Event) => run(() => referenceUrl(value(e).trim()))()}>`}`)}
           ${r && videoUrl() === null ? html`<span class="hint">Pick ${r.name} again to see it</span>` : nothing}
           <select data-field="frame" aria-label="Frame size" title="See the design in a player of another size" @change=${(e: Event) => { setUi({ frame: value(e) as FrameSize }); seekPreview(true); }}>
             <option value="design" ?selected=${ui.frame === 'design'} .selected=${ui.frame === 'design'}>Design ${p.creative.frame.width}×${p.creative.frame.height}</option>
@@ -680,8 +709,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
               <input class="url" type="url" data-field="base-url" aria-label="Base URL"
                 placeholder="https://cdn.example/campaign/" .value=${live(p.baseUrl)} @change=${changeBaseUrl}></label>`}
             ${hiddenNote(p)}
-            <button data-action="export" class="primary" ?disabled=${(!p.reference && !p.tags.length) || (p.tags.length > 0 && !deps.exportTo && !p.baseUrl) || exporting}
-              title=${!p.reference && !p.tags.length ? 'Pick a video or add a tag to export' : p.tags.length && !deps.exportTo && !p.baseUrl ? 'Set the base URL to export' : ''} @click=${exportZip}>${exporting ? 'Exporting…' : label}</button>`)}
+            <button data-action="export" class="primary" ?disabled=${(!p.reference && !withTags(p).tags.length) || (withTags(p).tags.length > 0 && !deps.exportTo && !p.baseUrl) || exporting}
+              title=${!p.reference && !withTags(p).tags.length ? 'Pick a video or add a tag to export' : withTags(p).tags.length && !deps.exportTo && !p.baseUrl ? 'Set the base URL to export' : ''} @click=${exportZip}>${exporting ? 'Exporting…' : label}</button>`)}
           <span class="build" data-field="build" title="The commit this editor was built from">${__BUILD__}</span>
         </div>
       </header>
@@ -691,8 +720,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             <div class="canvas-start-card" role="group" aria-label="Start with the reference video">
               <p><strong>Start with the reference video</strong><br>The ad's video, to place the overlay on and preview with.</p>
               <button class="primary" data-action="start-reference-file" @click=${run(referenceFile)}>Pick a video file…</button>
-              <input class="url" type="url" data-field="start-reference-url" aria-label="Reference video URL" placeholder="or paste an MP4 URL"
-                @change=${(e: Event) => run(() => referenceUrl(value(e).trim()))()}>
+              ${deps.chooseFile ? nothing : html`<input class="url" type="url" data-field="start-reference-url" aria-label="Reference video URL" placeholder="or paste an MP4 URL"
+                @change=${(e: Event) => run(() => referenceUrl(value(e).trim()))()}>`}
             </div>
           </div>`}
         ${ui.error === undefined ? nothing : html`
@@ -700,10 +729,10 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             <span>${ui.error}</span>
             <button data-action="dismiss-error" aria-label="Dismiss" @click=${() => setUi({ error: undefined })}>×</button>
           </div>`}
-        <aside class="panel layers" aria-label="Layers" ?inert=${!!ui.preview}>${layersPanel(p, ui, panel)}${tagsList(p, ui, tagEvents)}</aside>
+        <aside class="panel layers" aria-label="Layers" ?inert=${!!ui.preview}>${layersPanel(p, ui, panel)}${deps.tags === false ? nothing : tagsList(p, ui, tagEvents)}</aside>
         <section class="canvas" aria-label="Canvas" ?data-previewing=${!!ui.preview}></section>
         ${ui.preview && deps.debug ? html`<ol class="preview-log" aria-label="What the player did">${previewLog.map(line => html`<li>${line}</li>`)}</ol>` : nothing}
-        <aside class="panel properties" aria-label="Properties" ?inert=${!!ui.preview}>${ui.tag === undefined ? properties(p, ui, panel) : tagPanel(p, ui, setup, tagEvents)}</aside>
+        <aside class="panel properties" aria-label="Properties" ?inert=${!!ui.preview}>${ui.tag === undefined || deps.tags === false ? properties(p, ui, panel) : tagPanel(p, ui, setup, tagEvents)}</aside>
       </main>
       ${timelineEdge()}
       <footer class="timeline-row" aria-label="Timeline" ?inert=${behind} ?data-previewing=${!!ui.preview}

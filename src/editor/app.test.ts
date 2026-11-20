@@ -1782,5 +1782,90 @@ describe('tags', () => {
       await vi.waitFor(() => expect(alert()).toBe('Export failed: no video'));
       expect($<HTMLButtonElement>('[data-action="export"]').disabled).toBe(false);
     });
+
+    describe('chooseFile and tags', () => {
+      const video = { url: 'https://cdn.example/v.mp4', name: 'v.mp4', width: 1280, height: 720, duration: 20 };
+      const image = { url: 'https://cdn.example/i.png', name: 'i.png', width: 200, height: 100 };
+
+      test('chosen video becomes the reference', async () => {
+        const chooseFile = vi.fn(async () => video);
+        mount({ chooseFile });
+        expect(root.querySelector('[data-field="reference-url"]')).toBeNull();
+        expect(root.querySelector('[data-field="start-reference-url"]')).toBeNull();
+        click('start-reference-file');
+        await vi.waitFor(() => expect(app.store.state.reference).toEqual(video));
+        expect(chooseFile).toHaveBeenCalledWith('video');
+      });
+
+      test('chosen image is a layer by url', async () => {
+        mount({ chooseFile: async () => image });
+        click('add-image');
+        await vi.waitFor(() => expect(layers().length).toBe(1));
+        expect(layers()[0].content).toMatchObject({ kind: 'image', src: image.url });
+        expect(app.store.state.assets).toEqual({});
+      });
+
+      test('a chosen image replaces an image layer\'s src', async () => {
+        mount({ chooseFile: async () => ({ ...image, url: 'https://cdn.example/j.png' }) });
+        app.store.commit(p => addLayer(p, 'image').project);
+        $('[data-layer]').click();
+        await vi.waitFor(() => expect(root.querySelector('[data-action="replace-image"]')).not.toBeNull());
+        click('replace-image');
+        await vi.waitFor(() => expect(layers()[0].content).toMatchObject({ src: 'https://cdn.example/j.png' }));
+        expect(app.store.state.assets).toEqual({});
+      });
+
+      test('cancelled choice changes nothing', async () => {
+        const chooseFile = vi.fn(async () => null);
+        mount({ chooseFile });
+        const v = app.store.version;
+        click('start-reference-file');
+        click('add-image');
+        await vi.waitFor(() => expect(chooseFile).toHaveBeenCalledTimes(2));
+        await Promise.resolve();
+        expect(app.store.version).toBe(v);
+        expect(alert()).toBeUndefined();
+      });
+
+      test('failed choice shows the error', async () => {
+        mount({ chooseFile: async () => { throw new Error('upload failed'); } });
+        click('add-image');
+        await vi.waitFor(() => expect(alert()).toBe('upload failed'));
+      });
+
+      test('a chosen video without a length is an error', async () => {
+        mount({ chooseFile: async () => ({ ...video, duration: undefined }) });
+        click('start-reference-file');
+        await vi.waitFor(() => expect(alert()).toBe("v.mp4: the video's length is unknown"));
+        expect(app.store.state.reference).toBeNull();
+      });
+
+      test('dropping a video with a chooser is refused', async () => {
+        mount({ chooseFile: async () => null });
+        const e = new Event('drop', { bubbles: true, cancelable: true });
+        Object.defineProperties(e, { dataTransfer: { value: { types: ['Files'], files: [new File(['x'], 'a.mp4', { type: 'video/mp4' })], dropEffect: 'none' } }, clientX: { value: 0 }, clientY: { value: 0 } });
+        $('.canvas').dispatchEvent(e);
+        await vi.waitFor(() => expect(alert()).toBe('Use the Video menu or the image button to add files.'));
+        expect(app.store.state.reference).toBeNull();
+        expect(app.store.version).toBe(0);
+      });
+
+      test('tags off keeps them in the file, out of the export', async () => {
+        const run = vi.fn(async (_: Map<string, string | Uint8Array>) => {});
+        const base = addTag(emptyProject(), plainSnapshot()).project;
+        const project = serializeProject({ ...base, reference: { name: 'v.mp4', url: 'https://cdn.example/v.mp4', width: 1280, height: 720, duration: 20 } });
+        mount({ tags: false, project, exportTo: { label: 'Go', baseUrl: 'https://cdn.example/c/', run } });
+        expect(root.querySelector('.tags')).toBeNull();
+        expect(root.querySelector('[data-action="add-tag"]')).toBeNull();
+        expect(app.store.state.tags.length).toBe(1);
+        click('export');
+        await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+        const files = run.mock.calls[0][0];
+        expect(files.has('ad.json')).toBe(true);
+        expect(files.has('overlay.html')).toBe(false);
+        expect([...files.keys()].some(k => k.startsWith('vast/'))).toBe(false);
+        expect(serializeProject(app.store.state)).toContain('tag-1');
+      });
+    });
   });
 });
