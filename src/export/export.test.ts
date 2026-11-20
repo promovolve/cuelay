@@ -179,6 +179,28 @@ describe('ad.json', () => {
     expect(b.get('README.txt') as string).toContain('Copy cafe.mp4 next to ad.json.');
     expect(b.get('README.txt') as string).toContain('<cuelay-video src="<where ad.json is served>"></cuelay-video>');
   });
+  test('tags and a video: a QR with no URL leaves ad.json out, with a README line; the VAST is written', () => {
+    const i = input({ ad: { video: 'https://cdn.example/a.mp4' }, tags: [tag('a', { clickThrough: 'https://t.example/' })] });
+    i.creative.layers.push({ ...i.creative.layers[0], id: 'qr', name: 'Code', content: { kind: 'qr', color: '#000000', background: '#ffffff' } } as never);
+    const b = exportBundle(i, 'js', 'qr');
+    expect(files(b)).toEqual(['README.txt', 'assets/logo.png', 'overlay.html', 'vast/a.xml']);
+    const readme = b.get('README.txt') as string;
+    expect(readme).toContain('ad.json was not written: QR "Code" has no URL. Give the layer a click URL or the ad a click-through.');
+    expect(readme).not.toContain('cuelay-video.js');
+    i.ad = { video: 'https://cdn.example/a.mp4', clickThrough: 'https://b.example/' };
+    const ok = exportBundle(i, 'js', 'qr');
+    expect(files(ok)).toContain('ad.json');
+    expect(ok.get('README.txt') as string).not.toContain('was not written');
+  });
+  test('README says how to host ad.json', () => {
+    const b = exportBundle(input({ tags: [], baseUrl: '', ad: { video: 'a.mp4' } }), 'js');
+    expect(b.get('README.txt') as string).toContain('Upload every file keeping paths. A page on another origin needs CORS allowing GET on ad.json, the assets and the fonts.');
+  });
+  test('a local video name is URL-encoded in ad.json; README keeps it plain', () => {
+    const b = exportBundle(input({ tags: [], baseUrl: '', ad: { video: 'ad#2.mp4' } }), 'js');
+    expect(JSON.parse(b.get('ad.json') as string).video).toBe('ad%232.mp4');
+    expect(b.get('README.txt') as string).toContain('Copy ad#2.mp4 next to ad.json.');
+  });
   test('a QR layer takes the ad click-through when there are no tags', () => {
     const i = input({ tags: [], baseUrl: '', ad: { video: 'a.mp4' } });
     i.creative.layers.push({ ...i.creative.layers[0], id: 'qr', name: 'Code', content: { kind: 'qr', color: '#000000', background: '#ffffff' } } as never);

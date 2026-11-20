@@ -48,6 +48,12 @@ test('fontText is what the font styles, every tag value, and printable ASCII', (
   expect(fontText(c, oswald, [])).not.toContain('今');
 });
 
+test("the ad's own variable values are in the subset text", () => {
+  const c = creative(text('t', inter.stack, '{shop}'));
+  expect(fontText(c, inter, [], { shop: '渋谷' })).toContain('渋谷');
+  expect(fontText(c, inter, [])).not.toContain('渋');
+});
+
 describe('prepareFonts', () => {
   const c = creative(text('a', inter.stack, 'Hi {store}'), marquee('m', oswald.stack, 'News'), text('s', SYSTEM, 'ü'));
   const tags = [tag({ store: '渋谷' })];
@@ -64,6 +70,12 @@ describe('prepareFonts', () => {
       { id: 'inter', family: 'Inter', weights: [100, 900], bytes: new Uint8Array([1]), licence: `SIL OPEN FONT LICENSE ${licenceFile(inter).href}` },
       { id: 'oswald', family: 'Oswald', weights: [200, 700], bytes: new Uint8Array([2]), licence: `SIL OPEN FONT LICENSE ${licenceFile(oswald).href}` },
     ]);
+  });
+
+  test("prepareFonts passes the ad's variables to the subset", async () => {
+    let text = '';
+    await prepareFonts(c, [], { load, subset: (_, s) => { text += s; return new Uint8Array(); } }, { shop: '渋谷' });
+    expect(text).toContain('渋谷');
   });
 
   test('no curated font loads nothing', async () => {

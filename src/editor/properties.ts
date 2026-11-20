@@ -363,7 +363,7 @@ function qrNote(p: Project, l: Layer, ui: Ui): TemplateResult {
   const px = 'modules' in r ? Math.min(l.box.width, l.box.height) / (r.modules.length + 8) : 0;
   return html`
     ${l.click?.url === undefined && tag && ct ? html`<p class="props-hint">The code shows ${tag.name}'s click-through</p>` : nothing}
-    <p class="note" data-field="qr-status">${'modules' in r ? `${r.modules.length} modules wide · ${px.toFixed(1)} px each` : QR_PROBLEMS[r.problem]}</p>
+    <p class="note" data-field="qr-status">${'modules' in r ? `${r.modules.length} modules wide · ${px.toFixed(1)} px each` : r.problem === 'no-url' && !tag ? "No URL yet: set a click URL, or the ad's click-through" : QR_PROBLEMS[r.problem]}</p>
     ${'modules' in r && px < 4 ? html`<p class="note">Small modules are hard to scan from a sofa: make the layer bigger or the URL shorter</p>` : nothing}`;
 }
 

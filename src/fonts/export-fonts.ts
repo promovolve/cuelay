@@ -32,19 +32,20 @@ export function usedFonts(c: Creative): CuratedFont[] {
 }
 
 /**
- * Every character the font may have to show: its layers' strings, every tag's variable values (overlay.html is
+ * Every character the font may have to show: its layers' strings, the ad's and every tag's variable values (overlay.html is
  * shared by all tags, and a value can land in any layer), and printable ASCII for later edits.
  */
-export function fontText(c: Creative, f: CuratedFont, tags: Tag[]): string {
+export function fontText(c: Creative, f: CuratedFont, tags: Tag[], adVariables: Record<string, string> = {}): string {
   return [
     ...styled(c).flatMap(([family, strings]) => (family === f.stack ? strings : [])),
+    ...Object.values(adVariables),
     ...tags.flatMap(t => Object.values(t.variables ?? {})),
     ASCII,
   ].join('');
 }
 
 /** Loads and subsets each used font. Throws FontError naming the font that failed. */
-export async function prepareFonts(c: Creative, tags: Tag[], deps: { load: (url: URL) => Promise<Uint8Array>; subset: Subset }): Promise<ExportFont[]> {
+export async function prepareFonts(c: Creative, tags: Tag[], deps: { load: (url: URL) => Promise<Uint8Array>; subset: Subset }, adVariables?: Record<string, string>): Promise<ExportFont[]> {
   const out: ExportFont[] = [];
   for (const f of usedFonts(c)) {
     try {
@@ -52,7 +53,7 @@ export async function prepareFonts(c: Creative, tags: Tag[], deps: { load: (url:
       const licence = new TextDecoder().decode(bytes);
       // A static host may answer a missing file with its index page and HTTP 200: never ship that as the licence.
       if (!licence.includes('SIL OPEN FONT LICENSE')) throw new Error('its licence file is not the SIL Open Font License');
-      out.push({ id: f.id, family: f.family, weights: f.weights, bytes: deps.subset(font, fontText(c, f, tags)), licence });
+      out.push({ id: f.id, family: f.family, weights: f.weights, bytes: deps.subset(font, fontText(c, f, tags, adVariables)), licence });
     } catch (e) {
       throw new FontError(`font ${f.label}: ${e instanceof Error ? e.message : String(e)}`);
     }

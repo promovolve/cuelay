@@ -815,7 +815,7 @@ describe('qr layer panel', () => {
     expect(status()).toMatch(/^\d+ modules wide/); // the tag's click-through is encoded
     document.body.innerHTML = '';
     mount(addLayer(emptyProject(), 'qr').project, ['qr-1']);
-    expect(status()).toBe('No URL yet: set a click URL, or select a tag with a click-through');
+    expect(status()).toBe("No URL yet: set a click URL, or the ad's click-through");
   });
 
   test('the hint names a tag only when the code shows its click-through', () => {

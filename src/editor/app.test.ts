@@ -1884,6 +1884,21 @@ describe('tags', () => {
         expect(app.store.state.tags[0].clickThrough).toBe('https://tag.example/');
       });
 
+      test('hosted: a reference with no web address cannot be exported until it is picked again', async () => {
+        const base = addTag(emptyProject(), plainSnapshot()).project;
+        const project = serializeProject({ ...base, reference: { name: 'cafe.mp4', width: 1280, height: 720, duration: 20 } });
+        mount({ chooseFile: async () => video, project, exportTo: { label: 'Go', baseUrl: 'https://cdn.example/c/', run: async () => {} } });
+        expect($<HTMLButtonElement>('[data-action="export"]').disabled).toBe(true);
+        expect($<HTMLButtonElement>('[data-action="export"]').title).toBe('Pick the video again to export');
+        click('reference-file');
+        await vi.waitFor(() => expect($<HTMLButtonElement>('[data-action="export"]').disabled).toBe(false));
+      });
+
+      test('tags off with no video: the disabled Export says to pick a video', () => {
+        mount({ tags: false });
+        expect($<HTMLButtonElement>('[data-action="export"]').title).toBe('Pick a video to export');
+      });
+
       test('tags off keeps them in the file, out of the export', async () => {
         const run = vi.fn(async (_: Map<string, string | Uint8Array>) => {});
         const base = addTag(emptyProject(), plainSnapshot()).project;

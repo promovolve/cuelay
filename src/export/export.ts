@@ -82,6 +82,12 @@ export function exportBundle(i: ExportInput, runtimeJs: string = runtime, qrScri
     }
   });
 
+  // With tags, a QR with no URL refuses nothing (the VAST files are as today), but ad.json is left out rather than ship an empty code.
+  let adJsonSkipped: string | undefined;
+  if (video && i.tags.length) for (const l of qrLayers) {
+    const url = clickUrl(l, i.ad?.clickThrough);
+    if (!url || !encodeQr(url)) { adJsonSkipped = l.name; break; }
+  }
   const out = new Map<string, string | Uint8Array>();
   const sources = [
     ...creative.layers.flatMap((l, n) => (l.content.kind === 'image' ? [[`layers[${n}].content.src`, l.content.src] as const] : [])),
@@ -105,20 +111,23 @@ export function exportBundle(i: ExportInput, runtimeJs: string = runtime, qrScri
   });
   if (fonts.length) creative = { ...creative, fonts: [...creative.fonts, ...fonts] };
 
-  if (video) out.set('ad.json', JSON.stringify({ video, creative, ...(i.ad?.clickThrough ? { clickThrough: i.ad.clickThrough } : {}), adParameters: JSON.stringify(adParameters(i.ad!)) }));
+  const writeAdJson = !!video && adJsonSkipped === undefined;
+  if (writeAdJson) out.set('ad.json', JSON.stringify({ video: isHttpUrl(video) ? video : encodeURIComponent(video), creative, ...(i.ad?.clickThrough ? { clickThrough: i.ad.clickThrough } : {}), adParameters: JSON.stringify(adParameters(i.ad!)) }));
   if (i.tags.length) {
     out.set('overlay.html', overlayHtml(creative, runtimeJs, qrLayers.length ? qrScript : undefined));
     const overlayUrl = `${i.baseUrl}overlay.html`;
     for (const t of i.tags) out.set(`vast/${t.id}.xml`, writeVast(t, { overlayUrl, creative, ad: i.ad }));
   }
   out.set('README.txt', [
-    ...(video ? [
+    ...(writeAdJson ? [
       "Play the ad with Cuelay's player (dist/cuelay-video.js from Cuelay's build):",
       '<script src="cuelay-video.js"></script>',
       '<cuelay-video src="<where ad.json is served>"></cuelay-video>',
-      ...(isHttpUrl(video) ? [] : [`Copy ${video} next to ad.json.`]),
+      ...(isHttpUrl(video!) ? [] : [`Copy ${video} next to ad.json.`]),
+      'Upload every file keeping paths. A page on another origin needs CORS allowing GET on ad.json, the assets and the fonts.',
       '',
     ] : []),
+    ...(adJsonSkipped !== undefined ? [`ad.json was not written: QR "${adJsonSkipped}" has no URL. Give the layer a click URL or the ad a click-through.`, ''] : []),
     ...(i.tags.length ? [
       `Cuelay export. Base URL: ${i.baseUrl}`,
       '',
