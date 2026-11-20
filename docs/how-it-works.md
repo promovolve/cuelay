@@ -2,7 +2,7 @@
 
 ## Overview
 
-Cuelay turns a design into static files: one `overlay.html` per ad and one VAST XML file per place the ad runs. Any host that serves static files can serve them, and any SIMID-capable player (Google IMA, for one) plays them. There is no Cuelay server at play time.
+Cuelay turns a design into static files: an `ad.json` (played by `<cuelay-video src>`, built as `dist/cuelay-video.js`) and, only for a project with tags, one `overlay.html` per ad and one VAST XML file per place the ad runs. Any host that serves static files can serve them, and any SIMID-capable player (Google IMA, for one) plays them. There is no Cuelay server at play time.
 
 ```mermaid
 flowchart TD
@@ -12,10 +12,11 @@ flowchart TD
     ed["src/editor/ · editor UI"] -- "bundled" --> dist["dist/: editor-[hash].js with the runtime and QR script inside as strings; fonts, harfbuzz wasm; editor/, probe/"]
   end
   subgraph design["2 · Design and export, in the browser"]
-    proj["Project (.cuelay file): creative, tags with VAST snapshots, images"] -- "Export" --> zip["[name].zip: overlay.html = creative JSON + QR script + runtime; vast/[tag].xml per tag; assets/, subset fonts, README.txt"]
+    proj["Project (.cuelay file): creative, tags with VAST snapshots, images"] -- "Export" --> zip["[name].zip: ad.json when there is a video; overlay.html = creative JSON + QR script + runtime; vast/[tag].xml per tag; assets/, subset fonts, README.txt"]
   end
   subgraph play["3 · Play, on any static host and SIMID player"]
     host["Host (a bucket or a CDN)"] --> player["Player (Google IMA): plays the agency's video"] --> overlay["overlay.html: draws over the video"]
+    host --> cv["cuelay-video element: plays ad.json (dist/cuelay-video.js)"]
   end
   dist -- "strings pasted in" --> zip
   zip -- "upload the zip's files" --> host
@@ -36,7 +37,7 @@ The same renderer (the Stage, `src/runtime/stage.ts`) draws the editor's canvas 
 
 ## The build
 
-`npm run build` (Vite) compiles the editor and the probe into `dist/`. The overlay runtime and the QR script are not separate files there: each is compiled into a string inside the editor's own JavaScript, which the editor pastes into every `overlay.html` it exports.
+`npm run build` (Vite) compiles the editor, the probe and the player (`dist/cuelay-video.js`, the script behind `<cuelay-video>`) into `dist/`. The overlay runtime and the QR script are not separate files there: each is compiled into a string inside the editor's own JavaScript, which the editor pastes into every `overlay.html` it exports.
 
 | In `dist/` | From | What it is |
 | --- | --- | --- |
@@ -153,7 +154,7 @@ Every SIMID message goes through one of three files: `src/protocol/session.ts` c
 | `Creative:clickThru` | A click on a clickable layer or a QR code. With `navigationSupport: adHandles` the overlay opens the page itself first. |
 | `Creative:log` | Refused requests (`refused shrink shrink-1: …`), QR codes not drawn, poll answers. |
 
-A **scanned** event sends no request: its layers show for its `duration` when the host tells the overlay a scan of this ad arrived (`mountOverlay(…).scanned()`; Endcapt's store screens do, through `<cuelay-video>`). In IMA or SIMID nothing tells it, so its layers never show. It belongs to a QR layer (`qr`), the code the member scans, and an ad has one. In the editor it is turned on in that QR layer's panel (**Member scan → Show a reply when a member scans**); deleting the code deletes it and its reply layers, and a hidden code ships without them. The timeline draws it, and its reply layers, over its QR code's span plus `duration` (when a reply can be on screen), following the code; the canvas shows the reply layers while the QR code, the scan or a reply layer is selected, and in the preview, **Simulate a scan** shows them from that moment, as a store screen would.
+A **scanned** event sends no request: its layers show for its `duration` when the host tells the overlay a scan of this ad arrived (`mountOverlay(…).scanned()`; a store screen does, through `<cuelay-video>`). In IMA or SIMID nothing tells it, so its layers never show. It belongs to a QR layer (`qr`), the code the member scans, and an ad has one. In the editor it is turned on in that QR layer's panel (**Member scan → Show a reply when a member scans**); deleting the code deletes it and its reply layers, and a hidden code ships without them. The timeline draws it, and its reply layers, over its QR code's span plus `duration` (when a reply can be on screen), following the code; the canvas shows the reply layers while the QR code, the scan or a reply layer is selected, and in the preview, **Simulate a scan** shows them from that moment, as a store screen would.
 
 A refused request is logged, and the event's fallback decides its layers: **skip this part** hides them, **show anyway** draws them over the full video. Defined in `messages.ts` but never sent yet: `Creative:getMediaState`, `requestNavigation`, `reportTracking`, `Creative:fatalError`.
 
