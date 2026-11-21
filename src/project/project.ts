@@ -17,6 +17,14 @@ export type ReferenceVideo = { name: string; width: number; height: number; dura
  * `creative.layers`, which alone gives their z-order.
  */
 export type Group = { id: string; name: string; layers: string[] };
+/**
+ * A slide show: pictures each shown whole seconds, kept only here. Rendered to the reference video
+ * (`rendered` is `slidesKey` at the last render); the creative never sees it. Absent = not a slide show.
+ */
+export type Slide = { src: string; seconds: number };
+export type Slides = { frame: { width: number; height: number }; items: Slide[]; rendered?: string };
+export const MAX_SLIDES = 50;
+export const SLIDE_FRAMES = [{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }];
 /** Asset keys are `assets/<name>`. `baseUrl` is '' until export setup. */
 export type Project = {
   version: 1; name: string; baseUrl: string; reference: ReferenceVideo | null;
@@ -26,6 +34,7 @@ export type Project = {
   /** Layer ids the canvas does not pick or move; still exported. Absent when none. */
   locked?: string[];
   /** The ad's own click-through, text variables and answer link (a tag's own win). Each absent when empty. */
+  slides?: Slides;
   clickThrough?: string; variables?: Record<string, string>; answers?: string;
 };
 export type AdSettings = Pick<Project, 'clickThrough' | 'variables' | 'answers'>;
@@ -118,6 +127,24 @@ function reference(v: unknown): ReferenceVideo | null {
   return out;
 }
 
+function slides(v: unknown): Slides {
+  const s = obj(v, 'slides');
+  const f = obj(s.frame, 'slides.frame');
+  const frame = SLIDE_FRAMES.find(x => x.width === f.width && x.height === f.height)
+    ?? fail('slides.frame', 'must be 1920x1080 or 1080x1920');
+  if (!Array.isArray(s.items)) fail('slides.items', 'must be an array');
+  if ((s.items as unknown[]).length > MAX_SLIDES) fail('slides.items', `at most ${MAX_SLIDES} slides`);
+  const items = (s.items as unknown[]).map((raw, i) => {
+    const at = `slides.items[${i}]`, it = obj(raw, at);
+    const seconds = it.seconds as number;
+    if (typeof seconds !== 'number' || !Number.isInteger(seconds) || seconds < 1 || seconds > 30) fail(`${at}.seconds`, 'must be a whole number from 1 to 30');
+    return { src: isHttpUrl(it.src) ? it.src : fail(`${at}.src`, 'must be an http(s) URL'), seconds };
+  });
+  const out: Slides = { frame: { ...frame }, items };
+  if (s.rendered !== undefined) out.rendered = str(s.rendered, 'slides.rendered');
+  return out;
+}
+
 /** Parses and validates a project file; throws ProjectError naming the first bad field. */
 export function parseProject(text: string): Project {
   let v: unknown;
@@ -161,6 +188,7 @@ export function parseProject(text: string): Project {
     }
     if (Object.keys(vars).length) out.variables = vars;
   }
+  if (p.slides !== undefined) out.slides = slides(p.slides);
   if (hidden) out.hidden = hidden;
   if (locked) out.locked = locked;
   return out;

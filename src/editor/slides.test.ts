@@ -1,0 +1,50 @@
+import { addSlide, frameSchedule, moveSlide, removeSlide, setSlideSeconds, setSlidesFrame, slideSpans, slidesKey } from './slides';
+import { emptyProject, type Project } from '../project/project';
+import type { Layer } from '../creative/creative';
+
+const a = 'https://x.example/a.png', b = 'https://x.example/b.png';
+const layer = (id: string, timing: Layer['timing'], kind: 'text' | 'qr' = 'text'): Layer => ({
+  id, name: id, box: { x: 0, y: 0, width: 10, height: 10, h: 'start', v: 'start' }, timing, enter: 'none', exit: 'none', style: {},
+  content: kind === 'text' ? { kind: 'text', text: 'x', style: { family: 's', size: 10, weight: 400, color: '#fff', align: 'left', lineHeight: 1 } } : { kind: 'qr', url: 'https://q.example' },
+} as Layer);
+const show = (...layers: Layer[]): Project => {
+  const p = emptyProject();
+  return { ...p, creative: { ...p.creative, layers }, slides: { frame: { width: 1920, height: 1080 }, items: [{ src: a, seconds: 8 }, { src: b, seconds: 5 }] } };
+};
+const times = (p: Project) => p.creative.layers.map(l => [l.id, l.timing]);
+
+test('spans and frame schedule', () => {
+  expect(slideSpans([{ src: a, seconds: 8 }, { src: b, seconds: 5 }])).toEqual([{ in: 0, out: 8 }, { in: 8, out: 13 }]);
+  expect(frameSchedule([{ src: a, seconds: 2 }, { src: b, seconds: 1 }])).toEqual([
+    { slide: 0, timestamp: 0, key: true }, { slide: 0, timestamp: 1_000_000, key: false },
+    { slide: 1, timestamp: 2_000_000, key: true }]);
+});
+
+test('layers follow their slide', () => {
+  const p = show(layer('t', { in: 9, out: 12 }), layer('q', { in: 0, out: 8 }, 'qr'), layer('s', { in: 6, out: 10 }), layer('e', { event: 'x' }));
+  const m = moveSlide(p, 1, 0);
+  expect(times(m)).toEqual([['t', { in: 1, out: 4 }], ['q', { in: 5, out: 13 }], ['s', { in: 6, out: 10 }], ['e', { event: 'x' }]]);
+  expect(m.slides!.items.map(i => i.src)).toEqual([b, a]);
+  const r = removeSlide(p, 0);
+  expect(times(r)).toEqual([['t', { in: 1, out: 4 }], ['s', { in: 6, out: 10 }], ['e', { event: 'x' }]]);
+  expect(r.creative.duration).toBe(5);
+});
+
+test('seconds', () => {
+  const p = show(layer('t', { in: 9, out: 12 }));
+  const s = setSlideSeconds(p, 0, 10) as Project;
+  expect(times(s)).toEqual([['t', { in: 11, out: 14 }]]);
+  expect(s.creative.duration).toBe(15);
+  expect(setSlideSeconds(p, 0, 31)).toEqual({ error: 'A slide shows for 1 to 30 seconds.' });
+  expect(setSlideSeconds(p, 0, 2.5)).toEqual({ error: 'A slide shows for 1 to 30 seconds.' });
+});
+
+test('addSlide, the limit, the frame and the key', () => {
+  const p = addSlide(emptyProject(), a) as Project;
+  expect(p.slides!.items).toEqual([{ src: a, seconds: 8 }]);
+  expect(p.creative.duration).toBe(8);
+  const full = { ...p, slides: { ...p.slides!, items: Array.from({ length: 50 }, () => ({ src: a, seconds: 1 })) } };
+  expect(addSlide(full, b)).toEqual({ error: 'A slide show has at most 50 slides.' });
+  expect(setSlidesFrame(p, { width: 1080, height: 1920 }).slides!.frame).toEqual({ width: 1080, height: 1920 });
+  expect(slidesKey(p.slides!)).toBe(slidesKey({ ...p.slides!, rendered: 'x' }));
+});

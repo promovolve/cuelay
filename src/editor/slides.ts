@@ -1,0 +1,78 @@
+// Slide shows: a list of pictures kept in the project. Text and QR layers sit on their slide's seconds,
+// so changing the slides carries them along. Never touches `reference` (the render sets it).
+import type { Layer } from '../creative/creative';
+import { MAX_SLIDES, type Project, type Slide, type Slides } from '../project/project';
+import { deleteLayers } from './actions';
+
+const DEFAULT_SECONDS = 8;
+const BAD_SECONDS = { error: 'A slide shows for 1 to 30 seconds.' };
+
+/** Stable text of what a render depends on; `slides.rendered` equals it while the video is current. */
+export const slidesKey = (s: Slides): string => JSON.stringify({ frame: { width: s.frame.width, height: s.frame.height }, items: s.items.map(i => ({ src: i.src, seconds: i.seconds })) });
+
+export function slideSpans(items: Slide[]): { in: number; out: number }[] {
+  let t = 0;
+  return items.map(i => ({ in: t, out: (t += i.seconds) }));
+}
+
+/** One frame per second; the first of each slide is a keyframe. Timestamps in microseconds. */
+export function frameSchedule(items: Slide[]): { slide: number; timestamp: number; key: boolean }[] {
+  const out: { slide: number; timestamp: number; key: boolean }[] = [];
+  let t = 0;
+  items.forEach((it, slide) => { for (let k = 0; k < it.seconds; k++) out.push({ slide, timestamp: (t + k) * 1_000_000, key: k === 0 }); t += it.seconds; });
+  return out;
+}
+
+const slidesOf = (p: Project): Slides => p.slides ?? { frame: { width: 1920, height: 1080 }, items: [] };
+
+/**
+ * The project with `items` in place of its slides. `to[i]` is where old slide i went (null = removed):
+ * its layers move by the change in the slide's start, or go with it. A layer across slides stays.
+ */
+function relayout(p: Project, items: Slide[], to: (number | null)[]): Project {
+  const before = slideSpans(slidesOf(p).items), after = slideSpans(items);
+  const owner = (l: Layer): number => 'event' in l.timing ? -1 : before.findIndex(s => (l.timing as { in: number }).in >= s.in && (l.timing as { out: number }).out <= s.out);
+  const gone = p.creative.layers.filter(l => to[owner(l)] === null).map(l => l.id);
+  const layers = p.creative.layers.map(l => {
+    const o = owner(l), n = to[o];
+    if (n == null || !('in' in l.timing)) return l;
+    const d = after[n].in - before[o].in;
+    return { ...l, timing: { in: l.timing.in + d, out: l.timing.out + d } };
+  });
+  const q = gone.length ? deleteLayers(p, gone) : p;
+  const kept = new Map(layers.map(l => [l.id, l]));
+  return {
+    ...q, slides: { ...slidesOf(p), items },
+    creative: { ...q.creative, duration: items.reduce((t, i) => t + i.seconds, 0), layers: q.creative.layers.map(l => kept.get(l.id)!) },
+  };
+}
+const same = (n: number) => Array.from({ length: n }, (_, i) => i);
+
+export function addSlide(p: Project, src: string): Project | { error: string } {
+  const items = slidesOf(p).items;
+  if (items.length >= MAX_SLIDES) return { error: `A slide show has at most ${MAX_SLIDES} slides.` };
+  return relayout(p, [...items, { src, seconds: DEFAULT_SECONDS }], same(items.length));
+}
+
+export function removeSlide(p: Project, i: number): Project {
+  const items = slidesOf(p).items;
+  return relayout(p, items.filter((_, k) => k !== i), same(items.length).map(k => (k === i ? null : k < i ? k : k - 1)));
+}
+
+export function moveSlide(p: Project, from: number, to: number): Project {
+  const items = [...slidesOf(p).items];
+  if (!items[from] || to < 0 || to >= items.length) return p;
+  const order = same(items.length);
+  order.splice(to, 0, ...order.splice(from, 1)); // order[new] = old
+  return relayout(p, order.map(o => items[o]), order.map((_, old) => order.indexOf(old)));
+}
+
+export function setSlideSeconds(p: Project, i: number, seconds: number): Project | { error: string } {
+  if (!Number.isInteger(seconds) || seconds < 1 || seconds > 30) return BAD_SECONDS;
+  const items = slidesOf(p).items;
+  if (!items[i]) return p;
+  return relayout(p, items.map((it, k) => (k === i ? { ...it, seconds } : it)), same(items.length));
+}
+
+export const setSlidesFrame = (p: Project, frame: { width: number; height: number }): Project =>
+  ({ ...p, slides: { ...slidesOf(p), frame: { width: frame.width, height: frame.height } } });

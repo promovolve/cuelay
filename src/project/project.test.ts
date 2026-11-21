@@ -145,3 +145,13 @@ describe('the ad settings', () => {
     expect(bad({ variables: { 'no-dash': 'x' } })).toThrow(/^variables/);
   });
 });
+
+test('slides survive save and open; bad ones are refused with their path', () => {
+  const slides = { frame: { width: 1080, height: 1920 }, items: [{ src: 'https://x.example/a.png', seconds: 8 }], rendered: 'k' };
+  expect(parseProject(serializeProject({ ...project(), slides })).slides).toEqual(slides);
+  const bad = (f: (s: any) => void) => () => parseProject(file(o => { o.slides = JSON.parse(JSON.stringify(slides)); f(o.slides); }));
+  for (const n of [0, 31, 2.5]) expect(bad(s => { s.items[0].seconds = n; })).toThrow('slides.items[0].seconds');
+  expect(bad(s => { s.items = Array.from({ length: 51 }, () => s.items[0]); })).toThrow('slides.items');
+  expect(bad(s => { s.items[0].src = 'file:///a.png'; })).toThrow('slides.items[0].src');
+  expect(bad(s => { s.frame = { width: 640, height: 360 }; })).toThrow('slides.frame');
+});
