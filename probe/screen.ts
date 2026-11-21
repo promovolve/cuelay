@@ -5,7 +5,8 @@ import { parseScanned, parseScreenState, type Ad } from '../src/player/slot';
 import { readSse } from './sse';
 
 const IDLE_MS = 60_000; // Endcapt pings every 25 s: two missed pings and some mean the stream is dead
-const market = new URLSearchParams(location.search).get('market')?.replace(/\/$/, '');
+// ?market= when this page is served apart from Endcapt (Cuelay's dev server); Endcapt's own /screen needs none
+const market = (new URLSearchParams(location.search).get('market') ?? location.origin).replace(/\/$/, '');
 const KEY = `endcapt-screen-token ${market}`; // per marketplace: one's token is never sent to another
 const player = document.querySelector('cuelay-video') as HTMLElement & { playlist: Ad[] | undefined; scanned(booking: string, age: number): void };
 const form = document.getElementById('pair') as HTMLFormElement;
@@ -102,6 +103,5 @@ form.addEventListener('submit', async e => {
   }
 });
 
-if (!market) document.body.textContent = 'Open as screen.html?market=<Endcapt origin>';
-else if (token.get()) void run();
+if (token.get()) void run();
 else form.hidden = false;
