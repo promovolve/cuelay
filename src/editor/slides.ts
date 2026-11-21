@@ -15,6 +15,12 @@ export function slideSpans(items: Slide[]): { in: number; out: number }[] {
   return items.map(i => ({ in: t, out: (t += i.seconds) }));
 }
 
+/** The slide at `time` (the last one after the end); -1 when there are none. */
+export function slideAt(items: Slide[], time: number): number {
+  const i = slideSpans(items).findIndex(s => time < s.out);
+  return i < 0 ? items.length - 1 : i;
+}
+
 /** One frame per second; the first of each slide is a keyframe. Timestamps in microseconds. */
 export function frameSchedule(items: Slide[]): { slide: number; timestamp: number; key: boolean }[] {
   const out: { slide: number; timestamp: number; key: boolean }[] = [];
@@ -27,7 +33,8 @@ const slidesOf = (p: Project): Slides => p.slides ?? { frame: { width: 1920, hei
 
 /**
  * The project with `items` in place of its slides. `to[i]` is where old slide i went (null = removed):
- * its layers move by the change in the slide's start, or go with it. A layer across slides stays.
+ * its layers go with it. One over the whole slide takes its new span; others move by the change in the
+ * slide's start, kept within it (at least 0.1 s). A layer across slides stays.
  */
 function relayout(p: Project, items: Slide[], to: (number | null)[]): Project {
   const before = slideSpans(slidesOf(p).items), after = slideSpans(items);
@@ -36,8 +43,10 @@ function relayout(p: Project, items: Slide[], to: (number | null)[]): Project {
   const layers = p.creative.layers.map(l => {
     const o = owner(l), n = to[o];
     if (n == null || !('in' in l.timing)) return l;
-    const d = after[n].in - before[o].in;
-    return { ...l, timing: { in: l.timing.in + d, out: l.timing.out + d } };
+    const was = before[o], span = after[n];
+    if (l.timing.in === was.in && l.timing.out === was.out) return { ...l, timing: { ...span } }; // the whole slide stays the whole slide
+    const d = span.in - was.in, out = Math.min(l.timing.out + d, span.out);
+    return { ...l, timing: { in: Math.min(Math.max(l.timing.in + d, span.in), out - 0.1), out } };
   });
   const q = gone.length ? deleteLayers(p, gone) : p;
   const kept = new Map(layers.map(l => [l.id, l]));

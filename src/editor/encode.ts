@@ -13,12 +13,6 @@ export async function canEncode(): Promise<boolean> {
   return ok.every(r => r.supported);
 }
 
-export async function loadImage(src: string): Promise<ImageBitmap> {
-  const r = await fetch(src);
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return createImageBitmap(await r.blob());
-}
-
 export async function encodeSlides(slides: Slides, load: (src: string) => Promise<ImageBitmap>): Promise<Uint8Array> {
   const { width, height } = slides.frame;
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
@@ -31,9 +25,9 @@ export async function encodeSlides(slides: Slides, load: (src: string) => Promis
     output: (chunk, meta) => { const packet = EncodedPacket.fromEncodedChunk(chunk); added = added.then(() => source.add(packet, meta)); },
     error: e => { failed = e; },
   });
-  encoder.configure({ codec: CODEC, width, height, framerate: 1, avc: { format: 'avc' } });
-  const ctx = new OffscreenCanvas(width, height).getContext('2d')!;
   try {
+    encoder.configure({ codec: CODEC, width, height, framerate: 1, bitrate: 6_000_000, bitrateMode: 'variable', avc: { format: 'avc' } });
+    const ctx = new OffscreenCanvas(width, height).getContext('2d')!;
     let drawn = -1; // each slide is drawn once and kept for its frames
     for (const f of frameSchedule(slides.items)) {
       if (f.slide !== drawn) {
@@ -56,7 +50,7 @@ export async function encodeSlides(slides: Slides, load: (src: string) => Promis
     await output.finalize();
   } catch (e) {
     await output.cancel();
-    throw e;
+    throw failed ?? e; // after an encoder error, flush only says it was aborted
   } finally {
     if (encoder.state !== 'closed') encoder.close();
   }

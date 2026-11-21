@@ -27,7 +27,7 @@ import { layersPanel, type PanelEvents } from './layers-panel';
 import { mountPreview } from './preview';
 import { properties } from './properties';
 import { review } from './review';
-import { addSlide, moveSlide, removeSlide, setSlideSeconds, setSlidesFrame, slideSpans, slidesKey } from './slides';
+import { addSlide, moveSlide, removeSlide, setSlideSeconds, setSlidesFrame, slideAt, slideSpans, slidesKey } from './slides';
 import { Store } from './store';
 import { tagInView, tagPanel, tagsList, type Source, type TagEvents } from './tags';
 import { tagClickThrough } from '../vast/tag';
@@ -114,11 +114,11 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   }
 
   const encodeSlides = deps.encodeSlides ?? (async (s: Slides, load: (src: string) => Promise<ImageBitmap>) => (await import('./encode')).encodeSlides(s, load));
-  /** A slide show is offered once the host can store its video and this browser is known to be able to make it. */
-  let encodes = false;
+  /** A slide show is offered once the host can store its video and it is known whether this browser can make it (disabled if not). */
+  let encodes: boolean | undefined;
   let alive = true;
   if (deps.uploadVideo && deps.chooseFile) {
-    (deps.canEncode ?? (async () => (await import('./encode')).canEncode()))().then(ok => { encodes = ok; if (alive) draw(); }, () => {});
+    (deps.canEncode ?? (async () => (await import('./encode')).canEncode()))().catch(() => false).then(ok => { encodes = ok; if (alive) draw(); });
   }
 
   const store = new Store<Project>(emptyProject());
@@ -315,6 +315,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   async function addSlideImage(): Promise<void> {
     const c = await deps.chooseFile!('image');
     if (!c) return;
+    if ([c.name, c.url.split(/[?#]/)[0]].some(n => /\.svg$/i.test(n))) throw new Error('Use a PNG, JPEG or WebP picture for a slide.');
     usable(c, false);
     const r = addSlide(store.state, c.url);
     if ('error' in r) throw new Error(r.error);
@@ -322,8 +323,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   }
   /** The slide at the playhead: new layers show for its seconds. */
   function currentSlide(p: Project): { in: number; out: number } | undefined {
-    const spans = slideSpans(p.slides?.items ?? []);
-    return spans.find(s => ui.time < s.out) ?? spans.at(-1);
+    const items = p.slides?.items ?? [];
+    return slideSpans(items)[slideAt(items, ui.time)];
   }
   const onSlide = (p: Project, id: string): Project => {
     const span = currentSlide(p);
@@ -723,7 +724,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
 
   /** A slide show's pictures, in order: each with its seconds; the one at the playhead is selected. */
   function slidesPanel(s: Slides) {
-    const spans = slideSpans(s.items), at = s.items.length ? spans.indexOf(currentSlide(store.state)!) : -1;
+    const spans = slideSpans(s.items), at = slideAt(s.items, ui.time);
     const edit = (r: Project | { error: string }): void => { if ('error' in r) setUi({ error: r.error }); else store.commit(() => r); };
     const orient = (label: string, frame: { width: number; height: number }) => html`
       <button data-action="slides-${label.toLowerCase()}" aria-pressed=${String(s.frame.width === frame.width)} @click=${() => { if (s.frame.width !== frame.width) slideFrame(frame); }}>${label}</button>`;
@@ -746,7 +747,11 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
 
   function view() {
     const p = store.state;
-    const offerSlides = encodes && !p.reference && !p.slides;
+    const offerSlides = encodes !== undefined && !p.reference && !p.slides;
+    const NO_ENCODE = "This browser can't make videos; use a recent Chrome, Edge or Safari.";
+    const makeSlides = (action: string) => html`
+      <button data-action=${action} ?disabled=${!encodes} title=${encodes ? '' : NO_ENCODE} @click=${() => slideFrame(SLIDE_FRAMES[0])}>Make a slide show</button>
+      ${encodes ? nothing : html`<p class="menu-note" data-field="no-encode">${NO_ENCODE}</p>`}`;
     const noVideo = videoUrl() === null && !p.slides?.items.length;
     const r = p.reference;
     const label = deps.exportTo?.label ?? 'Export';
@@ -778,7 +783,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
           ${menu('video', r ? `Video: ${r.name}` : 'Video', 'The reference video: the ad’s video, to place the overlay on and preview with', html`
             <p class="menu-note">The ad's video, to place the overlay on and preview with.</p>
             ${p.slides ? html`<p class="menu-note">This one is made from the slides.</p>` : html`<button data-action="reference-file" @click=${run(referenceFile)}>Pick a video file…</button>`}
-            ${offerSlides ? html`<button data-action="make-slides" @click=${() => slideFrame(SLIDE_FRAMES[0])}>Make a slide show</button>` : nothing}
+            ${offerSlides ? makeSlides('make-slides') : nothing}
             ${deps.chooseFile ? nothing : html`<input class="url" type="url" data-field="reference-url" aria-label="Reference video URL" placeholder="or paste an MP4 URL"
               .value=${r?.url ?? ''} @change=${(e: Event) => run(() => referenceUrl(value(e).trim()))()}>`}`)}
           ${r && videoUrl() === null ? html`<span class="hint">Pick ${r.name} again to see it</span>` : nothing}
@@ -821,7 +826,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             <div class="canvas-start-card" role="group" aria-label="Start with the reference video">
               <p><strong>Start with the reference video</strong><br>The ad's video, to place the overlay on and preview with.</p>
               <button class="primary" data-action="start-reference-file" @click=${run(referenceFile)}>Pick a video file…</button>
-              ${offerSlides ? html`<button data-action="start-slides" @click=${() => slideFrame(SLIDE_FRAMES[0])}>Make a slide show</button>` : nothing}
+              ${offerSlides ? makeSlides('start-slides') : nothing}
               ${deps.chooseFile ? nothing : html`<input class="url" type="url" data-field="start-reference-url" aria-label="Reference video URL" placeholder="or paste an MP4 URL"
                 @change=${(e: Event) => run(() => referenceUrl(value(e).trim()))()}>`}
             </div>

@@ -2021,9 +2021,9 @@ describe('slide shows', () => {
     app.destroy(); root.remove();
     const canEncode = vi.fn(async () => false);
     host({ canEncode });
-    await vi.waitFor(() => expect(canEncode).toHaveBeenCalled());
-    await Promise.resolve();
-    expect(offered()).toBe(false);
+    await vi.waitFor(() => expect(root.querySelector('[data-action="start-slides"]')).not.toBeNull());
+    expect($<HTMLButtonElement>('[data-action="start-slides"]').disabled).toBe(true); // shown, with the reason
+    expect($('[data-field="no-encode"]').textContent).toBe("This browser can't make videos; use a recent Chrome, Edge or Safari.");
     app.destroy(); root.remove();
     host({ canEncode: () => new Promise(() => {}) }); // not known yet: hidden until it is
     expect(offered()).toBe(false);
@@ -2077,11 +2077,35 @@ describe('slide shows', () => {
     expect(slides().items.map(i => i.src)).toEqual([pics[1]]);
   });
 
+  test('the canvas shows the slide at the playhead, not the video', async () => {
+    const { save } = host();
+    const picture = () => root.querySelector<HTMLImageElement>('.canvas .cuelay-slide')?.getAttribute('src');
+    await twoSlides();
+    expect(picture()).toBe(pics[0]);
+    $('[data-slide="1"] [data-action="select-slide"]').click();
+    expect(picture()).toBe(pics[1]);
+    click('save');
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(picture()).toBe(pics[1]);
+    expect($('.canvas video.cuelay-backdrop').hasAttribute('src')).toBe(false);
+  });
+
+  test('an SVG is refused as a slide', async () => {
+    host({ chooseFile: async () => ({ url: 'https://cdn.example/a.svg', name: 'a.svg', width: 800, height: 600 }) });
+    await start();
+    click('add-slide');
+    await vi.waitFor(() => expect(alert()).toBe('Use a PNG, JPEG or WebP picture for a slide.'));
+    expect(slides().items).toEqual([]);
+  });
+
   test('a new layer gets the selected slide\'s span', async () => {
     host();
     await twoSlides();
+    const current = () => [...root.querySelectorAll('[data-slide]')].map(li => li.getAttribute('aria-current'));
+    expect(current()).toEqual(['true', null]);
     $('[data-slide="1"] [data-action="select-slide"]').click();
     expect(app.ui().time).toBe(8);
+    expect(current()).toEqual([null, 'true']);
     click('add-text');
     expect(layers()[0].timing).toEqual({ in: 8, out: 16 });
     click('add-qr');

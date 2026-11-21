@@ -46,8 +46,6 @@ test('JSON that is not a slot is refused', () => {
   expect(() => pickAd(null, 0)).toThrow(/^slot: /);
 });
 
-const booked = (booking: string) => ({ ...pickAd({ ads: [ad(`https://cdn.example/${booking}.mp4`, { booking })] }, 0)! });
-
 test('pickAd keeps the booking id', () => {
   expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { booking: 'b1' })] }, 0)?.booking).toBe('b1');
 });

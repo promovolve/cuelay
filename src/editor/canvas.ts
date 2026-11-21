@@ -15,6 +15,7 @@ import type { FrameSize, Ui } from './app';
 import { tagClickThrough } from '../vast/tag';
 import { tagInView } from './tags';
 import { pressSelection, toggleSelection } from './groups';
+import { slideAt } from './slides';
 import { snap, type Guide, type Rect } from './snap';
 import type { Store } from './store';
 
@@ -138,6 +139,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   const { store } = o;
   const frame = host.appendChild(document.createElement('div'));
   frame.className = 'cuelay-frame';
+  let slide: HTMLImageElement | undefined; // a slide show's picture at the playhead, there only while it shows
   const video = frame.appendChild(document.createElement('video'));
   video.className = 'cuelay-backdrop';
   video.muted = true;
@@ -299,7 +301,15 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     fitButton.setAttribute('aria-label', `Zoom ${fitButton.textContent}. Zoom to fit`);
     fitButton.toggleAttribute('data-fit', !view);
 
-    const src = o.videoUrl();
+    // A slide show on the design frame shows the slide at the playhead: its video lags the slides until made again.
+    const items = ui.frame === 'design' ? p.slides?.items ?? [] : [];
+    const picture = items.length ? items[slideAt(items, ui.time)].src : null;
+    if (picture === null) { slide?.remove(); slide = undefined; }
+    else {
+      slide ??= frame.insertBefore(Object.assign(document.createElement('img'), { className: 'cuelay-slide', alt: '' }), video);
+      if (slide.getAttribute('src') !== picture) slide.setAttribute('src', picture);
+    }
+    const src = picture === null ? o.videoUrl() : null;
     if (src === null) video.removeAttribute('src');
     else if (video.getAttribute('src') !== src) video.setAttribute('src', src);
     // While the preview plays, the hidden backdrop is not seeked along with it; it catches up when the preview stops.
@@ -348,7 +358,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     shrinkOn = shrink?.type === 'shrink' ? shrink : undefined;
     const eased = ui.preview ? undefined : shown.events.find((e): e is Extract<PlayerEvent, { type: 'shrink' }> => e.type === 'shrink' && (scales.get(e.id) ?? 1) < 1);
     const r = eased && shrunk(size, scales.get(eased.id)!, eased.corner);
-    Object.assign(video.style, r ? { left: `${r.x}px`, top: `${r.y}px`, width: `${r.width}px`, height: `${r.height}px` } : { left: '', top: '', width: '', height: '' });
+    for (const el of slide ? [video, slide] : [video]) Object.assign(el.style, r ? { left: `${r.x}px`, top: `${r.y}px`, width: `${r.width}px`, height: `${r.height}px` } : { left: '', top: '', width: '', height: '' });
     video.toggleAttribute('data-shrunk', !!r && editing()); // the edge is editing chrome, as the outlines are
     render(html`
       ${selected.map(l => html`

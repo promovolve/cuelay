@@ -120,6 +120,7 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 }
 .cuelay-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .cuelay-backdrop:not([src]) { display: none; }
+.cuelay-slide { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 /* Player events at the playhead, in the Player row's amber: the shrunk video's edge, and a note above the frame. */
 .cuelay-backdrop[data-shrunk] { outline: calc(1px / var(--k, 1)) dashed var(--player-text); }
 .cuelay-player {

@@ -48,3 +48,11 @@ test('addSlide, the limit, the frame and the key', () => {
   expect(setSlidesFrame(p, { width: 1080, height: 1920 }).slides!.frame).toEqual({ width: 1080, height: 1920 });
   expect(slidesKey(p.slides!)).toBe(slidesKey({ ...p.slides!, rendered: 'x' }));
 });
+
+test('a slide\'s new length: a layer over the whole slide takes the new span, others keep theirs, clamped', () => {
+  const p = show(layer('q', { in: 0, out: 8 }, 'qr'), layer('t', { in: 1, out: 3 }), layer('l', { in: 6, out: 8 }), layer('n', { in: 9, out: 12 }));
+  const shrunk = setSlideSeconds(p, 0, 5) as Project;
+  expect(times(shrunk)).toEqual([['q', { in: 0, out: 5 }], ['t', { in: 1, out: 3 }], ['l', { in: 4.9, out: 5 }], ['n', { in: 6, out: 9 }]]);
+  const grown = setSlideSeconds(p, 0, 10) as Project;
+  expect(times(grown)).toEqual([['q', { in: 0, out: 10 }], ['t', { in: 1, out: 3 }], ['l', { in: 6, out: 8 }], ['n', { in: 11, out: 14 }]]);
+});
