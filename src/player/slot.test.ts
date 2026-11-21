@@ -1,5 +1,5 @@
 import { fixture } from '../creative/fixture';
-import { loadAdJson, nextIndex, ofThisPlay, parseScanned, parseScreenState, pickAd } from './slot';
+import { loadAdJson, nextIndex, ofThisPlay, parseScanned, parseScreenState, pickAd, type Ad } from './slot';
 
 const ad = (video: string, over: Record<string, unknown> = {}) => ({
   booking: video, video, clickThrough: 'https://brand.example/', adParameters: '{"skipOffset":5}', creative: fixture(), ...over,
@@ -52,13 +52,18 @@ test('pickAd keeps the booking id', () => {
   expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { booking: 'b1' })] }, 0)?.booking).toBe('b1');
 });
 
-test('nextIndex follows the booking that was playing', () => {
-  const ads = [booked('a'), booked('b'), booked('c')];
+const entry = (booking?: string): Ad => ({ videoUrl: 'https://v/a.mp4', creative: fixture(), adParameters: '{}', ...(booking ? { booking } : {}) });
+test('nextIndex continues by position in the same list', () => {
+  const list = [entry('b'), entry(), entry(), entry('b'), entry(), entry()];
+  expect(nextIndex(list, { index: 3, booking: 'b' })).toBe(4);
+  expect(nextIndex(list, { index: 2, booking: undefined })).toBe(3);
+  expect(nextIndex(list, { index: 5, booking: undefined })).toBe(0);
+});
+test('nextIndex in a new list: after the booking last played, else from the start', () => {
+  expect(nextIndex([entry('x'), entry('b'), entry()], { index: 4, booking: 'b' })).toBe(2);
+  expect(nextIndex([entry('x'), entry()], { index: 4, booking: 'b' })).toBe(0);
+  expect(nextIndex([entry()], undefined)).toBe(0);
   expect(nextIndex([], undefined)).toBe(-1);
-  expect(nextIndex(ads, 'a')).toBe(1);
-  expect(nextIndex(ads, 'c')).toBe(0);
-  expect(nextIndex(ads, 'gone')).toBe(0);
-  expect(nextIndex(ads, undefined)).toBe(0);
 });
 
 test('parseScreenState skips a bad ad and keeps the rest', () => {

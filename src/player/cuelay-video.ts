@@ -61,7 +61,7 @@ class CuelayVideo extends HTMLElement {
   vars: Record<string, string> = {};
   private list: Ad[] | undefined;
   private looping = false; // an ad of the playlist is up, or one is about to be
-  private last: string | undefined; // the booking last played from the playlist
+  private last: { index: number; booking: string | undefined } | undefined; // the playlist ad last played
   private scan: (() => void) | undefined; // shows the playing ad's scanned layers
   private playStarted: number | undefined; // performance.now() when the playing ad went up
 
@@ -78,7 +78,7 @@ class CuelayVideo extends HTMLElement {
    *  layers show. If the ad has gone, nothing: the shopper's phone still gets the offer. */
   scanned(booking: string, age = 0): void {
     // `age`: seconds since the scan. A scan from an earlier round of the same ad (a late login) shows nothing.
-    if (this.looping && booking === this.last && ofThisPlay(this.playStarted, performance.now(), age)) this.scan?.();
+    if (this.looping && booking === this.last?.booking && ofThisPlay(this.playStarted, performance.now(), age)) this.scan?.();
   }
 
   connectedCallback(): void {
@@ -111,7 +111,7 @@ class CuelayVideo extends HTMLElement {
     this.looping = i >= 0 && this.isConnected;
     if (!this.looping) return;
     const ad = ads[i];
-    this.last = ad.booking;
+    this.last = { index: i, booking: ad.booking };
     const skip = (why: unknown) => {
       this.say(`ad skipped: ${why instanceof Error ? why.message : why}`);
       this.stop?.();

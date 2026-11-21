@@ -67,11 +67,14 @@ export function parseScreenState(json: unknown): { ads: Ad[]; until: string; sec
   return { ads, until: s.until, seconds: s.seconds, skipped };
 }
 
-/** Which ad plays after `playing` (a booking id): the one after it, wrapping round; the first if it's gone or
- *  nothing played yet; -1 for none. Restarting at the first on every change would starve the ads at the end. */
-export function nextIndex(ads: Ad[], playing: string | undefined): number {
+/** Which ad plays after `last` (the position and booking of the one played): the next position when the list
+ *  still has that ad there (a booking can repeat, and own entries have none); else the one after the booking's
+ *  first place in a new list; else the first. -1 for none. Restarting at the first would starve the ads at the end. */
+export function nextIndex(ads: Ad[], last: { index: number; booking: string | undefined } | undefined): number {
   if (!ads.length) return -1;
-  const i = ads.findIndex(a => a.booking !== undefined && a.booking === playing);
+  if (!last) return 0;
+  if (ads[last.index] && ads[last.index].booking === last.booking) return (last.index + 1) % ads.length;
+  const i = last.booking === undefined ? -1 : ads.findIndex(a => a.booking === last.booking);
   return i < 0 ? 0 : (i + 1) % ads.length;
 }
 
