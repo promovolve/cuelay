@@ -245,6 +245,19 @@ details.props[open] { padding-bottom: 12px; }
 .field [aria-invalid=true] { border-color: var(--danger); }
 .field[data-error]::after { content: attr(data-error); grid-column: 1 / -1; color: var(--danger); font-size: 12px; }
 
+/* A slide show's pictures, above the layers. */
+.slides { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.slides header { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 2px 12px; }
+.slides h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.slides button[aria-pressed=true] { background: #223553; border-color: #2f4f80; }
+.slides-list { list-style: none; margin: 0; padding: 6px; }
+.slides-list li { display: flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 5px; border: 1px solid transparent; }
+.slides-list li[aria-current=true] { background: #223553; border-color: #2f4f80; }
+.slides-list .thumb { flex: 1; min-width: 0; padding: 0; background: none; border: 0; }
+.slides-list .thumb img { display: block; width: 100%; height: 40px; object-fit: cover; border-radius: 3px; }
+.slides-list input { width: 3.5em; }
+.slides > button { margin-left: 12px; }
+
 /* Tags: the list under the layers, and the tag panel in the properties column. */
 .tags { border-top: 1px solid var(--line); }
 .tags header { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 2px 12px; }

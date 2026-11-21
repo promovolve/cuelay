@@ -6,6 +6,7 @@ import { tagClickThrough } from '../vast/tag';
 import { readZip } from '../export/zip-fixture';
 import type { Subset } from '../fonts/subset';
 import { emptyProject, parseProject, serializeProject, type Project } from '../project/project';
+import { slidesKey } from './slides';
 import { plainSnapshot } from '../vast/fixtures';
 import { FetchError, type snapshot, type Snapshot } from '../vast/snapshot';
 import { VastError } from '../vast/vast';
@@ -1916,5 +1917,174 @@ describe('tags', () => {
         expect(serializeProject(app.store.state)).toContain('tag-1');
       });
     });
+  });
+});
+
+describe('slide shows', () => {
+  const pics = ['https://cdn.example/a.png', 'https://cdn.example/b.png'];
+  const shown = { url: 'https://cdn.example/show.mp4', name: 'show.mp4', width: 1920, height: 1080 };
+  const alert = () => root.querySelector('[role=alert]')?.textContent?.replace(/\s*×\s*$/, '').trim();
+  const slides = () => app.store.state.slides!;
+  /** A host that stores videos, with an encoder that always works, and a chooser that hands out the two pictures in turn. */
+  function host(more: AppDeps = {}) {
+    let n = 0;
+    const encodeSlides = vi.fn(async () => new Uint8Array([1, 2, 3]));
+    const uploadVideo = vi.fn(async () => shown);
+    const save = vi.fn(async () => {});
+    mount({ uploadVideo, encodeSlides, save, canEncode: async () => true, chooseFile: async () => ({ url: pics[n++ % 2], name: 'p.png', width: 800, height: 600 }), ...more });
+    return { encodeSlides, uploadVideo, save };
+  }
+  async function start(): Promise<void> {
+    await vi.waitFor(() => expect(root.querySelector('[data-action="start-slides"]')).not.toBeNull());
+    click('start-slides');
+  }
+  async function twoSlides(): Promise<void> {
+    await start();
+    click('add-slide');
+    await vi.waitFor(() => expect(slides().items.length).toBe(1));
+    click('add-slide');
+    await vi.waitFor(() => expect(slides().items.length).toBe(2));
+  }
+
+  test('make a slide show', async () => {
+    host();
+    await vi.waitFor(() => expect($('[data-action="start-slides"]').textContent).toBe('Make a slide show'));
+    expect($('[data-action="start-slides"]').closest('.canvas-start-card')!.querySelector('[data-action="start-reference-file"]')).not.toBeNull();
+    click('start-slides');
+    expect(slides()).toEqual({ frame: { width: 1920, height: 1080 }, items: [] });
+    expect(app.store.state.creative.frame).toEqual({ width: 1920, height: 1080 }); // layers are placed on the video's frame
+    expect(root.querySelector('.canvas-start')).toBeNull();
+    click('add-slide');
+    await vi.waitFor(() => expect(slides().items.length).toBe(1));
+    click('add-slide');
+    await vi.waitFor(() => expect(slides().items.length).toBe(2));
+    expect(slides().items).toEqual([{ src: pics[0], seconds: 8 }, { src: pics[1], seconds: 8 }]);
+    expect(app.store.state.creative.duration).toBe(16);
+    expect([...root.querySelectorAll<HTMLImageElement>('[data-slide] img')].map(i => i.getAttribute('src'))).toEqual(pics);
+  });
+
+  test('saving renders once', async () => {
+    const { encodeSlides, uploadVideo, save } = host();
+    await twoSlides();
+    click('save');
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(encodeSlides).toHaveBeenCalledTimes(1);
+    expect((encodeSlides.mock.calls[0] as unknown[])[0]).toMatchObject({ frame: { width: 1920, height: 1080 }, items: [{ src: pics[0] }, { src: pics[1] }] });
+    expect(uploadVideo).toHaveBeenCalledWith(new Uint8Array([1, 2, 3]), 'Untitled.mp4', { width: 1920, height: 1080, duration: 16 });
+    expect(app.store.state.reference).toEqual({ name: 'show.mp4', url: shown.url, width: 1920, height: 1080, duration: 16 });
+    expect(slides().rendered).toBe(slidesKey(slides()));
+    expect(parseProject((save.mock.calls[0] as unknown[])[1] as string).slides!.rendered).toBe(slidesKey(slides()));
+    click('save');
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(encodeSlides).toHaveBeenCalledTimes(1);
+    expect(uploadVideo).toHaveBeenCalledTimes(1);
+  });
+
+  test('while the video is made, Save, Preview and Export are disabled and the status says so', async () => {
+    let done!: (b: Uint8Array) => void;
+    const { save } = host({ encodeSlides: () => new Promise(r => { done = r; }), exportTo: { label: 'Go', baseUrl: 'https://cdn.example/c/', run: async () => {} } });
+    await twoSlides();
+    click('save');
+    await vi.waitFor(() => expect($('[data-field="rendering"]').textContent).toBe('Making the video…'));
+    for (const a of ['save', 'preview', 'restart-preview', 'preview-full-screen', 'export']) expect($<HTMLButtonElement>(`[data-action="${a}"]`).disabled, a).toBe(true);
+    done(new Uint8Array([1]));
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(root.querySelector('[data-field="rendering"]')).toBeNull();
+    expect($<HTMLButtonElement>('[data-action="save"]').disabled).toBe(false);
+  });
+
+  test('empty slide show refuses to render', async () => {
+    const { encodeSlides, save } = host();
+    await start();
+    click('save');
+    await vi.waitFor(() => expect(alert()).toBe('Add a slide first.'));
+    expect(encodeSlides).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  test('render failure names the slide and keeps the old video', async () => {
+    const { uploadVideo, save } = host({ encodeSlides: async () => { throw new Error('slide 2: the image could not be loaded'); } });
+    await twoSlides();
+    const before = app.store.state.reference;
+    click('save');
+    await vi.waitFor(() => expect(alert()).toBe('slide 2: the image could not be loaded'));
+    expect(uploadVideo).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    expect(app.store.state.reference).toBe(before);
+  });
+
+  test('no slide shows without an upload or an encoder', async () => {
+    const offered = () => !!root.querySelector('[data-action="start-slides"], [data-action="make-slides"]');
+    host({ uploadVideo: undefined });
+    await Promise.resolve();
+    expect(offered()).toBe(false);
+    app.destroy(); root.remove();
+    const canEncode = vi.fn(async () => false);
+    host({ canEncode });
+    await vi.waitFor(() => expect(canEncode).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(offered()).toBe(false);
+    app.destroy(); root.remove();
+    host({ canEncode: () => new Promise(() => {}) }); // not known yet: hidden until it is
+    expect(offered()).toBe(false);
+  });
+
+  test('Preview renders first when the slides changed', async () => {
+    const { encodeSlides, uploadVideo } = host();
+    await twoSlides();
+    expect($<HTMLButtonElement>('[data-action="preview"]').disabled).toBe(false);
+    click('preview');
+    await vi.waitFor(() => expect(app.ui().preview).toBe(true));
+    expect(encodeSlides).toHaveBeenCalledTimes(1);
+    expect(app.store.state.reference?.url).toBe(shown.url);
+    click('preview'); // stop
+    click('preview'); // nothing changed: no second render
+    await vi.waitFor(() => expect(app.ui().preview).toBe(true));
+    expect(uploadVideo).toHaveBeenCalledTimes(1);
+  });
+
+  test('Export renders first when the slides changed', async () => {
+    const run = vi.fn(async (_: Map<string, string | Uint8Array>) => {});
+    const { encodeSlides } = host({ exportTo: { label: 'Go', baseUrl: 'https://cdn.example/c/', run } });
+    await twoSlides();
+    expect($<HTMLButtonElement>('[data-action="export"]').disabled).toBe(false);
+    click('export');
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    expect(encodeSlides).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(run.mock.calls[0][0].get('ad.json') as string).video).toBe(shown.url);
+  });
+
+  test('the slides panel: seconds, order, remove, orientation', async () => {
+    host();
+    await twoSlides();
+    const at = (i: number, a: string) => $(`[data-slide="${i}"] [data-action="${a}"]`).click();
+    change('[data-slide="0"] [data-field="slide-seconds"]', '5');
+    expect(slides().items[0].seconds).toBe(5);
+    expect(app.store.state.creative.duration).toBe(13);
+    change('[data-slide="0"] [data-field="slide-seconds"]', '31');
+    expect(alert()).toBe('A slide shows for 1 to 30 seconds.');
+    expect(slides().items[0].seconds).toBe(5);
+    expect($<HTMLButtonElement>('[data-slide="0"] [data-action="slide-up"]').disabled).toBe(true);
+    at(0, 'slide-down');
+    expect(slides().items.map(i => i.src)).toEqual([pics[1], pics[0]]);
+    at(1, 'slide-up');
+    expect(slides().items.map(i => i.src)).toEqual(pics);
+    click('slides-portrait');
+    expect(slides().frame).toEqual({ width: 1080, height: 1920 });
+    expect(app.store.state.creative.frame).toEqual({ width: 1080, height: 1920 });
+    expect($('[data-action="slides-portrait"]').getAttribute('aria-pressed')).toBe('true');
+    at(0, 'slide-remove');
+    expect(slides().items.map(i => i.src)).toEqual([pics[1]]);
+  });
+
+  test('a new layer gets the selected slide\'s span', async () => {
+    host();
+    await twoSlides();
+    $('[data-slide="1"] [data-action="select-slide"]').click();
+    expect(app.ui().time).toBe(8);
+    click('add-text');
+    expect(layers()[0].timing).toEqual({ in: 8, out: 16 });
+    click('add-qr');
+    expect(layers()[1].timing).toEqual({ in: 8, out: 16 });
   });
 });

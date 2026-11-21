@@ -10,7 +10,7 @@ import { prepareFonts, usedFonts, type ExportFont } from '../fonts/export-fonts'
 import { createSubset, type Subset } from '../fonts/subset';
 import { isHttpUrl } from '../protocol/messages';
 import { assetProblem, cleanProject, cleanSvg } from '../project/assets';
-import { emptyProject, parseProject, serializeProject, type Project, type ReferenceVideo } from '../project/project';
+import { emptyProject, MAX_SLIDES, parseProject, serializeProject, SLIDE_FRAMES, type Project, type ReferenceVideo, type Slides } from '../project/project';
 import { trustReport, type TrustReport } from '../project/trust';
 import type { Content, PlayerEvent } from '../creative/creative';
 import { FetchError, snapshot as takeSnapshot, type Snapshot } from '../vast/snapshot';
@@ -27,6 +27,7 @@ import { layersPanel, type PanelEvents } from './layers-panel';
 import { mountPreview } from './preview';
 import { properties } from './properties';
 import { review } from './review';
+import { addSlide, moveSlide, removeSlide, setSlideSeconds, setSlidesFrame, slideSpans, slidesKey } from './slides';
 import { Store } from './store';
 import { tagInView, tagPanel, tagsList, type Source, type TagEvents } from './tags';
 import { tagClickThrough } from '../vast/tag';
@@ -71,6 +72,15 @@ export type AppDeps = {
   chooseFile?: (kind: 'video' | 'image') => Promise<Chosen | null>;
   /** `false` hides the Tags list and panel: no tag is in view or in the export (the project keeps any it has). Default `true`. */
   tags?: boolean;
+  /**
+   * Stores a slide show's video (an H.264 MP4, made in the browser) and returns where it is. Slide shows are offered only
+   * with this (and `chooseFile`, for the pictures) and a browser that can make the video.
+   */
+  uploadVideo?: (bytes: Uint8Array, name: string, meta: { width: number; height: number; duration: number }) => Promise<Chosen>;
+  /** Makes a slide show's video (default: WebCodecs, ./encode.ts). */
+  encodeSlides?: (slides: Slides, loadImage: (src: string) => Promise<ImageBitmap>) => Promise<Uint8Array>;
+  /** Whether this browser can make a slide show's video (default: asks WebCodecs). Until it answers, none is offered. */
+  canEncode?: () => Promise<boolean>;
 };
 /** A file the host's `chooseFile` returns: where it is, and its size (a video also its length in seconds). */
 export type Chosen = { url: string; name: string; width: number; height: number; duration?: number };
@@ -101,6 +111,14 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     const mine = (subsetting ??= (deps.subset ?? (async () => createSubset(await fetchBytes(wasmUrl) as BufferSource)))());
     mine.catch(() => { if (subsetting === mine) subsetting = undefined; });
     return mine;
+  }
+
+  const encodeSlides = deps.encodeSlides ?? (async (s: Slides, load: (src: string) => Promise<ImageBitmap>) => (await import('./encode')).encodeSlides(s, load));
+  /** A slide show is offered once the host can store its video and this browser is known to be able to make it. */
+  let encodes = false;
+  let alive = true;
+  if (deps.uploadVideo && deps.chooseFile) {
+    (deps.canEncode ?? (async () => (await import('./encode')).canEncode()))().then(ok => { encodes = ok; if (alive) draw(); }, () => {});
   }
 
   const store = new Store<Project>(emptyProject());
@@ -267,6 +285,51 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     draw(); // the log starts empty
   }
 
+  /** A slide show whose slides changed since its video was made. */
+  const stale = (): boolean => { const s = store.state.slides; return !!s && slidesKey(s) !== s.rendered; };
+  /** A preview action, after the slide show's video is made again when it is stale. */
+  const fresh = (f: () => void) => (): void => { if (stale()) run(async () => { await renderSlides(); f(); })(); else f(); };
+  let rendering = false;
+  /** The slide show's video, made, stored by the host and set as the reference, when the slides changed since the last. */
+  async function renderSlides(): Promise<void> {
+    const s = store.state.slides;
+    if (!s || slidesKey(s) === s.rendered) return;
+    if (!s.items.length) throw new Error('Add a slide first.');
+    const key = slidesKey(s), { width, height } = s.frame, duration = slideSpans(s.items).at(-1)!.out;
+    rendering = true;
+    draw(); // "Making the video…"
+    try {
+      const bytes = await encodeSlides(s, async src => createImageBitmap(new Blob([await fetchBytes(src) as BlobPart])));
+      const c = await deps.uploadVideo!(bytes, `${store.state.name || 'Untitled'}.mp4`, { width, height, duration });
+      usable({ ...c, width, height, duration }, true);
+      // Slides changed meanwhile keep their new key: the next Save, Preview or Export makes the video again.
+      if (store.state.slides) store.commit(p => { const q = setReference(p, { name: c.name, url: c.url, width, height, duration }); return { ...q, slides: { ...q.slides!, rendered: key } }; });
+    } finally {
+      rendering = false;
+      draw();
+    }
+  }
+  /** The slide show's frame, and the creative's with it: layers are placed on the frame the video will have. */
+  const slideFrame = (frame: { width: number; height: number }): void =>
+    store.commit(p => ({ ...setSlidesFrame(p, frame), creative: { ...p.creative, frame: { ...frame } } }));
+  async function addSlideImage(): Promise<void> {
+    const c = await deps.chooseFile!('image');
+    if (!c) return;
+    usable(c, false);
+    const r = addSlide(store.state, c.url);
+    if ('error' in r) throw new Error(r.error);
+    store.commit(() => r);
+  }
+  /** The slide at the playhead: new layers show for its seconds. */
+  function currentSlide(p: Project): { in: number; out: number } | undefined {
+    const spans = slideSpans(p.slides?.items ?? []);
+    return spans.find(s => ui.time < s.out) ?? spans.at(-1);
+  }
+  const onSlide = (p: Project, id: string): Project => {
+    const span = currentSlide(p);
+    return span ? updateLayer(p, id, l => ({ ...l, timing: { ...span } })) : p;
+  };
+
   function load(p: Project): void {
     dropLocal();
     ui = { selection: [], time: 0, frame: ui.frame };
@@ -310,6 +373,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     if (r && discardOk()) load(r.project); else draw();
   }
   async function save(): Promise<void> {
+    if (stale()) await renderSlides(); // only then: a save with nothing to make doesn't wait
     const text = serializeProject(store.state);
     const name = `${store.state.name || 'Untitled'}.cuelay`;
     const at = store.version;
@@ -328,13 +392,14 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   let exporting = false;
   async function exportZip(): Promise<void> {
     if (exporting) return;
-    const p = withTags(store.state);
     exporting = true;
     try {
+      draw(); // the button reads "Exporting…"
+      if (stale()) await renderSlides();
+      const p = withTags(store.state);
       // Curated fonts are subset here and only here. Without one, nothing is awaited or loaded.
       const creative = shippedCreative(p); // the hidden layers are not in the ad
       let fonts: ExportFont[] = [];
-      draw(); // the button reads "Exporting…"
       if (usedFonts(creative).length) {
         fonts = await prepareFonts(creative, p.tags, { load: loadFont, subset: await subsetter() }, p.variables);
       }
@@ -361,7 +426,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
 
   function add(kind: Exclude<Content['kind'], 'image'>): void {
     const made = addLayer(store.state, kind);
-    store.commit(() => made.project);
+    store.commit(() => onSlide(made.project, made.id));
     setUi({ selection: [made.id] });
   }
   /** A Player event at the playhead, selected (a squeezeback: its bands). One that can't be there is refused with the reason. */
@@ -434,7 +499,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     const k = Math.min(1, frame.width / image.width, frame.height / image.height);
     const sized = image.width > 0 && image.height > 0 ? { width: image.width * k, height: image.height * k } : {};
     const made = addLayer(asset ? addAsset(store.state, image.path, image.bytes!) : store.state, 'image', { src: image.path, ...sized });
-    let p = made.project;
+    let p = onSlide(made.project, made.id);
     if (at) {
       const { width, height } = p.creative.layers.find(l => l.id === made.id)!.box;
       const inside = (v: number, size: number, room: number) => Math.min(Math.max(0, v - size / 2), Math.max(0, room - size));
@@ -656,8 +721,33 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     useReference: url => run(() => referenceUrl(url))(),
   };
 
+  /** A slide show's pictures, in order: each with its seconds; the one at the playhead is selected. */
+  function slidesPanel(s: Slides) {
+    const spans = slideSpans(s.items), at = s.items.length ? spans.indexOf(currentSlide(store.state)!) : -1;
+    const edit = (r: Project | { error: string }): void => { if ('error' in r) setUi({ error: r.error }); else store.commit(() => r); };
+    const orient = (label: string, frame: { width: number; height: number }) => html`
+      <button data-action="slides-${label.toLowerCase()}" aria-pressed=${String(s.frame.width === frame.width)} @click=${() => { if (s.frame.width !== frame.width) slideFrame(frame); }}>${label}</button>`;
+    return html`
+      <section class="slides" aria-label="Slides">
+        <header><h3>Slides</h3>
+          <span class="group" role="group" aria-label="Orientation">${orient('Landscape', SLIDE_FRAMES[0])}${orient('Portrait', SLIDE_FRAMES[1])}</span></header>
+        <ol class="slides-list">${s.items.map((it, i) => html`
+          <li data-slide=${i} aria-current=${i === at ? 'true' : nothing}>
+            <button class="thumb" data-action="select-slide" aria-label="Slide ${i + 1}" title="Show this slide; new layers show for its seconds" @click=${() => setUi({ time: spans[i].in })}><img src=${it.src} alt=""></button>
+            <input type="number" min="1" max="30" step="1" data-field="slide-seconds" aria-label="Seconds of slide ${i + 1}" .value=${live(String(it.seconds))}
+              @change=${(e: Event) => edit(setSlideSeconds(store.state, i, Number(value(e))))}>s
+            <button data-action="slide-up" aria-label="Move slide ${i + 1} up" ?disabled=${i === 0} @click=${() => store.commit(p => moveSlide(p, i, i - 1))}>↑</button>
+            <button data-action="slide-down" aria-label="Move slide ${i + 1} down" ?disabled=${i === s.items.length - 1} @click=${() => store.commit(p => moveSlide(p, i, i + 1))}>↓</button>
+            <button data-action="slide-remove" aria-label="Remove slide ${i + 1}" @click=${() => store.commit(p => removeSlide(p, i))}>×</button>
+          </li>`)}</ol>
+        <button data-action="add-slide" ?disabled=${s.items.length >= MAX_SLIDES} @click=${run(addSlideImage)}>Add slide</button>
+      </section>`;
+  }
+
   function view() {
     const p = store.state;
+    const offerSlides = encodes && !p.reference && !p.slides;
+    const noVideo = videoUrl() === null && !p.slides?.items.length;
     const r = p.reference;
     const label = deps.exportTo?.label ?? 'Export';
     const behind = !!pendingReview; // the review is modal: everything else is inert
@@ -669,7 +759,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
           ${deps.fileMenu === false ? nothing : menu('file', 'File', 'New or open a project', html`
             <button data-action="new" @click=${newProject}>New</button>
             <button data-action="open" @click=${run(open)}>Open…</button>`)}
-          <button data-action="save" class=${dirty() ? 'primary' : ''} title=${dirty() ? 'Save: there are unsaved changes' : 'Save the project file'} @click=${run(save)}>Save</button>
+          <button data-action="save" class=${dirty() ? 'primary' : ''} ?disabled=${rendering} title=${dirty() ? 'Save: there are unsaved changes' : 'Save the project file'} @click=${run(save)}>Save</button>
         </div>
         <div class="group icons">
           <button data-action="undo" aria-label="Undo" title="Undo (${MOD}Z)" ?disabled=${!store.canUndo} @click=${() => store.undo()}>${UNDO}</button>
@@ -687,25 +777,27 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
         <div class="group">
           ${menu('video', r ? `Video: ${r.name}` : 'Video', 'The reference video: the ad’s video, to place the overlay on and preview with', html`
             <p class="menu-note">The ad's video, to place the overlay on and preview with.</p>
-            <button data-action="reference-file" @click=${run(referenceFile)}>Pick a video file…</button>
+            ${p.slides ? html`<p class="menu-note">This one is made from the slides.</p>` : html`<button data-action="reference-file" @click=${run(referenceFile)}>Pick a video file…</button>`}
+            ${offerSlides ? html`<button data-action="make-slides" @click=${() => slideFrame(SLIDE_FRAMES[0])}>Make a slide show</button>` : nothing}
             ${deps.chooseFile ? nothing : html`<input class="url" type="url" data-field="reference-url" aria-label="Reference video URL" placeholder="or paste an MP4 URL"
               .value=${r?.url ?? ''} @change=${(e: Event) => run(() => referenceUrl(value(e).trim()))()}>`}`)}
           ${r && videoUrl() === null ? html`<span class="hint">Pick ${r.name} again to see it</span>` : nothing}
+          ${rendering ? html`<span class="hint" data-field="rendering" role="status">Making the video…</span>` : nothing}
           <select data-field="frame" aria-label="Frame size" title="See the design in a player of another size" @change=${(e: Event) => { setUi({ frame: value(e) as FrameSize }); seekPreview(true); }}>
             <option value="design" ?selected=${ui.frame === 'design'} .selected=${ui.frame === 'design'}>Design ${p.creative.frame.width}×${p.creative.frame.height}</option>
             ${Object.entries(FRAME_SIZES).map(([k, s]) => html`<option value=${k} ?selected=${ui.frame === k} .selected=${ui.frame === k}>${s.label} ${s.width}×${s.height}</option>`)}
           </select>
         </div>
         <div class="group">
-          <button data-action="preview" class=${ui.preview ? 'primary' : ''} aria-label=${ui.preview ? 'Stop preview' : 'Preview'} ?disabled=${videoUrl() === null}
-            title=${videoUrl() === null ? 'Set a reference video to preview' : ui.preview ? 'Stop the preview' : 'Play the ad as a player would, from the playhead'}
-            @click=${togglePreview}>${ui.preview ? STOP : PLAY}</button>
-          <button data-action="restart-preview" aria-label="Preview from the start" ?disabled=${videoUrl() === null}
-            title=${videoUrl() === null ? 'Set a reference video to preview' : 'Preview from the start of the video'}
-            @click=${restartPreview}>${RESTART}</button>
-          <button data-action="preview-full-screen" aria-label="Preview full screen" ?disabled=${videoUrl() === null}
-            title=${videoUrl() === null ? 'Set a reference video to preview' : 'Preview on the whole screen (Esc to leave)'}
-            @click=${fullScreenPreview}>${FULL_SCREEN}</button>
+          <button data-action="preview" class=${ui.preview ? 'primary' : ''} aria-label=${ui.preview ? 'Stop preview' : 'Preview'} ?disabled=${noVideo || rendering}
+            title=${noVideo ? 'Set a reference video to preview' : ui.preview ? 'Stop the preview' : 'Play the ad as a player would, from the playhead'}
+            @click=${fresh(togglePreview)}>${ui.preview ? STOP : PLAY}</button>
+          <button data-action="restart-preview" aria-label="Preview from the start" ?disabled=${noVideo || rendering}
+            title=${noVideo ? 'Set a reference video to preview' : 'Preview from the start of the video'}
+            @click=${fresh(restartPreview)}>${RESTART}</button>
+          <button data-action="preview-full-screen" aria-label="Preview full screen" ?disabled=${noVideo || rendering}
+            title=${noVideo ? 'Set a reference video to preview' : 'Preview on the whole screen (Esc to leave)'}
+            @click=${fresh(fullScreenPreview)}>${FULL_SCREEN}</button>
           <label class="check" title="Preview with a player that refuses every request (pause, shrink, …), to check each event's fallback"><input type="checkbox" data-field="refuse" .checked=${refusing}
             @change=${(e: Event) => { refusing = (e.target as HTMLInputElement).checked; preview?.refuse(refusing); }}>Refusing player</label>
           ${p.creative.events.some(e => e.type === 'scanned') ? html`<button data-action="simulate-scan" ?disabled=${!ui.preview}
@@ -718,17 +810,18 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
               <input class="url" type="url" data-field="base-url" aria-label="Base URL"
                 placeholder="https://cdn.example/campaign/" .value=${live(p.baseUrl)} @change=${changeBaseUrl}></label>`}
             ${hiddenNote(p)}
-            <button data-action="export" class="primary" ?disabled=${(!p.reference && !withTags(p).tags.length) || (!!deps.chooseFile && !!p.reference && !p.reference.url) || (withTags(p).tags.length > 0 && !deps.exportTo && !p.baseUrl) || exporting}
-              title=${!p.reference && !withTags(p).tags.length ? (deps.tags === false ? 'Pick a video to export' : 'Pick a video or add a tag to export') : deps.chooseFile && p.reference && !p.reference.url ? 'Pick the video again to export' : withTags(p).tags.length && !deps.exportTo && !p.baseUrl ? 'Set the base URL to export' : ''} @click=${exportZip}>${exporting ? 'Exporting…' : label}</button>`)}
+            <button data-action="export" class="primary" ?disabled=${rendering || (!p.reference && !p.slides?.items.length && !withTags(p).tags.length) || (!!deps.chooseFile && !!p.reference && !p.reference.url) || (withTags(p).tags.length > 0 && !deps.exportTo && !p.baseUrl) || exporting}
+              title=${!p.reference && !p.slides?.items.length && !withTags(p).tags.length ? (deps.tags === false ? 'Pick a video to export' : 'Pick a video or add a tag to export') : deps.chooseFile && p.reference && !p.reference.url ? 'Pick the video again to export' : withTags(p).tags.length && !deps.exportTo && !p.baseUrl ? 'Set the base URL to export' : ''} @click=${exportZip}>${exporting ? 'Exporting…' : label}</button>`)}
           <span class="build" data-field="build" title="The commit this editor was built from">${__BUILD__}</span>
         </div>
       </header>
       <main class="columns" ?inert=${behind}>
-        ${p.reference || p.creative.layers.length || ui.preview ? nothing : html`
+        ${p.reference || p.slides || p.creative.layers.length || ui.preview ? nothing : html`
           <div class="canvas-start">
             <div class="canvas-start-card" role="group" aria-label="Start with the reference video">
               <p><strong>Start with the reference video</strong><br>The ad's video, to place the overlay on and preview with.</p>
               <button class="primary" data-action="start-reference-file" @click=${run(referenceFile)}>Pick a video file…</button>
+              ${offerSlides ? html`<button data-action="start-slides" @click=${() => slideFrame(SLIDE_FRAMES[0])}>Make a slide show</button>` : nothing}
               ${deps.chooseFile ? nothing : html`<input class="url" type="url" data-field="start-reference-url" aria-label="Reference video URL" placeholder="or paste an MP4 URL"
                 @change=${(e: Event) => run(() => referenceUrl(value(e).trim()))()}>`}
             </div>
@@ -738,7 +831,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             <span>${ui.error}</span>
             <button data-action="dismiss-error" aria-label="Dismiss" @click=${() => setUi({ error: undefined })}>×</button>
           </div>`}
-        <aside class="panel layers" aria-label="Layers" ?inert=${!!ui.preview}>${layersPanel(p, ui, panel)}${deps.tags === false ? nothing : tagsList(p, ui, tagEvents)}</aside>
+        <aside class="panel layers" aria-label="Layers" ?inert=${!!ui.preview || rendering}>${p.slides ? slidesPanel(p.slides) : nothing}${layersPanel(p, ui, panel)}${deps.tags === false ? nothing : tagsList(p, ui, tagEvents)}</aside>
         <section class="canvas" aria-label="Canvas" ?data-previewing=${!!ui.preview}></section>
         ${ui.preview && deps.debug ? html`<ol class="preview-log" aria-label="What the player did">${previewLog.map(line => html`<li>${line}</li>`)}</ol>` : nothing}
         <aside class="panel properties" aria-label="Properties" ?inert=${!!ui.preview}>${ui.tag === undefined || deps.tags === false ? properties(withTags(p), ui, panel) : tagPanel(p, ui, setup, tagEvents)}</aside>
@@ -783,6 +876,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     store,
     ui: () => ui,
     destroy() {
+      alive = false;
       off();
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('beforeunload', onLeave);

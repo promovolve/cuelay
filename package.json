@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "harfbuzzjs": "1.6.3",
-    "lit-html": "3.3.3"
+    "lit-html": "3.3.3",
+    "mediabunny": "1.66.2"
   }
 }
