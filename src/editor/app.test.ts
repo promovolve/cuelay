@@ -1713,8 +1713,19 @@ describe('tags', () => {
       expect($('[data-action="save"]').className).toContain('primary');
       click('save');
       await vi.waitFor(() => expect($('[data-action="save"]').className).not.toContain('primary'));
-      expect(save).toHaveBeenCalledWith('Spring.cuelay', serializeProject(app.store.state));
+      expect(save).toHaveBeenCalledWith('Spring.cuelay', serializeProject(app.store.state), expect.any(Function));
       expect(downloads).toEqual([]);
+    });
+
+    test('save hook can build the files the export would make, from the project it saves', async () => {
+      const save = vi.fn(async (_n: string, _t: string, _build: () => Promise<Map<string, string | Uint8Array>>) => {});
+      const p = twoLayers();
+      mount({ project: serializeProject({ ...p, reference: { name: 'v.mp4', url: 'https://cdn.example/v.mp4', width: 1920, height: 1080, duration: 10 } }), save, exportTo: { label: 'Put on screens', baseUrl: 'https://cdn.example/c/', run: async () => {} } });
+      change('[data-field="name"]', 'Spring');
+      click('save');
+      await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+      const files = await save.mock.calls[0][2]();
+      expect(JSON.parse(files.get('ad.json') as string).video).toBe('https://cdn.example/v.mp4');
     });
 
     test('a rejected save keeps the project dirty and shows the error', async () => {

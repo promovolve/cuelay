@@ -12,7 +12,7 @@ import { isHttpUrl } from '../protocol/messages';
 import { assetProblem, cleanProject, cleanSvg } from '../project/assets';
 import { emptyProject, MAX_SLIDES, parseProject, serializeProject, SLIDE_FRAMES, type Project, type ReferenceVideo, type Slides } from '../project/project';
 import { trustReport, type TrustReport } from '../project/trust';
-import type { Content, Placement, PlayerEvent } from '../creative/creative';
+import type { Content, Creative, Placement, PlayerEvent } from '../creative/creative';
 import { FetchError, snapshot as takeSnapshot, type Snapshot } from '../vast/snapshot';
 import { tagAdParameters } from '../vast/write';
 import { adParameters } from '../project/ad';
@@ -58,8 +58,11 @@ export type AppDeps = {
   debug?: boolean;
   /** A project file's text to open at mount, as the designer's own (cleaned, not reviewed); text that doesn't parse shows the error and starts empty. */
   project?: string;
-  /** Where Save puts the project instead of a download; awaited, and a rejection leaves the project unsaved and shows the error. */
-  save?: (name: string, text: string) => Promise<void>;
+  /**
+   * Where Save puts the project instead of a download; awaited, and a rejection leaves the project unsaved and shows the error.
+   * `build` makes the files the export would, from the project being saved (for a host that publishes on save).
+   */
+  save?: (name: string, text: string, build: () => Promise<Map<string, string | Uint8Array>>) => Promise<void>;
   /** `false` hides New and Open… (default `true`). */
   fileMenu?: boolean;
   /** Replaces the zip download: the Export menu is titled `label`, has no Base URL field, builds with `baseUrl`, and hands the file map to `run`. */
@@ -382,7 +385,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     const name = `${store.state.name || 'Untitled'}.cuelay`;
     const at = store.version;
     if (deps.save) {
-      await deps.save(name, text);
+      const p = withTags(store.state);
+      await deps.save(name, text, () => buildFiles(p));
       saved = at; // edits made while it was saving stay unsaved
       return draw();
     }
@@ -390,6 +394,17 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     saved = at;
     draw();
     known.add(await fileHash(text));
+  }
+
+  /** The files the export makes from `p`, with the curated fonts its `creative` uses, already subset. */
+  const filesOf = (p: Project, creative: Creative, fonts: ExportFont[]): Map<string, string | Uint8Array> =>
+    exportBundle({ baseUrl: deps.exportTo?.baseUrl ?? p.baseUrl, creative, tags: p.tags, assets: new Map(Object.entries(p.assets)), fonts, ad: { video: p.reference?.url ?? p.reference?.name, clickThrough: p.clickThrough, variables: p.variables, answers: p.answers } });
+  /** Curated fonts are subset here and only here. Without one, nothing is awaited or loaded. */
+  const fontsOf = (p: Project, creative: Creative): ExportFont[] | Promise<ExportFont[]> =>
+    usedFonts(creative).length ? subsetter().then(subset => prepareFonts(creative, p.tags, { load: loadFont, subset }, p.variables)) : [];
+  async function buildFiles(p: Project): Promise<Map<string, string | Uint8Array>> {
+    const creative = shippedCreative(p); // the hidden layers are not in the ad
+    return filesOf(p, creative, await fontsOf(p, creative));
   }
 
   /** The static bundle as one zip (§5.1). Not a save, and the tags' checks never stop it. */
@@ -401,13 +416,9 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       draw(); // the button reads "Exporting…"
       if (stale()) await renderSlides();
       const p = withTags(store.state);
-      // Curated fonts are subset here and only here. Without one, nothing is awaited or loaded.
       const creative = shippedCreative(p); // the hidden layers are not in the ad
-      let fonts: ExportFont[] = [];
-      if (usedFonts(creative).length) {
-        fonts = await prepareFonts(creative, p.tags, { load: loadFont, subset: await subsetter() }, p.variables);
-      }
-      const bundle = exportBundle({ baseUrl: deps.exportTo?.baseUrl ?? p.baseUrl, creative, tags: p.tags, assets: new Map(Object.entries(p.assets)), fonts, ad: { video: p.reference?.url ?? p.reference?.name, clickThrough: p.clickThrough, variables: p.variables, answers: p.answers } });
+      const fonts = fontsOf(p, creative);
+      const bundle = filesOf(p, creative, Array.isArray(fonts) ? fonts : await fonts);
       if (deps.exportTo) {
         await deps.exportTo.run(bundle);
         exporting = false;
