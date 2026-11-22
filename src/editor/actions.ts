@@ -1,8 +1,8 @@
 // Every change the editor makes to a project: pure functions that return a new project and share
 // what did not change (undo keeps the old one).
 import { bandsOf, fitInBand, hasPlace, syncBands } from '../creative/bands';
-import type { BandLayout, BandPiece, Box, Content, Corner, Creative, Layer, Orientation, PlayerEvent, TextStyle } from '../creative/creative';
-import { follows, shapeOf, together } from '../creative/orientation';
+import type { BandLayout, BandPiece, Box, Content, Corner, Creative, Layer, Orientation, Placement, PlayerEvent, TextStyle } from '../creative/creative';
+import { follows, meets, whereOf, type Where } from '../creative/orientation';
 import { baseUrlProblem } from '../export/export';
 import type { Group, Project, ReferenceVideo } from '../project/project';
 import { answerLinkProblem } from '../creative/ad-parameters';
@@ -271,8 +271,8 @@ export function eventWindow(p: Project, e: PlayerEvent): { in: number; out: numb
 
 /** Why `e` can't be in the project beside its other events (the one with its id is the one it replaces). */
 export function eventProblem(p: Project, e: PlayerEvent): string | undefined {
-  // Only what can play in the same ad counts: a landscape-only and a portrait-only event never meet.
-  const others = p.creative.events.filter(o => o.id !== e.id && together(own(o), own(e)));
+  // Only what can play in the same ad counts: a landscape-only and a portrait-only event never meet, nor a screens-only and a web-only.
+  const others = p.creative.events.filter(o => o.id !== e.id && meets(own(o), own(e)));
   if (e.type === 'extend') return others.some(o => o.type === 'extend') ? 'The ad already has an extend' : undefined;
   if (e.type === 'scanned') return undefined;
   // A shrink's video keeps easing back for its transition after `duration`; that tail counts as its span.
@@ -308,35 +308,41 @@ export function setMemberScan(p: Project, qr: string, on: boolean): { project: P
   return clash ? { error: clash } : { project: q, id };
 }
 
-/** An event's own shape (a member scan has none: it follows its QR code). */
-const own = (e: PlayerEvent): Orientation | undefined => (e.type === 'scanned' ? undefined : e.orientation);
+/** Where an event shows by its own mark (a member scan has none: it follows its QR code). */
+const own = (e: PlayerEvent): Where => (e.type === 'scanned' ? {} : { orientation: e.orientation, placement: e.placement });
 
-/** Why the ad's member scans can't all be: two that can play in the same ad (one per shape). */
+/** Why the ad's member scans can't all be: two that can play in the same ad (one per shape and placement). */
 export function scanClash(p: Project): string | undefined {
   const c = p.creative;
   const scans = c.events.filter((e): e is Extract<PlayerEvent, { type: 'scanned' }> => e.type === 'scanned');
-  const clash = scans.find((s, i) => scans.slice(0, i).some(o => together(shapeOf(c, o), shapeOf(c, s))));
-  const first = clash && scans.find(o => o !== clash && together(shapeOf(c, o), shapeOf(c, clash)));
+  const clash = scans.find((s, i) => scans.slice(0, i).some(o => meets(whereOf(c, o), whereOf(c, s))));
+  const first = clash && scans.find(o => o !== clash && meets(whereOf(c, o), whereOf(c, clash)));
   return first && `${c.layers.find(l => l.id === first.qr)?.name ?? first.qr} already replies to member scans`;
 }
 
-/**
- * Marks a layer or event for one shape (`undefined`: both). What follows something (a bound layer, a band's
- * content, a member scan) is left as it is: it takes its shape from what it follows.
- */
-export function setOrientation(p: Project, id: string, o: Orientation | undefined): Project | { error: string } {
+/** Marks `x` on one axis (`undefined`: both); what follows something is left as it is. The clash is re-checked. */
+function mark(p: Project, id: string, key: 'orientation' | 'placement', v: Orientation | Placement | undefined): Project | { error: string } {
   const c = p.creative;
   const x = c.layers.find(l => l.id === id) ?? c.events.find(e => e.id === id);
   if (!x || follows(c, x) || ('type' in x && x.type === 'scanned')) return p;
-  const set = <T extends { orientation?: Orientation }>(t: T): T => {
-    const { orientation: _, ...rest } = t;
-    return (o ? { ...rest, orientation: o } : rest) as T;
+  const set = <T extends object>(t: T): T => {
+    const { [key]: _, ...rest } = t as Record<string, unknown>;
+    return (v ? { ...rest, [key]: v } : rest) as T;
   };
   const q = 'type' in x ? updateEvent(p, id, e => (e.type === 'scanned' ? e : set(e))) : updateLayer(p, id, set);
   if ('error' in q) return q;
   const clash = scanClash(q);
   return clash ? { error: clash } : q;
 }
+
+/**
+ * Marks a layer or event for one shape (`undefined`: both). What follows something (a bound layer, a band's
+ * content, a member scan) is left as it is: it takes its shape from what it follows.
+ */
+export const setOrientation = (p: Project, id: string, o: Orientation | undefined) => mark(p, id, 'orientation', o);
+
+/** Marks a layer or event for screens or the web only (`undefined`: both); the twin of setOrientation. */
+export const setPlacement = (p: Project, id: string, pl: Placement | undefined) => mark(p, id, 'placement', pl);
 
 /** A member scan is turned on from its QR code (setMemberScan), never added at a time. */
 export function addEvent(p: Project, type: Exclude<PlayerEvent['type'], 'scanned'>, at: number, orientation?: Orientation): { project: Project; id: string } | { error: string } {
@@ -380,12 +386,12 @@ function addBand(p: Project, shrink: Extract<PlayerEvent, { type: 'shrink' }>, p
 
 const synced = (p: Project): Project => ({ ...p, creative: syncBands(p.creative) });
 const dropBand = ({ band: _, inBand: __, ...l }: Layer): Layer => l;
-/** A layer that now follows an event or a band: it takes that shape, so carries none of its own. */
-const following = ({ orientation: _, ...l }: Layer): Layer => l;
-/** A layer let go of what it followed: out of its band, and still for the shape it showed in. */
+/** A layer that now follows an event or a band: it takes its shape and placement, so carries none of its own. */
+const following = ({ orientation: _, placement: __, ...l }: Layer): Layer => l;
+/** A layer let go of what it followed: out of its band, and still for the shape and placement it showed in. */
 function freed(p: Project, l: Layer): Layer {
-  const shape = shapeOf(p.creative, l);
-  return shape ? { ...dropBand(l), orientation: shape } : dropBand(l);
+  const { orientation, placement } = whereOf(p.creative, l);
+  return { ...dropBand(l), ...(orientation && { orientation }), ...(placement && { placement }) };
 }
 
 /**

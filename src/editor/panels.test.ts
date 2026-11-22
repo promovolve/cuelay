@@ -5,7 +5,7 @@ import { properties } from './properties';
 import '../qr/main'; // the encoder the editor installs in app.ts, for the QR panel
 import { qrFor } from '../qr/draw';
 import { plainSnapshot } from '../vast/fixtures';
-import { addEvent, addLayer, addSqueezeback, addTag, eventName, bindLayer, placeInBand, setLayout, setMemberScan, setOrientation, updateLayer } from './actions';
+import { addEvent, addLayer, addSqueezeback, addTag, eventName, bindLayer, placeInBand, setLayout, setMemberScan, setOrientation, setPlacement, updateLayer } from './actions';
 import { mountApp } from './app';
 import { Store } from './store';
 import type { Ui } from './app';
@@ -1177,6 +1177,25 @@ describe('Shown in', () => {
     if ('error' in scanned) throw new Error(scanned.error);
     mount(scanned.project, [], scanned.id);
     expect(has('orientation')).toBe(false);
+  });
+});
+
+describe('Shown on', () => {
+  test('a free layer can be for screens or the web only; the hint of what follows names the placement', () => {
+    mount(three(), ['text-1']);
+    expect([...field<HTMLSelectElement>('placement').options].map(o => [o.value, o.textContent])).toEqual([['', 'Both'], ['screen', 'Screens only'], ['web', 'Web only']]);
+    change('placement', 'screen');
+    expect(layer('text-1').placement).toBe('screen');
+    change('placement', '');
+    expect('placement' in layer('text-1')).toBe(false);
+    const made = addSqueezeback(three(), 4);
+    if ('error' in made) throw new Error(made.error);
+    const shrunk = setPlacement(made.project, made.id, 'screen');
+    if ('error' in shrunk) throw new Error(shrunk.error);
+    const t = addLayer(shrunk, 'text');
+    mount(bindLayer(t.project, t.id, made.id), [t.id]);
+    expect(has('placement')).toBe(false);
+    expect($('.properties [data-field="orientation-follows"]').textContent).toBe(`Follows ${eventName(made.project.creative.events.find(e => e.id === made.id)!)}: Landscape only, screens only`);
   });
 });
 

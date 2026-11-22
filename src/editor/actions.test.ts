@@ -1,6 +1,6 @@
 import {
   addAsset, addEvent, addLayer, addSqueezeback, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventProblem, eventWindow, moveLayers, placeInBand, reorder, setMemberScan,
-  scanClash, setBox, setLayout, setOrientation, setReference, setTiming, updateEvent, updateLayer,
+  scanClash, setBox, setLayout, setOrientation, setPlacement, setReference, setTiming, updateEvent, updateLayer,
   addTag, deleteTag, setAd, setBaseUrl, updateTag, eventName, alignLayers, distributeLayers, toggleHidden, toggleLocked, shippedCreative,
 } from './actions';
 
@@ -759,6 +759,55 @@ describe('landscape and portrait', () => {
     p = made(setOrientation(made(setOrientation(p, q1, 'landscape')), q2, 'portrait'));
     expect(made(setMemberScan(p, q2, true)).project.creative.events.filter(e => e.type === 'scanned')).toHaveLength(2);
     expect(setOrientation(made(setMemberScan(p, q2, true)).project, q2, undefined)).toEqual({ error: expect.stringMatching(/already replies to member scans$/) });
+  });
+});
+
+describe('Shown on', () => {
+  const video = () => setReference(emptyProject(), { name: 'v', width: 1000, height: 500, duration: 30 });
+  const made = <T,>(r: T | { error: string }): T => { if (r && typeof r === 'object' && 'error' in r) throw new Error(r.error); return r as T; };
+  const L = (p: Project, id: string) => p.creative.layers.find(l => l.id === id)!;
+  const E = (p: Project, id: string) => p.creative.events.find(e => e.id === id)!;
+
+  test('setPlacement sets and clears a mark on a layer and an event; what follows is left alone', () => {
+    const t = addLayer(video(), 'text');
+    const marked = made(setPlacement(t.project, t.id, 'web'));
+    expect(L(marked, t.id).placement).toBe('web');
+    expect('placement' in L(made(setPlacement(marked, t.id, undefined)), t.id)).toBe(false);
+    const pause = made(addEvent(video(), 'pause', 5));
+    expect(E(made(setPlacement(pause.project, pause.id, 'screen')), pause.id)).toMatchObject({ placement: 'screen' });
+    const sq = made(addSqueezeback(video(), 5));
+    expect(setPlacement(sq.project, sq.layers[0], 'web')).toBe(sq.project);
+    const q = addLayer(video(), 'qr');
+    const scan = made(setMemberScan(q.project, q.id, true));
+    expect(setPlacement(scan.project, scan.id, 'web')).toBe(scan.project);
+  });
+
+  test('a screen pause and a web pause may share a time; clearing one then overlaps', () => {
+    const a = made(addEvent(video(), 'pause', 5));
+    const b = made(addEvent(a.project, 'pause', 20));
+    const s = made(setPlacement(made(setPlacement(b.project, a.id, 'screen')), b.id, 'web'));
+    const both = made(updateEvent(s, b.id, e => ({ ...e, at: 5 })));
+    expect(setPlacement(both, a.id, undefined)).toEqual({ error: expect.stringMatching(/^Overlaps/) });
+  });
+
+  test('two member scans may be screens-only and web-only', () => {
+    let p = addLayer(addLayer(video(), 'qr').project, 'qr').project;
+    const [q1, q2] = p.creative.layers.map(l => l.id);
+    p = made(setPlacement(made(setPlacement(p, q1, 'screen')), q2, 'web'));
+    p = made(setMemberScan(p, q1, true)).project;
+    expect(made(setMemberScan(p, q2, true)).project.creative.events.filter(e => e.type === 'scanned')).toHaveLength(2);
+  });
+
+  test('freeing a layer from a screens-only shrink keeps its placement and shape; binding drops the placement', () => {
+    const sq = made(addSqueezeback(video(), 5));
+    const shrink = made(setPlacement(sq.project, sq.id, 'screen'));
+    const t = addLayer(shrink, 'text');
+    const bound = bindLayer(t.project, t.id, sq.id);
+    expect(L(bound, t.id)).not.toHaveProperty('placement');
+    const freed = setTiming(bound, t.id, { in: 0, out: 3 });
+    expect(L(freed, t.id)).toMatchObject({ placement: 'screen', orientation: 'landscape' });
+    const marked = made(setPlacement(t.project, t.id, 'web'));
+    expect(L(bindLayer(marked, t.id, sq.id), t.id)).not.toHaveProperty('placement');
   });
 });
 

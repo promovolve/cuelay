@@ -3,13 +3,13 @@
 import { html, nothing, type TemplateResult } from 'lit-html';
 import { keyed } from 'lit-html/directives/keyed.js';
 import { live } from 'lit-html/directives/live.js';
-import { PRESETS, type BandLayout, type Box, type BoxStyle, type Content, type Corner, type Fallback, type Layer, type Orientation, type Pin, type PlayerEvent, type TextStyle } from '../creative/creative';
+import { PRESETS, type BandLayout, type Box, type BoxStyle, type Content, type Corner, type Fallback, type Layer, type Placement, type Pin, type PlayerEvent, type TextStyle } from '../creative/creative';
 import { CURATED } from '../fonts/catalogue';
 import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
 import { bandsOf, hasPlace } from '../creative/bands';
-import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, placeInBand, scanClash, setBox, setLayout, setMemberScan, setOrientation, updateEvent, updateLayer } from './actions';
-import { follows, shapeOf } from '../creative/orientation';
+import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, placeInBand, scanClash, setBox, setLayout, setMemberScan, setOrientation, setPlacement, updateEvent, updateLayer } from './actions';
+import { follows, whereOf } from '../creative/orientation';
 import { SHAPE_NAMES } from './canvas';
 import type { Ui } from './app';
 import { panelOf, wholeGroup } from './groups';
@@ -94,6 +94,8 @@ function color(name: string, label: string, value: string, apply: (v: string) =>
     <input type="color" data-field=${name} .value=${live(hex(value))} @input=${pick} @change=${pick}></label>`;
 }
 
+const PLACEMENT_NAMES: Record<Placement, string> = { screen: 'Screens only', web: 'Web only' };
+const PLACEMENTS: Options = [['', 'Both'], ['screen', PLACEMENT_NAMES.screen], ['web', PLACEMENT_NAMES.web]];
 const SHAPES: Options = [['', 'Both'], ['landscape', 'Landscape only'], ['portrait', 'Portrait only']];
 /**
  * Which players a layer or event is for, or, for what follows something (a bound layer, a band's content,
@@ -102,14 +104,17 @@ const SHAPES: Options = [['', 'Both'], ['landscape', 'Landscape only'], ['portra
 function shownIn(p: Project, x: Layer | PlayerEvent, on: PanelEvents): TemplateResult {
   const f = follows(p.creative, x);
   if (f || ('type' in x && x.type === 'scanned')) {
-    const shape = shapeOf(p.creative, x);
-    return html`<p class="props-hint" data-field="orientation-follows">Follows ${f ? ('box' in f ? f.name : eventName(f)) : 'its QR code'}: ${shape ? SHAPE_NAMES[shape] : 'both shapes'}</p>`;
+    const { orientation, placement } = whereOf(p.creative, x);
+    const where = [orientation && SHAPE_NAMES[orientation], placement && PLACEMENT_NAMES[placement].toLowerCase()].filter(Boolean).join(', ');
+    return html`<p class="props-hint" data-field="orientation-follows">Follows ${f ? ('box' in f ? f.name : eventName(f)) : 'its QR code'}: ${where || 'both shapes'}</p>`;
   }
-  return select('orientation', 'Shown in', ('orientation' in x && x.orientation) || '', SHAPES, v => {
-    const r = setOrientation(p, x.id, (v || undefined) as Orientation | undefined);
+  const pick = (set: typeof setOrientation | typeof setPlacement) => (v: string): string | void => {
+    const r = set(p, x.id, (v || undefined) as never);
     if ('error' in r) return r.error;
     on.commit(() => r);
-  });
+  };
+  return html`${select('orientation', 'Shown in', ('orientation' in x && x.orientation) || '', SHAPES, pick(setOrientation))}
+    ${select('placement', 'Shown on', ('placement' in x && x.placement) || '', PLACEMENTS, pick(setPlacement))}`;
 }
 
 /** Section titles folded shut. Kept by title for the session, so a section stays folded from layer to layer. */
