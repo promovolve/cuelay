@@ -34,7 +34,7 @@ export type Project = {
   hidden?: string[];
   /** Layer ids the canvas does not pick or move; still exported. Absent when none. */
   locked?: string[];
-  /** A slide show's pictures; absent when the video is not made from slides. */
+  /** A slide show's slides (each a colour with an optional picture); absent when the video is not made from slides. */
   slides?: Slides;
   /** The ad's own click-through, text variables and answer link (a tag's own win). Each absent when empty. */
   clickThrough?: string; variables?: Record<string, string>; answers?: string;

@@ -247,7 +247,7 @@ details.props[open] { padding-bottom: 12px; }
 .field [aria-invalid=true] { border-color: var(--danger); }
 .field[data-error]::after { content: attr(data-error); grid-column: 1 / -1; color: var(--danger); font-size: 12px; }
 
-/* A slide show's pictures, above the layers. */
+/* A slide show's slides, above the layers. */
 .slides { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
 .slides header { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 2px 12px; }
 .slides h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }

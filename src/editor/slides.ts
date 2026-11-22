@@ -1,4 +1,4 @@
-// Slide shows: a list of pictures kept in the project. Text and QR layers sit on their slide's seconds,
+// Slide shows: a list of slides (each a colour with an optional picture) kept in the project. Text and QR layers sit on their slide's seconds,
 // so changing the slides carries them along. Never touches `reference` (the render sets it).
 import type { Layer } from '../creative/creative';
 import { MAX_SLIDES, type Project, type Slide, type Slides } from '../project/project';
