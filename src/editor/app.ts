@@ -722,6 +722,13 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     useReference: url => run(() => referenceUrl(url))(),
   };
 
+  /** Slide `i`'s colour, shown as it is picked (`input`): the first value commits, the rest amend it, so a pick is one undo step (as properties.ts). */
+  const pickColor = (i: number) => (e: Event): void => {
+    const el = e.currentTarget as HTMLInputElement, f = (p: Project) => setSlideColor(p, i, el.value);
+    if ('picking' in el.dataset) store.replace(f); else store.commit(f);
+    if (e.type === 'input') el.dataset.picking = ''; else delete el.dataset.picking;
+  };
+
   /** A slide show's pages, in order: each with its seconds, colour and picture; the one at the playhead is selected. */
   function slidesPanel(s: Slides) {
     const spans = slideSpans(s.items), at = slideAt(s.items, ui.time);
@@ -738,10 +745,10 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             <input type="number" min="1" max="30" step="1" data-field="slide-seconds" aria-label="Seconds of slide ${i + 1}" .value=${live(String(it.seconds))}
               @change=${(e: Event) => edit(setSlideSeconds(store.state, i, Number(value(e))))}>s
             <input type="color" data-field="slide-color" aria-label="Colour of slide ${i + 1}" title="Colour" .value=${live(slideColor(it))}
-              @change=${(e: Event) => store.commit(p => setSlideColor(p, i, value(e)))}>
+              @input=${pickColor(i)} @change=${pickColor(i)}>
             ${it.src === undefined
               ? html`<button data-action="slide-picture" aria-label="Background picture for slide ${i + 1}" @click=${run(() => pickSlidePicture(i))}>Picture…</button>`
-              : html`<button data-action="slide-no-picture" aria-label="Remove the picture from slide ${i + 1}" @click=${() => store.commit(p => setSlidePicture(p, i, null))}>No picture</button>`}
+              : html`<button data-action="slide-no-picture" aria-label="Remove picture from slide ${i + 1}" @click=${() => store.commit(p => setSlidePicture(p, i, null))}>Remove picture</button>`}
             <button data-action="slide-up" aria-label="Move slide ${i + 1} up" ?disabled=${i === 0} @click=${() => store.commit(p => moveSlide(p, i, i - 1))}>↑</button>
             <button data-action="slide-down" aria-label="Move slide ${i + 1} down" ?disabled=${i === s.items.length - 1} @click=${() => store.commit(p => moveSlide(p, i, i + 1))}>↓</button>
             <button data-action="slide-remove" aria-label="Remove slide ${i + 1}" @click=${() => store.commit(p => removeSlide(p, i))}>×</button>

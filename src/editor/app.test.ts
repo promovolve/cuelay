@@ -2124,6 +2124,29 @@ describe('slide shows', () => {
     expect(root.querySelector('[data-slide="0"] [data-action="slide-picture"]')).not.toBeNull();
   });
 
+  test('a slide\'s colour shows as it is picked, and the pick is one undo step', async () => {
+    host();
+    await start();
+    click('add-slide');
+    const pick = (type: string, v: string) => { const i = $<HTMLInputElement>('[data-slide="0"] [data-field="slide-color"]'); i.value = v; i.dispatchEvent(new Event(type, { bubbles: true })); };
+    pick('input', '#111111');
+    expect(slides().items[0].color).toBe('#111111');
+    expect(backdrop().style.backgroundColor).toBe('#111111');
+    pick('input', '#222222');
+    pick('change', '#222222');
+    expect(slides().items[0].color).toBe('#222222');
+    click('undo');
+    expect(slides().items[0].color).toBe('#ffffff');
+  });
+
+  test('the button that takes a picture away says so, in its name too', async () => {
+    host();
+    await twoSlides();
+    const b = $('[data-slide="0"] [data-action="slide-no-picture"]');
+    expect(b.textContent).toBe('Remove picture');
+    expect(b.getAttribute('aria-label')).toBe('Remove picture from slide 1');
+  });
+
   test('a changed colour makes the video again', async () => {
     const { encodeSlides, save } = host();
     await twoSlides();
