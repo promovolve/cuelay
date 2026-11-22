@@ -265,3 +265,38 @@ describe('parseCreative orientation', () => {
     expect(() => parseCreative(two())).toThrow('an ad has one member scan');
   });
 });
+
+describe('parseCreative placement', () => {
+  const qr = (id: string, over: Partial<Layer> = {}): Layer =>
+    ({ ...fixture().layers[0], id, content: { kind: 'qr', color: '#000', background: '#fff' }, ...over });
+  const scan = (id: string, q: string): PlayerEvent => ({ id, type: 'scanned', duration: 5, qr: q });
+  const extend = (id: string, placement?: 'screen' | 'web'): PlayerEvent => ({ id, type: 'extend', by: 5, fallback: 'skip', ...(placement && { placement }) });
+
+  test('refuses an unknown placement, and one on what follows something', () => {
+    const c = fixture();
+    (c.layers[0] as { placement?: string }).placement = 'kiosk';
+    expect(() => parseCreative(c)).toThrow('layers[0].placement: must be one of screen, web');
+    const bound = fixture({ events: [shrink('s', 5, 6)] });
+    bound.layers[0] = { ...bound.layers[0], timing: { event: 's' }, placement: 'web' };
+    expect(() => parseCreative(bound)).toThrow('layers[0].placement: follows its event');
+    const inBand = fixture({ events: [shrink('s', 5, 6)] });
+    inBand.layers = [{ ...inBand.layers[0], id: 'b', band: 'vertical', timing: { event: 's' } }, { ...inBand.layers[0], id: 'k', inBand: 'b', timing: { in: 1, out: 2 }, placement: 'web' }];
+    expect(() => parseCreative(inBand)).toThrow('layers[1].placement: follows its band');
+    const scanned = fixture({ layers: [qr('q')], events: [{ ...scan('sc', 'q'), placement: 'web' } as unknown as PlayerEvent] });
+    expect(() => parseCreative(scanned)).toThrow('events[0].placement: follows its QR code');
+  });
+  test('one extend per placement', () => {
+    expect(() => parseCreative(fixture({ events: [extend('a', 'screen'), extend('b', 'web')] }))).not.toThrow();
+    expect(() => parseCreative(fixture({ events: [extend('a'), extend('b')] }))).toThrow('only one extend event is allowed');
+  });
+  test('overlapping pauses may be one per placement', () => {
+    const pause = (id: string, at: number, placement: 'screen' | 'web'): PlayerEvent => ({ id, type: 'pause', at, duration: 4, fallback: 'skip', placement });
+    expect(() => parseCreative(fixture({ events: [pause('a', 5, 'screen'), pause('b', 6, 'web')] }))).not.toThrow();
+  });
+  test('one member scan per placement', () => {
+    const two = (a: 'screen' | 'web', b: 'screen' | 'web') =>
+      fixture({ layers: [qr('q1', { placement: a }), qr('q2', { placement: b })], events: [scan('s1', 'q1'), scan('s2', 'q2')] });
+    expect(() => parseCreative(two('screen', 'web'))).not.toThrow();
+    expect(() => parseCreative(two('web', 'web'))).toThrow('an ad has one member scan');
+  });
+});

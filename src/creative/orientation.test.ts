@@ -1,6 +1,6 @@
 import type { Creative, Layer, PlayerEvent } from './creative';
 import { fixture } from './fixture';
-import { forOrientation, playerShape, shapeOf, together } from './orientation';
+import { forOrientation, forPlayer, playerPlacement, playerShape, shapeOf, together, whereOf } from './orientation';
 
 const text = (id: string, over: Partial<Layer> = {}): Layer => ({ ...fixture().layers[0], id, ...over });
 const shrink = (over: Partial<PlayerEvent> = {}): PlayerEvent =>
@@ -42,4 +42,28 @@ test('two shapes play together unless they are the two different ones', () => {
   expect(together(undefined, 'portrait')).toBe(true);
   expect(together('landscape', 'landscape')).toBe(true);
   expect(together('landscape', 'portrait')).toBe(false);
+});
+
+test('placement: a screen gets screen and unmarked layers, a web player web and unmarked', () => {
+  const c = fixture({ layers: [text('a', { placement: 'screen' }), text('b', { placement: 'web' }), text('c')], events: [] });
+  expect(forPlayer(c, { placement: 'screen' }).layers.map(l => l.id)).toEqual(['a', 'c']);
+  expect(forPlayer(c, { placement: 'web' }).layers.map(l => l.id)).toEqual(['b', 'c']);
+  expect(forPlayer(c, {})).toBe(c);
+});
+test('both axes: a landscape-only web-only layer is dropped by a portrait player and by a screen', () => {
+  const c = fixture({ layers: [text('a', { orientation: 'landscape', placement: 'web' })], events: [] });
+  expect(forPlayer(c, { orientation: 'landscape', placement: 'web' }).layers).toHaveLength(1);
+  expect(forPlayer(c, { orientation: 'portrait', placement: 'web' }).layers).toHaveLength(0);
+  expect(forPlayer(c, { orientation: 'landscape', placement: 'screen' }).layers).toHaveLength(0);
+});
+test("a bound layer takes its event's placement", () => {
+  const bound = text('b1', { timing: { event: 's1' } });
+  const c = fixture({ events: [shrink({ placement: 'screen' })], layers: [bound] });
+  expect(whereOf(c, bound)).toEqual({ placement: 'screen' });
+});
+test('playerPlacement', () => {
+  expect(playerPlacement('notSupported')).toBe('screen');
+  expect(playerPlacement(undefined)).toBe('screen');
+  expect(playerPlacement('adHandles')).toBe('web');
+  expect(playerPlacement('playerHandles')).toBe('web');
 });

@@ -19,6 +19,8 @@ export type Envelope = {
 
 export type Dimensions = { x: number; y: number; width: number; height: number };
 
+export type NavigationSupport = 'playerHandles' | 'adHandles' | 'notSupported';
+
 export type EnvironmentData = {
   videoDimensions: Dimensions;
   creativeDimensions: Dimensions;
@@ -26,7 +28,7 @@ export type EnvironmentData = {
   fullscreenAllowed: boolean;
   variableDurationAllowed: boolean;
   skippableState: 'playerHandles' | 'adHandles' | 'notSkippable';
-  navigationSupport: 'playerHandles' | 'adHandles' | 'notSupported';
+  navigationSupport: NavigationSupport;
   version: string;
   muted: boolean;
   volume: number;
