@@ -16,7 +16,7 @@ import type { FrameSize, Ui } from './app';
 import { tagClickThrough } from '../vast/tag';
 import { tagInView } from './tags';
 import { pressSelection, toggleSelection } from './groups';
-import { slideAt } from './slides';
+import { slideAt, slideColor } from './slides';
 import { snap, type Guide, type Rect } from './snap';
 import type { Store } from './store';
 
@@ -148,7 +148,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   const { store } = o;
   const frame = host.appendChild(document.createElement('div'));
   frame.className = 'cuelay-frame';
-  let slide: HTMLImageElement | undefined; // a slide show's picture at the playhead, there only while it shows
+  let slide: HTMLDivElement | undefined; // a slide show's page at the playhead (its colour, and its picture if any), there only while it shows
   const video = frame.appendChild(document.createElement('video'));
   video.className = 'cuelay-backdrop';
   video.muted = true;
@@ -312,13 +312,19 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
 
     // A slide show on the design frame shows the slide at the playhead: its video lags the slides until made again.
     const items = ui.frame === 'design' ? p.slides?.items ?? [] : [];
-    const picture = items.length ? items[slideAt(items, ui.time)].src ?? null : null;
-    if (picture === null) { slide?.remove(); slide = undefined; }
+    const page = items.length ? items[slideAt(items, ui.time)] : null;
+    if (page === null) { slide?.remove(); slide = undefined; }
     else {
-      slide ??= frame.insertBefore(Object.assign(document.createElement('img'), { className: 'cuelay-slide', alt: '' }), video);
-      if (slide.getAttribute('src') !== picture) slide.setAttribute('src', picture);
+      slide ??= frame.insertBefore(Object.assign(document.createElement('div'), { className: 'cuelay-slide' }), video);
+      slide.style.backgroundColor = slideColor(page);
+      let picture = slide.querySelector('img');
+      if (page.src === undefined) picture?.remove();
+      else {
+        picture ??= slide.appendChild(Object.assign(document.createElement('img'), { alt: '' }));
+        if (picture.getAttribute('src') !== page.src) picture.setAttribute('src', page.src);
+      }
     }
-    const src = picture === null ? o.videoUrl() : null;
+    const src = page === null ? o.videoUrl() : null;
     if (src === null) video.removeAttribute('src');
     else if (video.getAttribute('src') !== src) video.setAttribute('src', src);
     // While the preview plays, the hidden backdrop is not seeked along with it; it catches up when the preview stops.

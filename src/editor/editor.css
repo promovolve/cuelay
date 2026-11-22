@@ -120,7 +120,8 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 }
 .cuelay-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .cuelay-backdrop:not([src]) { display: none; }
-.cuelay-slide { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.cuelay-slide { position: absolute; inset: 0; pointer-events: none; }
+.cuelay-slide img { display: block; width: 100%; height: 100%; object-fit: cover; }
 /* Player events at the playhead, in the Player row's amber: the shrunk video's edge, and a note above the frame. */
 .cuelay-backdrop[data-shrunk] { outline: calc(1px / var(--k, 1)) dashed var(--player-text); }
 .cuelay-player {
@@ -254,8 +255,9 @@ details.props[open] { padding-bottom: 12px; }
 .slides-list { list-style: none; margin: 0; padding: 6px; }
 .slides-list li { display: flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 5px; border: 1px solid transparent; }
 .slides-list li[aria-current=true] { background: #223553; border-color: #2f4f80; }
-.slides-list .thumb { flex: 1; min-width: 0; padding: 0; background: none; border: 0; }
-.slides-list .thumb img { display: block; width: 100%; height: 40px; object-fit: cover; border-radius: 3px; }
+.slides-list .thumb { flex: 1; min-width: 0; height: 40px; padding: 0; border: 0; border-radius: 3px; overflow: hidden; }
+.slides-list .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.slides-list input[type=color] { width: 2em; padding: 0; }
 .slides-list input { width: 3.5em; }
 .slides > button { margin-left: 12px; }
 

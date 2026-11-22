@@ -27,7 +27,7 @@ import { layersPanel, type PanelEvents } from './layers-panel';
 import { mountPreview } from './preview';
 import { properties } from './properties';
 import { review } from './review';
-import { addSlide, moveSlide, removeSlide, setSlideSeconds, setSlidesFrame, slideAt, slideSpans, slidesKey } from './slides';
+import { addSlide, moveSlide, removeSlide, setSlideColor, setSlidePicture, setSlideSeconds, setSlidesFrame, slideAt, slideColor, slideSpans, slidesKey } from './slides';
 import { Store } from './store';
 import { tagInView, tagPanel, tagsList, type Source, type TagEvents } from './tags';
 import { tagClickThrough } from '../vast/tag';
@@ -313,14 +313,13 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   /** The slide show's frame, and the creative's with it: layers are placed on the frame the video will have. */
   const slideFrame = (frame: { width: number; height: number }): void =>
     store.commit(p => ({ ...setSlidesFrame(p, frame), creative: { ...p.creative, frame: { ...frame } } }));
-  async function addSlideImage(): Promise<void> {
+  /** Slide `i`'s background picture, from the host's chooser. */
+  async function pickSlidePicture(i: number): Promise<void> {
     const c = await deps.chooseFile!('image');
     if (!c) return;
     if ([c.name, c.url.split(/[?#]/)[0]].some(n => /\.svg$/i.test(n))) throw new Error('Use a PNG, JPEG or WebP picture for a slide.');
     usable(c, false);
-    const r = addSlide(store.state, c.url);
-    if ('error' in r) throw new Error(r.error);
-    store.commit(() => r);
+    store.commit(p => setSlidePicture(p, i, c.url));
   }
   /** The slide at the playhead: new layers show for its seconds. */
   function currentSlide(p: Project): { in: number; out: number } | undefined {
@@ -723,7 +722,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     useReference: url => run(() => referenceUrl(url))(),
   };
 
-  /** A slide show's pictures, in order: each with its seconds; the one at the playhead is selected. */
+  /** A slide show's pages, in order: each with its seconds, colour and picture; the one at the playhead is selected. */
   function slidesPanel(s: Slides) {
     const spans = slideSpans(s.items), at = slideAt(s.items, ui.time);
     const edit = (r: Project | { error: string }): void => { if ('error' in r) setUi({ error: r.error }); else store.commit(() => r); };
@@ -735,14 +734,19 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
           <span class="group" role="group" aria-label="Orientation">${orient('Landscape', SLIDE_FRAMES[0])}${orient('Portrait', SLIDE_FRAMES[1])}</span></header>
         <ol class="slides-list">${s.items.map((it, i) => html`
           <li data-slide=${i} aria-current=${i === at ? 'true' : nothing}>
-            <button class="thumb" data-action="select-slide" aria-label="Slide ${i + 1}" title="Show this slide; new layers show for its seconds" @click=${() => setUi({ time: spans[i].in })}><img src=${it.src} alt=""></button>
+            <button class="thumb" data-action="select-slide" aria-label="Slide ${i + 1}" title="Show this slide; new layers show for its seconds" style="background:${slideColor(it)}" @click=${() => setUi({ time: spans[i].in })}>${it.src === undefined ? nothing : html`<img src=${it.src} alt="">`}</button>
             <input type="number" min="1" max="30" step="1" data-field="slide-seconds" aria-label="Seconds of slide ${i + 1}" .value=${live(String(it.seconds))}
               @change=${(e: Event) => edit(setSlideSeconds(store.state, i, Number(value(e))))}>s
+            <input type="color" data-field="slide-color" aria-label="Colour of slide ${i + 1}" title="Colour" .value=${live(slideColor(it))}
+              @change=${(e: Event) => store.commit(p => setSlideColor(p, i, value(e)))}>
+            ${it.src === undefined
+              ? html`<button data-action="slide-picture" aria-label="Background picture for slide ${i + 1}" @click=${run(() => pickSlidePicture(i))}>Picture…</button>`
+              : html`<button data-action="slide-no-picture" aria-label="Remove the picture from slide ${i + 1}" @click=${() => store.commit(p => setSlidePicture(p, i, null))}>No picture</button>`}
             <button data-action="slide-up" aria-label="Move slide ${i + 1} up" ?disabled=${i === 0} @click=${() => store.commit(p => moveSlide(p, i, i - 1))}>↑</button>
             <button data-action="slide-down" aria-label="Move slide ${i + 1} down" ?disabled=${i === s.items.length - 1} @click=${() => store.commit(p => moveSlide(p, i, i + 1))}>↓</button>
             <button data-action="slide-remove" aria-label="Remove slide ${i + 1}" @click=${() => store.commit(p => removeSlide(p, i))}>×</button>
           </li>`)}</ol>
-        <button data-action="add-slide" ?disabled=${s.items.length >= MAX_SLIDES} @click=${run(addSlideImage)}>Add slide</button>
+        <button data-action="add-slide" ?disabled=${s.items.length >= MAX_SLIDES} @click=${() => edit(addSlide(store.state))}>Add slide</button>
       </section>`;
   }
 

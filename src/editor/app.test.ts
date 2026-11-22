@@ -1938,12 +1938,17 @@ describe('slide shows', () => {
     await vi.waitFor(() => expect(root.querySelector('[data-action="start-slides"]')).not.toBeNull());
     click('start-slides');
   }
+  /** Two slides, each given its picture. */
   async function twoSlides(): Promise<void> {
     await start();
-    click('add-slide');
-    await vi.waitFor(() => expect(slides().items.length).toBe(1));
-    click('add-slide');
-    await vi.waitFor(() => expect(slides().items.length).toBe(2));
+    await pictured();
+  }
+  async function pictured(): Promise<void> {
+    for (const i of [0, 1]) {
+      click('add-slide');
+      $(`[data-slide="${i}"] [data-action="slide-picture"]`).click();
+      await vi.waitFor(() => expect(slides().items[i].src).toBe(pics[i]));
+    }
   }
 
   test('make a slide show', async () => {
@@ -1954,10 +1959,7 @@ describe('slide shows', () => {
     expect(slides()).toEqual({ frame: { width: 1920, height: 1080 }, items: [] });
     expect(app.store.state.creative.frame).toEqual({ width: 1920, height: 1080 }); // layers are placed on the video's frame
     expect(root.querySelector('.canvas-start')).toBeNull();
-    click('add-slide');
-    await vi.waitFor(() => expect(slides().items.length).toBe(1));
-    click('add-slide');
-    await vi.waitFor(() => expect(slides().items.length).toBe(2));
+    await pictured();
     expect(slides().items).toEqual([{ src: pics[0], color: '#ffffff', seconds: 8 }, { src: pics[1], color: '#ffffff', seconds: 8 }]);
     expect(app.store.state.creative.duration).toBe(16);
     expect([...root.querySelectorAll<HTMLImageElement>('[data-slide] img')].map(i => i.getAttribute('src'))).toEqual(pics);
@@ -2079,7 +2081,7 @@ describe('slide shows', () => {
 
   test('the canvas shows the slide at the playhead, not the video', async () => {
     const { save } = host();
-    const picture = () => root.querySelector<HTMLImageElement>('.canvas .cuelay-slide')?.getAttribute('src');
+    const picture = () => root.querySelector<HTMLImageElement>('.canvas .cuelay-slide img')?.getAttribute('src');
     await twoSlides();
     expect(picture()).toBe(pics[0]);
     $('[data-slide="1"] [data-action="select-slide"]').click();
@@ -2090,12 +2092,66 @@ describe('slide shows', () => {
     expect($('.canvas video.cuelay-backdrop').hasAttribute('src')).toBe(false);
   });
 
+  const backdrop = () => $<HTMLElement>('.canvas .cuelay-slide');
+
+  test('Add slide adds a blank white slide', async () => {
+    const chooseFile = vi.fn(async () => null);
+    host({ chooseFile });
+    await start();
+    click('add-slide');
+    expect(slides().items).toEqual([{ color: '#ffffff', seconds: 8 }]);
+    expect(chooseFile).not.toHaveBeenCalled();
+    expect(root.querySelector('[data-slide="0"] img')).toBeNull();
+    expect(backdrop().style.backgroundColor).toBe('#ffffff');
+    expect(backdrop().querySelector('img')).toBeNull();
+  });
+
+  test('a slide\'s colour and picture', async () => {
+    host();
+    await start();
+    click('add-slide');
+    change('[data-slide="0"] [data-field="slide-color"]', '#ff0000');
+    expect(slides().items[0].color).toBe('#ff0000');
+    expect(backdrop().style.backgroundColor).toBe('#ff0000');
+    $('[data-slide="0"] [data-action="slide-picture"]').click();
+    await vi.waitFor(() => expect(slides().items[0].src).toBe(pics[0]));
+    expect(backdrop().querySelector('img')!.getAttribute('src')).toBe(pics[0]);
+    expect($('[data-slide="0"] img').getAttribute('src')).toBe(pics[0]);
+    $('[data-slide="0"] [data-action="slide-no-picture"]').click();
+    expect(slides().items[0]).toEqual({ color: '#ff0000', seconds: 8 });
+    expect(backdrop().querySelector('img')).toBeNull();
+    expect(backdrop().style.backgroundColor).toBe('#ff0000');
+    expect(root.querySelector('[data-slide="0"] [data-action="slide-picture"]')).not.toBeNull();
+  });
+
+  test('a changed colour makes the video again', async () => {
+    const { encodeSlides, save } = host();
+    await twoSlides();
+    click('save');
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    change('[data-slide="0"] [data-field="slide-color"]', '#00ff00');
+    click('save');
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(encodeSlides).toHaveBeenCalledTimes(2);
+  });
+
+  test('an old slide without a colour shows black', async () => {
+    const p = emptyProject();
+    const project = serializeProject({ ...p, creative: { ...p.creative, duration: 8 }, slides: { frame: { width: 1920, height: 1080 }, items: [{ src: pics[0], seconds: 8 }] } });
+    host({ project });
+    $('[data-slide="0"] [data-action="slide-no-picture"]').click();
+    expect(slides().items[0]).toEqual({ seconds: 8 });
+    expect(backdrop().style.backgroundColor).toBe('#000000');
+    expect($<HTMLInputElement>('[data-slide="0"] [data-field="slide-color"]').value).toBe('#000000');
+  });
+
   test('an SVG is refused as a slide', async () => {
     host({ chooseFile: async () => ({ url: 'https://cdn.example/a.svg', name: 'a.svg', width: 800, height: 600 }) });
     await start();
     click('add-slide');
+    $('[data-slide="0"] [data-action="slide-picture"]').click();
     await vi.waitFor(() => expect(alert()).toBe('Use a PNG, JPEG or WebP picture for a slide.'));
-    expect(slides().items).toEqual([]);
+    expect(slides().items).toEqual([{ color: '#ffffff', seconds: 8 }]);
   });
 
   test('a new layer gets the selected slide\'s span', async () => {
