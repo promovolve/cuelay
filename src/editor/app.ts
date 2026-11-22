@@ -762,6 +762,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   };
 
   /** A slide show's pages, in order: each with its seconds, colour and picture; the one at the playhead is selected. */
+  /** The slide being dragged by its picture in the Slides list (a drop on another slide moves it there). */
+  let dragged: number | undefined;
   function slidesPanel(s: Slides) {
     const spans = slideSpans(s.items), at = slideAt(s.items, ui.time);
     const edit = (r: Project | { error: string }): void => { if ('error' in r) setUi({ error: r.error }); else store.commit(() => r); };
@@ -772,8 +774,22 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
         <header><h3>Slides</h3>
           <span class="group" role="group" aria-label="Orientation">${orient('Landscape', SLIDE_FRAMES[0])}${orient('Portrait', SLIDE_FRAMES[1])}</span></header>
         <ol class="slides-list">${s.items.map((it, i) => html`
-          <li data-slide=${i} aria-current=${i === at ? 'true' : nothing}>
-            <button class="thumb" data-action="select-slide" aria-label="Slide ${i + 1}" title="Show this slide; new layers show for its seconds" style="background:${slideColor(it)}" @click=${() => setUi({ time: spans[i].in })}>${it.src === undefined ? nothing : html`<img src=${it.src} alt="">`}</button>
+          <li data-slide=${i} aria-current=${i === at ? 'true' : nothing}
+            @dragover=${(e: DragEvent) => { if (dragged === undefined) return; e.preventDefault(); (e.currentTarget as HTMLElement).classList.add('drop-here'); }}
+            @dragleave=${(e: DragEvent) => (e.currentTarget as HTMLElement).classList.remove('drop-here')}
+            @drop=${(e: DragEvent) => {
+              (e.currentTarget as HTMLElement).classList.remove('drop-here');
+              const from = dragged;
+              if (from === undefined) return;
+              e.preventDefault();
+              e.stopPropagation();
+              dragged = undefined;
+              if (from !== i) store.commit(p => moveSlide(p, from, i));
+            }}>
+            <button class="thumb" data-action="select-slide" aria-label="Slide ${i + 1}" title="Show this slide; new layers show for its seconds. Drag it to move it." style="background:${slideColor(it)}"
+              draggable="true" @dragstart=${(e: DragEvent) => { dragged = i; e.dataTransfer?.setData('text/plain', `slide ${i + 1}`); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; }}
+              @dragend=${() => { dragged = undefined; }}
+              @click=${() => setUi({ time: spans[i].in })}>${it.src === undefined ? nothing : html`<img src=${it.src} alt="">`}</button>
             <input type="number" min="1" max="30" step="1" data-field="slide-seconds" aria-label="Seconds of slide ${i + 1}" .value=${live(String(it.seconds))}
               @change=${(e: Event) => edit(setSlideSeconds(store.state, i, Number(value(e))))}>s
             <input type="color" data-field="slide-color" aria-label="Colour of slide ${i + 1}" title="Colour" .value=${live(slideColor(it))}

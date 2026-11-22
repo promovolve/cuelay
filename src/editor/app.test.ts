@@ -2189,6 +2189,31 @@ describe('slide shows', () => {
     expect(backdrop().querySelector('img')).toBeNull();
   });
 
+  test('a slide dragged by its picture and dropped on another takes its place, in one undo step', async () => {
+    host({ chooseFile: vi.fn(async () => null) });
+    await start();
+    for (let i = 0; i < 3; i++) click('add-slide');
+    const colors = ['#ff0000', '#00ff00', '#0000ff'];
+    colors.forEach((c, i) => app.store.commit(p => ({ ...p, slides: { ...p.slides!, items: p.slides!.items.map((it, k) => (k === i ? { ...it, color: c } : it)) } })));
+    const drag = (type: string, el: Element) => {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(e, 'dataTransfer', { value: { types: ['text/plain'], setData: () => {}, effectAllowed: '', dropEffect: '' } });
+      el.dispatchEvent(e);
+      return e;
+    };
+    const thumb = $('[data-slide="0"] .thumb');
+    expect(thumb.getAttribute('draggable')).toBe('true');
+    drag('dragstart', thumb);
+    expect(drag('dragover', $('[data-slide="2"]')).defaultPrevented).toBe(true);
+    drag('drop', $('[data-slide="2"]'));
+    drag('dragend', thumb);
+    expect(slides().items.map(i => i.color)).toEqual(['#00ff00', '#0000ff', '#ff0000']);
+    app.store.undo();
+    expect(slides().items.map(i => i.color)).toEqual(colors);
+    // a file or anything else dragged over the list is not a slide: not taken
+    expect(drag('dragover', $('[data-slide="1"]')).defaultPrevented).toBe(false);
+  });
+
   test('a slide\'s colour and picture', async () => {
     host();
     await start();
