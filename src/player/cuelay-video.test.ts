@@ -47,6 +47,23 @@ test('a playlist plays each ad to its end, then the next, round and round', asyn
   expect(live).toBe(1);
 });
 
+test('a playlist is a store screen, which has no links: it draws the screen layers, a slot the web ones', async () => {
+  const c = fixture();
+  c.layers = [{ ...c.layers[0], id: 'w', placement: 'web' }, { ...c.layers[0], id: 's', placement: 'screen' }];
+  const drawn = () => ['w', 's'].filter(id => el.shadowRoot!.querySelector(`[data-layer="${id}"]`));
+  el.playlist = [{ ...ad('a'), creative: c }];
+  document.body.append(el);
+  await flush();
+  expect(drawn()).toEqual(['s']);
+  el.remove();
+  el = document.createElement('cuelay-video') as El;
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ slot: 's', ads: [{ booking: 'a', video: 'https://cdn.example/a.mp4', adParameters: '{}', creative: c }] }))));
+  el.setAttribute('slot', 'https://slots.example/slot/s');
+  document.body.append(el);
+  await flush();
+  expect(drawn()).toEqual(['w']);
+});
+
 test("a page slot's Replay plays the same ad again, not another of the slot's", async () => {
   const raw = (n: string) => ({ booking: n, video: `https://cdn.example/${n}.mp4`, adParameters: '{}', creative: fixture() });
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ slot: 's', ads: [raw('a'), raw('b')] }))));

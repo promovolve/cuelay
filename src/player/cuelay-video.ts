@@ -180,9 +180,10 @@ class CuelayVideo extends HTMLElement {
     const later = (f: () => void) => queueMicrotask(f);
     const player = new FakePlayer({
       post: data => later(() => session.handle({ data })),
+      // A playlist is a store screen, which can't open links; a page slot is the web, where the overlay does.
       // adHandles: the overlay opens the click-through itself, inside the viewer's tap. Fullscreen needs a tap too,
       // so it isn't offered: a fullscreen event falls back as with a player that forbids it.
-      env: { creativeDimensions: whole, videoDimensions: whole, navigationSupport: 'adHandles', fullscreenAllowed: false, muted: true },
+      env: { creativeDimensions: whole, videoDimensions: whole, navigationSupport: loop ? 'notSupported' : 'adHandles', fullscreenAllowed: false, muted: true },
       onLog: line => this.say(`overlay: ${line}`),
       onGranted: (type, args) => {
         switch (type) {

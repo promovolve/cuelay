@@ -100,6 +100,20 @@ test('refusing player: skip-fallback layers never show', async () => {
   expect(seen.has('after')).toBe(true);
 });
 
+describe('placement', () => {
+  const both = () => {
+    const c = fixture();
+    c.layers = [{ ...c.layers[0], id: 'w', placement: 'web' }, { ...c.layers[0], id: 's', placement: 'screen' }];
+    return c;
+  };
+  const drawn = async (navigationSupport: 'adHandles' | 'notSupported') => {
+    const { layer } = await started(both(), { env: { navigationSupport } });
+    return ['w', 's'].filter(id => layer(id));
+  };
+  test('a player that cannot open links gets the screen layers', async () => expect(await drawn('notSupported')).toEqual(['s']));
+  test('a player that can gets the web layers', async () => expect(await drawn('adHandles')).toEqual(['w']));
+});
+
 describe('click', () => {
   const clickable = (url?: string) => {
     const c = fixture();

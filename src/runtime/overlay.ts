@@ -2,7 +2,7 @@
 import { answerLinkProblem, fillAnswerLink, parseAdParameters, type Answer } from '../creative/ad-parameters';
 import { parseCreative, type Creative, type Layer } from '../creative/creative';
 import { fillVariables } from '../creative/variables';
-import { forOrientation, playerShape } from '../creative/orientation';
+import { forPlayer, playerPlacement, playerShape } from '../creative/orientation';
 import type { InitArgs } from '../protocol/messages';
 import type { SessionHandlers, SimidSession } from '../protocol/session';
 import { PlayerTrack } from './player-track';
@@ -133,8 +133,11 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void; scanned()
       const params = parseAdParameters(args.creativeData.adParameters);
       answerLink = params.answers;
       if (!answerLink) ignored(args.creativeData.adParameters);
-      // The player's shape, once, at start: what is for the other shape is dropped for the whole ad.
-      const c = forOrientation(fillVariables(parseCreative(opts.read()), params.vars ?? {}), playerShape(args.environmentData?.videoDimensions));
+      // The player's shape and whether it can open links, once, at start: what is for another is dropped for the whole ad.
+      const c = forPlayer(fillVariables(parseCreative(opts.read()), params.vars ?? {}), {
+        orientation: playerShape(args.environmentData?.videoDimensions),
+        placement: playerPlacement(args.environmentData?.navigationSupport),
+      });
       creative = c;
       init = args;
       stage = new Stage(c, opts.root, { click, answer, log: line => session.log(line) }, { clickThrough: args.creativeData.clickThruUrl });
