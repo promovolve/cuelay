@@ -1,4 +1,4 @@
-import { addSlide, frameSchedule, moveSlide, removeSlide, setSlideSeconds, setSlidesFrame, slideSpans, slidesKey } from './slides';
+import { addSlide, frameSchedule, moveSlide, removeSlide, setSlideColor, setSlidePicture, setSlideSeconds, setSlidesFrame, slideColor, slideSpans, slidesKey } from './slides';
 import { emptyProject, type Project } from '../project/project';
 import type { Layer } from '../creative/creative';
 
@@ -41,7 +41,7 @@ test('seconds', () => {
 
 test('addSlide, the limit, the frame and the key', () => {
   const p = addSlide(emptyProject(), a) as Project;
-  expect(p.slides!.items).toEqual([{ src: a, seconds: 8 }]);
+  expect(p.slides!.items).toEqual([{ src: a, color: '#ffffff', seconds: 8 }]);
   expect(p.creative.duration).toBe(8);
   const full = { ...p, slides: { ...p.slides!, items: Array.from({ length: 50 }, () => ({ src: a, seconds: 1 })) } };
   expect(addSlide(full, b)).toEqual({ error: 'A slide show has at most 50 slides.' });
@@ -55,4 +55,17 @@ test('a slide\'s new length: a layer over the whole slide takes the new span, ot
   expect(times(shrunk)).toEqual([['q', { in: 0, out: 5 }], ['t', { in: 1, out: 3 }], ['l', { in: 4.9, out: 5 }], ['n', { in: 6, out: 9 }]]);
   const grown = setSlideSeconds(p, 0, 10) as Project;
   expect(times(grown)).toEqual([['q', { in: 0, out: 10 }], ['t', { in: 1, out: 3 }], ['l', { in: 6, out: 8 }], ['n', { in: 11, out: 14 }]]);
+});
+
+test('blank slides, their colour and picture', () => {
+  const p = addSlide(emptyProject()) as Project;
+  expect(p.slides!.items).toEqual([{ color: '#ffffff', seconds: 8 }]);
+  const q = setSlidePicture(setSlideColor(p, 0, '#ff0000'), 0, a);
+  expect(q.slides!.items).toEqual([{ src: a, color: '#ff0000', seconds: 8 }]);
+  expect(setSlidePicture(q, 0, null).slides!.items).toEqual([{ color: '#ff0000', seconds: 8 }]);
+  expect(slidesKey(q.slides!)).not.toBe(slidesKey(p.slides!));
+  expect(slideColor({ seconds: 1 })).toBe('#000000');
+  // a slide show saved before colours: the same key as then, so its video stays current
+  const old = { frame: { width: 1920, height: 1080 }, items: [{ src: a, seconds: 8 }] };
+  expect(slidesKey(old)).toBe(JSON.stringify({ frame: { width: 1920, height: 1080 }, items: [{ src: a, seconds: 8 }] }));
 });

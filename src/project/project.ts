@@ -18,10 +18,11 @@ export type ReferenceVideo = { name: string; width: number; height: number; dura
  */
 export type Group = { id: string; name: string; layers: string[] };
 /**
- * A slide show: pictures each shown whole seconds, kept only here. Rendered to the reference video
+ * A slide show: pages each shown whole seconds (a colour, `#rrggbb`, black when absent, and an optional
+ * picture drawn `cover` on it), kept only here. Rendered to the reference video
  * (`rendered` is `slidesKey` at the last render); the creative never sees it. Absent = not a slide show.
  */
-export type Slide = { src: string; seconds: number };
+export type Slide = { src?: string; color?: string; seconds: number };
 export type Slides = { frame: { width: number; height: number }; items: Slide[]; rendered?: string };
 export const MAX_SLIDES = 50;
 export const SLIDE_FRAMES = [{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }];
@@ -139,7 +140,10 @@ function slides(v: unknown): Slides {
     const at = `slides.items[${i}]`, it = obj(raw, at);
     const seconds = it.seconds as number;
     if (typeof seconds !== 'number' || !Number.isInteger(seconds) || seconds < 1 || seconds > 30) fail(`${at}.seconds`, 'must be a whole number from 1 to 30');
-    return { src: isHttpUrl(it.src) ? it.src : fail(`${at}.src`, 'must be an http(s) URL'), seconds };
+    const out: Slide = { seconds };
+    if (it.src !== undefined) out.src = isHttpUrl(it.src) ? it.src : fail(`${at}.src`, 'must be an http(s) URL');
+    if (it.color !== undefined) out.color = typeof it.color === 'string' && /^#[0-9a-f]{6}$/i.test(it.color) ? it.color : fail(`${at}.color`, 'must be a colour like #ffffff');
+    return out;
   });
   const out: Slides = { frame: { ...frame }, items };
   if (s.rendered !== undefined) out.rendered = str(s.rendered, 'slides.rendered');

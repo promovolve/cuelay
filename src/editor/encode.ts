@@ -1,8 +1,8 @@
-// A slide show to video, in the browser: each slide drawn `cover` on its frame, H.264 by WebCodecs at 1 fps
+// A slide show to video, in the browser: each slide its colour, with its picture (if any) drawn `cover` on it, H.264 by WebCodecs at 1 fps
 // (a keyframe at each slide's first second), muxed by mediabunny into an MP4 with its index first. No audio.
 import { BufferTarget, EncodedPacket, EncodedVideoPacketSource, Mp4OutputFormat, Output } from 'mediabunny';
 import type { Slides } from '../project/project';
-import { frameSchedule } from './slides';
+import { frameSchedule, slideColor } from './slides';
 
 const CODEC = 'avc1.640028';
 
@@ -31,13 +31,16 @@ export async function encodeSlides(slides: Slides, load: (src: string) => Promis
     let drawn = -1; // each slide is drawn once and kept for its frames
     for (const f of frameSchedule(slides.items)) {
       if (f.slide !== drawn) {
-        let image: ImageBitmap;
-        try { image = await load(slides.items[f.slide].src); } catch { throw new Error(`slide ${f.slide + 1}: the image could not be loaded`); }
-        const k = Math.max(width / image.width, height / image.height);
-        ctx.fillStyle = '#000';
-        ctx.fillRect(0, 0, width, height); // a transparent picture doesn't show the last one through
-        ctx.drawImage(image, (width - image.width * k) / 2, (height - image.height * k) / 2, image.width * k, image.height * k);
-        image.close();
+        const item = slides.items[f.slide];
+        ctx.fillStyle = slideColor(item);
+        ctx.fillRect(0, 0, width, height); // also under a transparent picture, so the last slide doesn't show through
+        if (item.src !== undefined) {
+          let image: ImageBitmap;
+          try { image = await load(item.src); } catch { throw new Error(`slide ${f.slide + 1}: the image could not be loaded`); }
+          const k = Math.max(width / image.width, height / image.height);
+          ctx.drawImage(image, (width - image.width * k) / 2, (height - image.height * k) / 2, image.width * k, image.height * k);
+          image.close();
+        }
         drawn = f.slide;
       }
       const frame = new VideoFrame(ctx.canvas, { timestamp: f.timestamp, duration: 1_000_000 });

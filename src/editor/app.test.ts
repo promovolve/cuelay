@@ -1958,7 +1958,7 @@ describe('slide shows', () => {
     await vi.waitFor(() => expect(slides().items.length).toBe(1));
     click('add-slide');
     await vi.waitFor(() => expect(slides().items.length).toBe(2));
-    expect(slides().items).toEqual([{ src: pics[0], seconds: 8 }, { src: pics[1], seconds: 8 }]);
+    expect(slides().items).toEqual([{ src: pics[0], color: '#ffffff', seconds: 8 }, { src: pics[1], color: '#ffffff', seconds: 8 }]);
     expect(app.store.state.creative.duration).toBe(16);
     expect([...root.querySelectorAll<HTMLImageElement>('[data-slide] img')].map(i => i.getAttribute('src'))).toEqual(pics);
   });

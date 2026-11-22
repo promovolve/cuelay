@@ -5,10 +5,13 @@ import { MAX_SLIDES, type Project, type Slide, type Slides } from '../project/pr
 import { deleteLayers } from './actions';
 
 const DEFAULT_SECONDS = 8;
+/** A new slide's colour; a slide saved without one is black, as the video drew behind its picture. */
+export const NEW_SLIDE_COLOR = '#ffffff';
+export const slideColor = (s: Slide): string => s.color ?? '#000000';
 const BAD_SECONDS = { error: 'A slide shows for 1 to 30 seconds.' };
 
 /** Stable text of what a render depends on; `slides.rendered` equals it while the video is current. */
-export const slidesKey = (s: Slides): string => JSON.stringify({ frame: { width: s.frame.width, height: s.frame.height }, items: s.items.map(i => ({ src: i.src, seconds: i.seconds })) });
+export const slidesKey = (s: Slides): string => JSON.stringify({ frame: { width: s.frame.width, height: s.frame.height }, items: s.items.map(i => ({ src: i.src, color: i.color, seconds: i.seconds })) });
 
 export function slideSpans(items: Slide[]): { in: number; out: number }[] {
   let t = 0;
@@ -57,11 +60,22 @@ function relayout(p: Project, items: Slide[], to: (number | null)[]): Project {
 }
 const same = (n: number) => Array.from({ length: n }, (_, i) => i);
 
-export function addSlide(p: Project, src: string): Project | { error: string } {
+/** A blank page at the end, or one with `src` as its picture. */
+export function addSlide(p: Project, src?: string): Project | { error: string } {
   const items = slidesOf(p).items;
   if (items.length >= MAX_SLIDES) return { error: `A slide show has at most ${MAX_SLIDES} slides.` };
-  return relayout(p, [...items, { src, seconds: DEFAULT_SECONDS }], same(items.length));
+  return relayout(p, [...items, { ...(src === undefined ? {} : { src }), color: NEW_SLIDE_COLOR, seconds: DEFAULT_SECONDS }], same(items.length));
 }
+
+/** Slide `i` changed in place: its seconds and layers stay, the video becomes stale by its key. */
+const setItem = (p: Project, i: number, f: (s: Slide) => Slide): Project => {
+  const s = slidesOf(p);
+  return s.items[i] ? { ...p, slides: { ...s, items: s.items.map((it, k) => (k === i ? f(it) : it)) } } : p;
+};
+export const setSlideColor = (p: Project, i: number, color: string): Project => setItem(p, i, s => ({ ...s, color }));
+/** `null` takes the picture away. */
+export const setSlidePicture = (p: Project, i: number, src: string | null): Project =>
+  setItem(p, i, ({ src: _, ...s }) => (src === null ? s : { src, ...s }));
 
 export function removeSlide(p: Project, i: number): Project {
   const items = slidesOf(p).items;

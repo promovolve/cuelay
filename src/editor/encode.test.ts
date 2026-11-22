@@ -10,11 +10,16 @@ class FailingEncoder {
   async flush() { this.init.error(new Error('the encoder broke')); throw new Error('Aborted due to close()'); }
   close() { this.state = 'closed'; }
 }
-class Canvas { constructor(public width: number, public height: number) {} getContext() { return { canvas: this, fillRect() {}, drawImage() {}, fillStyle: '' }; } }
+let fills: string[] = [], draws = 0;
+class Canvas {
+  constructor(public width: number, public height: number) {}
+  getContext() { return { canvas: this, fillStyle: '', fillRect() { fills.push(this.fillStyle); }, drawImage() { draws++; } }; }
+}
 const slides = { frame: { width: 1920, height: 1080 }, items: [{ src: 'a.png', seconds: 1 }] };
 const load = async () => ({ width: 10, height: 10, close() {} }) as unknown as ImageBitmap;
 
 beforeEach(() => {
+  fills = []; draws = 0;
   vi.stubGlobal('VideoEncoder', FailingEncoder);
   vi.stubGlobal('VideoFrame', class { close() {} });
   vi.stubGlobal('OffscreenCanvas', Canvas);
@@ -29,4 +34,14 @@ test('the encoder\'s own error is the one thrown, and the video is set at 6 Mbit
 test('a configure that throws is thrown', async () => {
   vi.stubGlobal('VideoEncoder', class extends FailingEncoder { configure() { throw new Error('not supported'); } });
   await expect(encodeSlides(slides, load)).rejects.toThrow('not supported');
+});
+
+test('each slide is filled with its colour; only pictures are loaded', async () => {
+  const pictured = vi.fn(load);
+  const two = { frame: { width: 1920, height: 1080 }, items: [{ color: '#ff0000', seconds: 1 }, { src: 'a.png', seconds: 1 }] };
+  await expect(encodeSlides(two, pictured)).rejects.toThrow('the encoder broke');
+  expect(fills).toEqual(['#ff0000', '#000000']);
+  expect(pictured).toHaveBeenCalledTimes(1);
+  expect(pictured).toHaveBeenCalledWith('a.png');
+  expect(draws).toBe(1);
 });

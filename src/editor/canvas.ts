@@ -312,7 +312,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
 
     // A slide show on the design frame shows the slide at the playhead: its video lags the slides until made again.
     const items = ui.frame === 'design' ? p.slides?.items ?? [] : [];
-    const picture = items.length ? items[slideAt(items, ui.time)].src : null;
+    const picture = items.length ? items[slideAt(items, ui.time)].src ?? null : null;
     if (picture === null) { slide?.remove(); slide = undefined; }
     else {
       slide ??= frame.insertBefore(Object.assign(document.createElement('img'), { className: 'cuelay-slide', alt: '' }), video);

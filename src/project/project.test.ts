@@ -154,4 +154,8 @@ test('slides survive save and open; bad ones are refused with their path', () =>
   expect(bad(s => { s.items = Array.from({ length: 51 }, () => s.items[0]); })).toThrow('slides.items');
   expect(bad(s => { s.items[0].src = 'file:///a.png'; })).toThrow('slides.items[0].src');
   expect(bad(s => { s.frame = { width: 640, height: 360 }; })).toThrow('slides.frame');
+  const blank = { ...slides, items: [{ color: '#ffffff', seconds: 8 }, { src: 'https://x.example/a.png', color: '#123abc', seconds: 3 }] };
+  expect(parseProject(serializeProject({ ...project(), slides: blank })).slides).toEqual(blank);
+  expect(bad(s => { s.items[0].color = 'red'; })).toThrow('slides.items[0].color');
+  expect(bad(s => { s.items[0].color = '#fff'; })).toThrow('slides.items[0].color');
 });
