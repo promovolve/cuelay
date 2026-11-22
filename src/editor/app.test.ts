@@ -1852,6 +1852,35 @@ describe('tags', () => {
         expect(app.store.version).toBe(0);
       });
 
+      test('with takeFile, a dropped image and video go to the host and are used as if chosen', async () => {
+        const takeFile = vi.fn(async (_f: File, k: 'video' | 'image') => (k === 'video' ? video : image));
+        mount({ chooseFile: async () => null, takeFile });
+        const drop = (f: File) => {
+          const e = new Event('drop', { bubbles: true, cancelable: true });
+          Object.defineProperties(e, { dataTransfer: { value: { types: ['Files'], files: [f], dropEffect: 'none' } }, clientX: { value: 0 }, clientY: { value: 0 } });
+          $('.canvas').dispatchEvent(e);
+        };
+        const png = new File(['x'], 'i.png', { type: 'image/png' });
+        drop(png);
+        await vi.waitFor(() => expect(app.store.state.creative.layers.some(l => l.content.kind === 'image' && l.content.src === image.url)).toBe(true));
+        expect(takeFile).toHaveBeenCalledWith(png, 'image');
+        expect(app.store.state.assets).toEqual({});
+        const mp4 = new File(['x'], 'v.mp4', { type: 'video/mp4' });
+        drop(mp4);
+        await vi.waitFor(() => expect(app.store.state.reference).toEqual(video));
+        expect(takeFile).toHaveBeenCalledWith(mp4, 'video');
+        expect(alert()).toBeUndefined();
+      });
+
+      test('with takeFile, a file it cannot take shows why and nothing changes', async () => {
+        mount({ chooseFile: async () => null, takeFile: async () => { throw new Error('upload failed'); } });
+        const e = new Event('drop', { bubbles: true, cancelable: true });
+        Object.defineProperties(e, { dataTransfer: { value: { types: ['Files'], files: [new File(['x'], 'i.png', { type: 'image/png' })], dropEffect: 'none' } }, clientX: { value: 0 }, clientY: { value: 0 } });
+        $('.canvas').dispatchEvent(e);
+        await vi.waitFor(() => expect(alert()).toBe('upload failed'));
+        expect(app.store.version).toBe(0);
+      });
+
       test('a chosen file without a usable address or size is refused, nothing changes', async () => {
         for (const [kind, c] of [['video', { ...video, url: 'blob:https://x/1' }], ['video', { ...video, duration: NaN }], ['image', { ...image, url: 'javascript:alert(1)' }]] as const) {
           mount({ chooseFile: async () => c });

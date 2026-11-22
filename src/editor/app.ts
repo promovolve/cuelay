@@ -67,9 +67,12 @@ export type AppDeps = {
   /**
    * The host's own file chooser, instead of the file dialog and the URL fields: `Pick a video file…`, the add-image button and an
    * image layer's Replace call it, and its `url` is the video's or the layer's address (no bytes are kept in the project). Resolves
-   * `null` when nothing was chosen (nothing changes); a rejection shows its message. Dropped images and videos are then refused.
+   * `null` when nothing was chosen (nothing changes); a rejection shows its message. Dropped images and videos are then refused,
+   * unless the host also has `takeFile`.
    */
   chooseFile?: (kind: 'video' | 'image') => Promise<Chosen | null>;
+  /** With `chooseFile`: stores an image or video dropped on the canvas (in the host's library) and returns it as if chosen. */
+  takeFile?: (file: File, kind: 'video' | 'image') => Promise<Chosen>;
   /** `false` hides the Tags list and panel: no tag is in view or in the export (the project keeps any it has). Default `true`. */
   tags?: boolean;
   /**
@@ -519,7 +522,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   async function dropFiles(files: File[], at: { clientX: number; clientY: number }): Promise<void> {
     const [file] = files;
     if (pendingReview || !file) return; // the page behind the review takes nothing
-    if (deps.chooseFile && !/\.cuelay$/i.test(file.name)) throw new Error('Use the Video menu or the image button to add files.');
+    const take = deps.chooseFile && deps.takeFile;
+    if (deps.chooseFile && !take && !/\.cuelay$/i.test(file.name)) throw new Error('Use the Video menu or the image button to add files.');
     // A value typed but not yet committed: a drag from outside takes no focus, so blur it to fire its change.
     const active = document.activeElement;
     if (active instanceof HTMLElement && root.contains(active)) active.blur();
@@ -530,9 +534,14 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       if (/\.cuelay$/i.test(file.name)) await openFile(file);
       else if (IMAGE_EXT[file.type]) {
         if (ui.frame !== 'design') throw new Error('Switch the frame to Design to drop an image.');
+        if (take) {
+          const c = await take(file, 'image');
+          usable(c, false);
+          return placeImage({ path: c.url, width: c.width, height: c.height }, canvas?.toFrame(at.clientX, at.clientY), say(), false);
+        }
         const image = await imageFrom(file);
         return placeImage(image, canvas?.toFrame(at.clientX, at.clientY), say(image.notice));
-      } else if (file.type.startsWith('video/')) await referenceFromFile(file);
+      } else if (file.type.startsWith('video/')) await (take ? referChosen(await take(file, 'video')) : referenceFromFile(file));
       else throw new Error(`${file.name}: drop an image (PNG, JPEG, WebP or SVG), a video or a .cuelay file.`);
     } catch (e) {
       throw new Error(say(e instanceof Error ? e.message : String(e)));
@@ -561,13 +570,15 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   async function referenceFile(): Promise<void> {
     if (deps.chooseFile) {
       const c = await deps.chooseFile('video');
-      if (!c) return;
-      if (c.duration === undefined) throw new Error(`${c.name}: the video's length is unknown`);
-      usable(c, true);
-      return refer({ name: c.name, url: c.url, width: c.width, height: c.height, duration: c.duration });
+      return c ? referChosen(c) : undefined;
     }
     const file = await pickFile('video/mp4,video/webm,video/*');
     if (file) await referenceFromFile(file);
+  }
+  function referChosen(c: Chosen): void {
+    if (c.duration === undefined) throw new Error(`${c.name}: the video's length is unknown`);
+    usable(c, true);
+    refer({ name: c.name, url: c.url, width: c.width, height: c.height, duration: c.duration });
   }
   async function referenceFromFile(file: File): Promise<void> {
     const url = URL.createObjectURL(file);
