@@ -1818,6 +1818,23 @@ describe('tags', () => {
         expect(app.store.state.assets).toEqual({});
       });
 
+      test('an image chosen for a layer deleted meanwhile changes nothing', async () => {
+        let chosen!: (c: typeof image) => void;
+        const chooseFile = vi.fn(() => new Promise<typeof image>(r => { chosen = r; }));
+        mount({ chooseFile });
+        app.store.commit(p => addLayer(p, 'image').project);
+        $('[data-layer]').click();
+        await vi.waitFor(() => expect(root.querySelector('[data-action="replace-image"]')).not.toBeNull());
+        click('replace-image');
+        await vi.waitFor(() => expect(chooseFile).toHaveBeenCalled());
+        click('undo'); // the layer is gone
+        const before = app.store.state;
+        chosen(image);
+        await new Promise(r => setTimeout(r, 0));
+        expect(app.store.state).toBe(before);
+        expect(app.store.canRedo).toBe(true);
+      });
+
       test('a chosen image replaces an image layer\'s src', async () => {
         mount({ chooseFile: async () => ({ ...image, url: 'https://cdn.example/j.png' }) });
         app.store.commit(p => addLayer(p, 'image').project);
@@ -2216,6 +2233,32 @@ describe('slide shows', () => {
     expect(slides().items[0]).toEqual({ seconds: 8 });
     expect(backdrop().style.backgroundColor).toBe('#000000');
     expect($<HTMLInputElement>('[data-slide="0"] [data-field="slide-color"]').value).toBe('#000000');
+  });
+
+  test('a picture chosen after the slides changed goes to the slide that was clicked, or nowhere when it is gone', async () => {
+    let chosen!: (c: { url: string; name: string; width: number; height: number }) => void;
+    const chooseFile = vi.fn(() => new Promise<{ url: string; name: string; width: number; height: number }>(r => { chosen = r; }));
+    const pic = { url: pics[0], name: 'p.png', width: 800, height: 600 };
+    host({ chooseFile });
+    await start();
+    click('add-slide');
+    click('add-slide');
+    change('[data-slide="1"] [data-field="slide-seconds"]', '3');
+    // The first slide is removed while the library is open for the second: the picture follows the slide.
+    $('[data-slide="1"] [data-action="slide-picture"]').click();
+    $('[data-slide="0"] [data-action="slide-remove"]').click();
+    chosen(pic);
+    await vi.waitFor(() => expect(slides().items).toEqual([{ src: pics[0], color: '#ffffff', seconds: 3 }]));
+    // The slide itself is undone away while the library is open: nothing changes, and the redo is still there.
+    click('add-slide');
+    $('[data-slide="1"] [data-action="slide-picture"]').click();
+    await vi.waitFor(() => expect(chooseFile).toHaveBeenCalledTimes(2));
+    click('undo');
+    const before = app.store.state;
+    chosen(pic);
+    await new Promise(r => setTimeout(r, 0));
+    expect(app.store.state).toBe(before);
+    expect(app.store.canRedo).toBe(true);
   });
 
   test('an SVG is refused as a slide', async () => {

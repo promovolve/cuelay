@@ -319,13 +319,19 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   /** The slide show's frame, and the creative's with it: layers are placed on the frame the video will have. */
   const slideFrame = (frame: { width: number; height: number }): void =>
     store.commit(p => ({ ...setSlidesFrame(p, frame), creative: { ...p.creative, frame: { ...frame } } }));
-  /** Slide `i`'s background picture, from the host's chooser. */
+  /**
+   * Slide `i`'s background picture, from the host's chooser. The project may change while the chooser is open
+   * (an undo, a slide removed or moved): the picture goes to the slide that was clicked, wherever it is now, and
+   * nowhere when it is gone. Slides have no ids, so a slide itself changed meanwhile counts as gone.
+   */
   async function pickSlidePicture(i: number): Promise<void> {
+    const slide = store.state.slides?.items[i];
     const c = await deps.chooseFile!('image');
     if (!c) return;
     if ([c.name, c.url.split(/[?#]/)[0]].some(n => /\.svg$/i.test(n))) throw new Error('Use a PNG, JPEG or WebP picture for a slide.');
     usable(c, false);
-    store.commit(p => setSlidePicture(p, i, c.url));
+    const now = slide ? store.state.slides?.items.indexOf(slide) ?? -1 : -1;
+    if (now >= 0) store.commit(p => setSlidePicture(p, now, c.url));
   }
   /** The slide at the playhead: new layers show for its seconds. */
   function currentSlide(p: Project): { in: number; out: number } | undefined {
@@ -560,14 +566,16 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     notify(say());
   }
   async function replaceImage(id: string): Promise<void> {
+    // The layer may be deleted or undone away while the chooser is open: then nothing changes.
+    const there = (): boolean => store.state.creative.layers.some(l => l.id === id && l.content.kind === 'image');
     if (deps.chooseFile) {
       const c = await deps.chooseFile('image');
       if (c) usable(c, false);
-      if (c) store.commit(p => updateLayer(p, id, l => (l.content.kind === 'image' ? { ...l, content: { ...l.content, src: c.url } } : l)));
+      if (c && there()) store.commit(p => updateLayer(p, id, l => (l.content.kind === 'image' ? { ...l, content: { ...l.content, src: c.url } } : l)));
       return;
     }
     const image = await pickImage();
-    if (!image) return;
+    if (!image || !there()) return;
     store.commit(p => updateLayer(addAsset(p, image.path, image.bytes), id, l => (l.content.kind === 'image' ? { ...l, content: { ...l.content, src: image.path } } : l)));
     notify(image.notice);
   }
