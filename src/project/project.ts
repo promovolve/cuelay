@@ -125,8 +125,10 @@ function reference(v: unknown): ReferenceVideo | null {
     name: str(r.name, 'reference.name'), width: pos(r.width, 'reference.width'),
     height: pos(r.height, 'reference.height'), duration: pos(r.duration, 'reference.duration'),
   };
-  if (r.url !== undefined) out.url = isHttpUrl(r.url) ? r.url : fail('reference.url', 'must be an http(s) URL');
-  return out;
+  if (r.url === undefined) return out;
+  // The url after the name, where the editor writes it: a project opened and saved unchanged is the same text.
+  const { name, ...size } = out;
+  return { name, url: isHttpUrl(r.url) ? r.url : fail('reference.url', 'must be an http(s) URL'), ...size };
 }
 
 function slides(v: unknown): Slides {
@@ -140,10 +142,11 @@ function slides(v: unknown): Slides {
     const at = `slides.items[${i}]`, it = obj(raw, at);
     const seconds = it.seconds as number;
     if (typeof seconds !== 'number' || !Number.isInteger(seconds) || seconds < 1 || seconds > 30) fail(`${at}.seconds`, 'must be a whole number from 1 to 30');
-    const out: Slide = { seconds };
+    // Keys in the order the editor writes them (src, color, seconds): a project opened and saved unchanged is the same text.
+    const out: Partial<Slide> = {};
     if (it.src !== undefined) out.src = isHttpUrl(it.src) ? it.src : fail(`${at}.src`, 'must be an http(s) URL');
     if (it.color !== undefined) out.color = typeof it.color === 'string' && /^#[0-9a-f]{6}$/i.test(it.color) ? it.color : fail(`${at}.color`, 'must be a colour like #ffffff');
-    return out;
+    return { ...out, seconds };
   });
   const out: Slides = { frame: { ...frame }, items };
   if (s.rendered !== undefined) out.rendered = str(s.rendered, 'slides.rendered');

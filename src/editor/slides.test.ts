@@ -1,5 +1,5 @@
 import { addSlide, frameSchedule, moveSlide, removeSlide, setSlideColor, setSlidePicture, setSlideSeconds, setSlidesFrame, slideColor, slideSpans, slidesKey } from './slides';
-import { emptyProject, type Project } from '../project/project';
+import { emptyProject, parseProject, serializeProject, type Project } from '../project/project';
 import type { Layer } from '../creative/creative';
 
 const a = 'https://x.example/a.png', b = 'https://x.example/b.png';
@@ -68,4 +68,13 @@ test('blank slides, their colour and picture', () => {
   // a slide show saved before colours: the same key as then, so its video stays current
   const old = { frame: { width: 1920, height: 1080 }, items: [{ src: a, seconds: 8 }] };
   expect(slidesKey(old)).toBe(JSON.stringify({ frame: { width: 1920, height: 1080 }, items: [{ src: a, seconds: 8 }] }));
+});
+
+test('a slide show the editor made opens to the same text it was saved as', () => {
+  let p = addSlide(addSlide(addSlide(emptyProject()) as Project, a) as Project) as Project; // blank, picture, blank
+  p = setSlideSeconds(setSlideColor(setSlidePicture(p, 0, b), 1, '#123abc'), 2, 9) as Project;
+  // A slide saved before slides had colours, given one now.
+  p = setSlideColor({ ...p, slides: { ...p.slides!, items: [...p.slides!.items, { src: a, seconds: 4 }] } }, 3, '#000000');
+  const text = serializeProject(p);
+  expect(serializeProject(parseProject(text))).toBe(text);
 });

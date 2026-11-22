@@ -2022,6 +2022,16 @@ describe('slide shows', () => {
     expect(uploadVideo).toHaveBeenCalledTimes(1);
   });
 
+  test('a saved slide show opens to the same text: a host that skips an unchanged save sends nothing', async () => {
+    const { save } = host();
+    await twoSlides();
+    click('add-text');
+    click('save');
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    const text = (save.mock.calls[0] as unknown[])[1] as string;
+    expect(serializeProject(parseProject(text))).toBe(text);
+  });
+
   test('while the video is made, Save, Preview and Export are disabled and the status says so', async () => {
     let done!: (b: Uint8Array) => void;
     const { save } = host({ encodeSlides: () => new Promise(r => { done = r; }), exportTo: { label: 'Go', baseUrl: 'https://cdn.example/c/', run: async () => {} } });

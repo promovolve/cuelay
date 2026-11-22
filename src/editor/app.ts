@@ -612,7 +612,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     } catch (e) {
       throw new Error(`${url}: ${e instanceof Error ? e.message : e}`);
     }
-    refer({ name: decodeURIComponent(new URL(url).pathname.split('/').pop() || url), ...size, url });
+    refer({ name: decodeURIComponent(new URL(url).pathname.split('/').pop() || url), url, ...size });
   }
 
   /**

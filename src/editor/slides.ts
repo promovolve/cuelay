@@ -72,7 +72,7 @@ const setItem = (p: Project, i: number, f: (s: Slide) => Slide): Project => {
   const s = slidesOf(p);
   return s.items[i] ? { ...p, slides: { ...s, items: s.items.map((it, k) => (k === i ? f(it) : it)) } } : p;
 };
-export const setSlideColor = (p: Project, i: number, color: string): Project => setItem(p, i, s => ({ ...s, color }));
+export const setSlideColor = (p: Project, i: number, color: string): Project => setItem(p, i, ({ seconds, ...s }) => ({ ...s, color, seconds })); // seconds last, as the file has it
 /** `null` takes the picture away. */
 export const setSlidePicture = (p: Project, i: number, src: string | null): Project =>
   setItem(p, i, ({ src: _, ...s }) => (src === null ? s : { src, ...s }));
