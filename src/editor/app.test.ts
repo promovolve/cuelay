@@ -2098,6 +2098,22 @@ describe('slide shows', () => {
     expect(offered()).toBe(false);
   });
 
+  test("Play in a slide show's last second plays from the start: its video is a frame a second, and ends at once when started in its last", async () => {
+    host();
+    await twoSlides();
+    const from = async (t: number) => {
+      seek(t);
+      click('preview');
+      await vi.waitFor(() => expect(app.ui().preview).toBe(true));
+      const at = $<HTMLVideoElement>('.canvas .cuelay-preview video').currentTime;
+      click('preview');
+      return at;
+    };
+    expect(await from(14)).toBe(14);
+    expect(await from(15)).toBe(0); // e.g. the playhead left at the end, then a slide given one more second
+    expect(await from(15.3)).toBe(0);
+  });
+
   test('Preview renders first when the slides changed', async () => {
     const { encodeSlides, uploadVideo } = host();
     await twoSlides();

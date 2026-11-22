@@ -253,8 +253,10 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     if (ui.preview) { stopPreview(); return draw(); }
     if (videoUrl() === null) return;
     setUi({ preview: true }); // drawn first: the canvas column is the preview's now
-    // From the playhead; from the start when it is at the end (where the last preview left it).
-    playPreview(ui.time < store.state.creative.duration - 0.5 ? ui.time : 0);
+    // From the playhead; from the start when it is at the end (where the last preview left it). A slide show's
+    // video is a frame a second, and Chrome ends it at once when it starts in its last frame: its end is a whole second.
+    const end = store.state.creative.duration - (store.state.slides ? 1 : 0.5);
+    playPreview(ui.time < end ? ui.time : 0);
   }
   /**
    * The playhead placed on the ruler while the preview runs: the player stops following the video while a press
