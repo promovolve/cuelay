@@ -10,7 +10,7 @@ import { isHttpUrl } from '../protocol/messages';
 import { bandsOf, hasPlace } from '../creative/bands';
 import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, placeInBand, scanClash, setBox, setLayout, setMemberScan, setOrientation, setPlacement, updateEvent, updateLayer } from './actions';
 import { follows, whereOf } from '../creative/orientation';
-import { SHAPE_NAMES } from './canvas';
+import { PLACE_NAMES, SHAPE_NAMES } from './canvas';
 import type { Ui } from './app';
 import { panelOf, wholeGroup } from './groups';
 import type { PanelEvents } from './layers-panel';
@@ -94,8 +94,8 @@ function color(name: string, label: string, value: string, apply: (v: string) =>
     <input type="color" data-field=${name} .value=${live(hex(value))} @input=${pick} @change=${pick}></label>`;
 }
 
-const PLACEMENT_NAMES: Record<Placement, string> = { screen: 'Screens only', web: 'Web only' };
-const PLACEMENTS: Options = [['', 'Both'], ['screen', PLACEMENT_NAMES.screen], ['web', PLACEMENT_NAMES.web]];
+// Built on use: canvas.ts, where the names live, is still loading when this module first runs.
+const placements = (): Options => [['', 'Both'], ['screen', PLACE_NAMES.screen], ['web', PLACE_NAMES.web]];
 const SHAPES: Options = [['', 'Both'], ['landscape', 'Landscape only'], ['portrait', 'Portrait only']];
 /**
  * Which players a layer or event is for, or, for what follows something (a bound layer, a band's content,
@@ -105,8 +105,8 @@ function shownIn(p: Project, x: Layer | PlayerEvent, on: PanelEvents): TemplateR
   const f = follows(p.creative, x);
   if (f || ('type' in x && x.type === 'scanned')) {
     const { orientation, placement } = whereOf(p.creative, x);
-    const where = [orientation && SHAPE_NAMES[orientation], placement && PLACEMENT_NAMES[placement].toLowerCase()].filter(Boolean).join(', ');
-    return html`<p class="props-hint" data-field="orientation-follows">Follows ${f ? ('box' in f ? f.name : eventName(f)) : 'its QR code'}: ${where || 'both shapes'}</p>`;
+    const where = [orientation && SHAPE_NAMES[orientation], placement && PLACE_NAMES[placement].toLowerCase()].filter(Boolean).join(', ');
+    return html`<p class="props-hint" data-field="orientation-follows">Follows ${f ? ('box' in f ? f.name : eventName(f)) : 'its QR code'}: ${where || 'everywhere'}</p>`;
   }
   const pick = (set: typeof setOrientation | typeof setPlacement) => (v: string): string | void => {
     const r = set(p, x.id, (v || undefined) as never);
@@ -114,7 +114,7 @@ function shownIn(p: Project, x: Layer | PlayerEvent, on: PanelEvents): TemplateR
     on.commit(() => r);
   };
   return html`${select('orientation', 'Shown in', ('orientation' in x && x.orientation) || '', SHAPES, pick(setOrientation))}
-    ${select('placement', 'Shown on', ('placement' in x && x.placement) || '', PLACEMENTS, pick(setPlacement))}`;
+    ${select('placement', 'Shown on', ('placement' in x && x.placement) || '', placements(), pick(setPlacement))}`;
 }
 
 /** Section titles folded shut. Kept by title for the session, so a section stays folded from layer to layer. */
@@ -163,6 +163,7 @@ function memberScan(p: Project, l: Layer, on: PanelEvents): TemplateResult {
   return section('Member scan', html`
     <label class="field check"><input type="checkbox" data-field="member-scan" .checked=${live(!!mine)} @change=${turn}>
       <span>Show a reply when a member scans</span></label>
+    ${whereOf(p.creative, l).placement === 'web' ? html`<p class="props-hint">Member scans come from store screens; this QR code is Web only, so no scan reaches it.</p>` : nothing}
     ${mine ? html`
       ${number('scan-duration', 'Shows for (s)', mine.duration, { min: 0.1, step: 0.1 }, n => {
         const r = updateEvent(p, mine.id, x => (x.type === 'scanned' ? { ...x, duration: n } : x));

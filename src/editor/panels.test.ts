@@ -1199,6 +1199,17 @@ describe('Shown on', () => {
   });
 });
 
+describe('member scan on a Web-only QR code', () => {
+  test('says no scan reaches it', () => {
+    const p = setPlacement(addLayer(three(), 'qr').project, 'qr-4', 'web');
+    if ('error' in p) throw new Error(p.error);
+    mount(p, ['qr-4']);
+    expect(root.textContent).toContain('Member scans come from store screens; this QR code is Web only, so no scan reaches it.');
+    mount(addLayer(three(), 'qr').project, ['qr-4']);
+    expect(root.textContent).not.toContain('no scan reaches it');
+  });
+});
+
 describe('member scans, one per shape (final review)', () => {
   const ok = <T,>(r: T | { error: string }): T => { if (r && typeof r === 'object' && 'error' in r) throw new Error(r.error); return r as T; };
   const scans = () => store.state.creative.events.filter(e => e.type === 'scanned');

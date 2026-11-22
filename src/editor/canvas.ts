@@ -347,10 +347,11 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
 
     const selected = editing() ? p.creative.layers.filter(l => ui.selection.includes(l.id)) : [];
     const ghosts = new Set(selected.filter(l => !visible(l)).map(l => l.id));
-    /** What a selected layer's outline says: when it shows, if not now, and the one shape it is for. */
+    /** What a selected layer's outline says: when it shows, if not now, and the one shape and placement it is for. */
     const note = (l: Layer): string => {
       const shape = l.band ? undefined : shapeOf(p.creative, l); // a squeezeback's panels: their shrink's badge says it, once
-      return [ghosts.has(l.id) ? shownWhen(l) : '', shape ? SHAPE_NAMES[shape] : ''].filter(Boolean).join(' · ');
+      const place = whereOf(p.creative, l).placement;
+      return [ghosts.has(l.id) ? shownWhen(l) : '', shape ? SHAPE_NAMES[shape] : '', place ? PLACE_NAMES[place] : ''].filter(Boolean).join(' · ');
     };
     const typed = editing() ? p.creative.layers.find(l => l.id === typing) : undefined;
     const words = typed?.content.kind === 'text' ? typed.content : undefined;

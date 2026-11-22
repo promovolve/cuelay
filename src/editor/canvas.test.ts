@@ -900,6 +900,18 @@ describe('landscape and portrait', () => {
     mount(q);
     at(6, { frame: 'vertical', place: 'screen' });
     expect(ids()).toEqual(['text-2']);
+    // Both axes: a landscape, screens-only layer is dropped by the frame's shape alone, and drawn when both fit.
+    const r = setOrientation(placed(project(), 'text-2', 'screen'), 'text-2', 'landscape') as Project;
+    mount(r);
+    at(6, { frame: 'vertical', place: 'screen' });
+    expect(ids()).not.toContain('text-2');
+    at(6, { frame: 'large', place: 'screen' });
+    expect(ids()).toContain('text-2');
+  });
+
+  test('a selected layer for screens or the web only says so on the canvas', () => {
+    mount(placed(project(), 'text-2', 'screen'), { selection: ['text-2'] });
+    expect(host.querySelector('[data-selected="text-2"] .cuelay-when')?.textContent).toContain('Screens only');
   });
 
   test('on Design, a selected layer for one shape says so', () => {

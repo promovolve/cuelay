@@ -793,7 +793,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             <option value="design" ?selected=${ui.frame === 'design'} .selected=${ui.frame === 'design'}>Design ${p.creative.frame.width}×${p.creative.frame.height}</option>
             ${Object.entries(FRAME_SIZES).map(([k, s]) => html`<option value=${k} ?selected=${ui.frame === k} .selected=${ui.frame === k}>${s.label} ${s.width}×${s.height}</option>`)}
           </select>
-          <select data-field="place" aria-label="Preview as" title="See the design on screens or on the web" @change=${(e: Event) => { setUi({ place: value(e) as Placement || undefined }); seekPreview(true); }}>
+          <select data-field="place" aria-label="Preview as" title="See the ad on a store screen or on the web; Preview plays as the web unless Screen is chosen" @change=${(e: Event) => { setUi({ place: value(e) as Placement || undefined }); seekPreview(true); }}>
             <option value="" ?selected=${!ui.place} .selected=${!ui.place}>Screens and web</option>
             <option value="screen" ?selected=${ui.place === 'screen'} .selected=${ui.place === 'screen'}>Screen</option>
             <option value="web" ?selected=${ui.place === 'web'} .selected=${ui.place === 'web'}>Web</option>
