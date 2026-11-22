@@ -165,3 +165,30 @@ test('cuelay-video plays src', async () => {
   await flush();
   expect(playing()).toBe('https://cdn.example/ads/x/cafe.mp4');
 });
+
+test('a video with no sound is not offered sound: the badge shows once the browser reports an audio track', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ video: 'cafe.mp4', creative: fixture(), adParameters: '{}' }))));
+  el.setAttribute('src', 'https://cdn.example/ads/x/ad.json');
+  document.body.append(el);
+  await flush();
+  const badge = () => el.shadowRoot!.querySelector('.sound');
+  const loaded = (audio: object) => { Object.assign(video(), audio); video().dispatchEvent(new Event('loadeddata')); };
+  loaded({ webkitAudioDecodedByteCount: 0 }); // Chrome: a slide show's video, which has no audio track
+  expect(badge()).toBeNull();
+  loaded({ webkitAudioDecodedByteCount: undefined, mozHasAudio: false }); // Firefox
+  expect(badge()).toBeNull();
+  loaded({ mozHasAudio: undefined, audioTracks: { length: 0 } }); // Safari
+  expect(badge()).toBeNull();
+  Object.assign(video(), { audioTracks: undefined, webkitAudioDecodedByteCount: 2482 });
+  video().dispatchEvent(new Event('timeupdate')); // sound that decoded only after the first frame
+  expect(badge()!.textContent).toBe('🔇 Tap for sound');
+});
+
+test('a browser that does not say whether a video has sound still offers it', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ video: 'cafe.mp4', creative: fixture(), adParameters: '{}' }))));
+  el.setAttribute('src', 'https://cdn.example/ads/x/ad.json');
+  document.body.append(el);
+  await flush();
+  video().dispatchEvent(new Event('loadeddata'));
+  expect(el.shadowRoot!.querySelector('.sound')).not.toBeNull();
+});

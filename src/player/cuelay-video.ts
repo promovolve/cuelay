@@ -53,6 +53,12 @@ const VIEW_RATIO = 0.5;
 const VIEW_SECONDS = 2;
 const STALL_S = 15; // a loop skips a video that has not moved for this long while it should play
 
+/** Whether a loaded video has sound, as its browser tells it (Firefox, Safari, Chrome in turn); one that doesn't say counts as having it. */
+function hasSound(video: HTMLVideoElement): boolean {
+  const v = video as HTMLVideoElement & { mozHasAudio?: boolean; audioTracks?: { length: number }; webkitAudioDecodedByteCount?: number };
+  return v.mozHasAudio ?? (v.audioTracks ? v.audioTracks.length > 0 : (v.webkitAudioDecodedByteCount ?? 1) > 0);
+}
+
 class CuelayVideo extends HTMLElement {
   private stop: (() => void) | undefined;
   /** The page's values for the creative's {variables}, over the tag's own (its defaults, e.g. for a signed-out
@@ -149,8 +155,7 @@ class CuelayVideo extends HTMLElement {
     video.preload = 'auto';
     const root = box.appendChild(document.createElement('div'));
     root.className = 'overlay';
-    const sound = document.createElement('button');
-    if (!loop) box.appendChild(sound);
+    const sound = document.createElement('button'); // put up by `offerSound`, once the video is known to have sound
     sound.className = 'sound';
     sound.textContent = '🔇 Tap for sound';
 
@@ -205,6 +210,10 @@ class CuelayVideo extends HTMLElement {
     });
 
     sound.onclick = () => { soundOn = true; video.muted = false; sound.remove(); this.beacon('unmute'); };
+    // Not on a video without sound (a slide show's). Asked again as it plays: sound may decode after the first frame.
+    const offerSound = () => { if (!loop && !soundOn && !sound.isConnected && hasSound(video)) box.appendChild(sound); };
+    video.addEventListener('loadeddata', offerSound);
+    video.addEventListener('timeupdate', offerSound);
     if (loop) video.addEventListener('error', () => { if (!over) { over = true; loop.onError('the video did not load'); } });
     video.addEventListener('timeupdate', () => player.timeupdate(video.currentTime));
     video.addEventListener('play', () => player.notify('Media:play'));
