@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import '../qr/main';
 import { mountApp, type AppDeps } from './app';
-import { addLayer, addTag } from './actions';
+import { addLayer, addTag, setPlacement } from './actions';
 import { tagClickThrough } from '../vast/tag';
 import { readZip } from '../export/zip-fixture';
 import type { Subset } from '../fonts/subset';
@@ -2111,4 +2111,31 @@ describe('slide shows', () => {
     click('add-qr');
     expect(layers()[1].timing).toEqual({ in: 8, out: 16 });
   });
+});
+
+test('the place switch dims what is for the other place, marks it, and starts the preview as a screen or the web', async () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }) });
+  expect([...$<HTMLSelectElement>('[data-field="place"]').options].map(o => [o.value, o.textContent])).toEqual([['', 'Screens and web'], ['screen', 'Screen'], ['web', 'Web']]);
+  click('add-box');
+  click('add-text');
+  app.store.commit(p => { const a = setPlacement(p, 'box-1', 'web'); if ('error' in a) throw new Error(a.error); const b = setPlacement(a, 'text-2', 'screen'); if ('error' in b) throw new Error(b.error); return b; });
+  const other = (sel: string) => $(sel).hasAttribute('data-other-shape');
+  const rows = () => [other('[data-layer="box-1"]'), other('[data-layer="text-2"]')];
+  const tl = () => [other('[data-row="box-1"]'), other('[data-row="text-2"]')];
+  expect([rows(), tl()]).toEqual([[false, false], [false, false]]);
+  expect([$('[data-layer="box-1"] .shape-badge').title, $('[data-row="text-2"] .shape-badge').title]).toEqual(['Web only', 'Screens only']);
+  change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
+  await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
+  change('[data-field="place"]', 'screen');
+  expect([rows(), tl()]).toEqual([[true, false], [true, false]]);
+  click('preview');
+  await vi.waitFor(() => expect($('.canvas .cuelay-preview [data-layer="text-2"]')).not.toBeNull());
+  expect($('.canvas .cuelay-preview [data-layer="box-1"]')).toBeNull();
+  change('[data-field="place"]', 'web');
+  expect([rows(), tl()]).toEqual([[false, true], [false, true]]);
+  await vi.waitFor(() => expect($('.canvas .cuelay-preview [data-layer="box-1"]')).not.toBeNull());
+  expect($('.canvas .cuelay-preview [data-layer="text-2"]')).toBeNull();
+  vi.restoreAllMocks();
 });

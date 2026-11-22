@@ -12,7 +12,7 @@ import { isHttpUrl } from '../protocol/messages';
 import { assetProblem, cleanProject, cleanSvg } from '../project/assets';
 import { emptyProject, MAX_SLIDES, parseProject, serializeProject, SLIDE_FRAMES, type Project, type ReferenceVideo, type Slides } from '../project/project';
 import { trustReport, type TrustReport } from '../project/trust';
-import type { Content, PlayerEvent } from '../creative/creative';
+import type { Content, Placement, PlayerEvent } from '../creative/creative';
 import { FetchError, snapshot as takeSnapshot, type Snapshot } from '../vast/snapshot';
 import { tagAdParameters } from '../vast/write';
 import { adParameters } from '../project/ad';
@@ -39,7 +39,7 @@ export type FrameSize = 'design' | 'small' | 'large' | 'fullscreen' | 'vertical'
  * selected, or an event is, or a tag is, never two of them.
  */
 /** `thanks`: the selected card shows its thank-you on the canvas (until the selection changes). */
-export type Ui = { selection: string[]; time: number; frame: FrameSize; event?: string; tag?: string; preview?: boolean; error?: string; thanks?: boolean };
+export type Ui = { selection: string[]; time: number; frame: FrameSize; place?: Placement; event?: string; tag?: string; preview?: boolean; error?: string; thanks?: boolean };
 /** Stand-ins for the browser's dialogs and video element, for tests. */
 export type AppDeps = {
   download?: (name: string, data: string | Uint8Array, type?: string) => void;
@@ -279,6 +279,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       time: t => setUi({ time: Math.min(t, store.state.creative.duration) }),
       ended: () => { stopPreview(); draw(); }, // as if Stop was pressed: the playhead stays at the end
       start,
+      placement: ui.place, // the preview's switch: a screen's player can't open links
       size: ui.frame === 'design' ? undefined : FRAME_SIZES[ui.frame], // a player of the size chosen
     });
     preview.refuse(refusing);
@@ -791,6 +792,11 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
           <select data-field="frame" aria-label="Frame size" title="See the design in a player of another size" @change=${(e: Event) => { setUi({ frame: value(e) as FrameSize }); seekPreview(true); }}>
             <option value="design" ?selected=${ui.frame === 'design'} .selected=${ui.frame === 'design'}>Design ${p.creative.frame.width}×${p.creative.frame.height}</option>
             ${Object.entries(FRAME_SIZES).map(([k, s]) => html`<option value=${k} ?selected=${ui.frame === k} .selected=${ui.frame === k}>${s.label} ${s.width}×${s.height}</option>`)}
+          </select>
+          <select data-field="place" aria-label="Preview as" title="See the design on screens or on the web" @change=${(e: Event) => { setUi({ place: value(e) as Placement || undefined }); seekPreview(true); }}>
+            <option value="" ?selected=${!ui.place} .selected=${!ui.place}>Screens and web</option>
+            <option value="screen" ?selected=${ui.place === 'screen'} .selected=${ui.place === 'screen'}>Screen</option>
+            <option value="web" ?selected=${ui.place === 'web'} .selected=${ui.place === 'web'}>Web</option>
           </select>
         </div>
         <div class="group">

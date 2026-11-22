@@ -2,8 +2,9 @@
 // by the runtime's Stage (one render path); this file adds the backdrop, the selection overlay and the
 // pointer gestures. A gesture is one undo step: the first move commits, the rest replace.
 import { html, nothing, render } from 'lit-html';
-import type { Box, Corner, Creative, Layer, Orientation, PlayerEvent } from '../creative/creative';
-import { forOrientation, playerShape, shapeOf } from '../creative/orientation';
+import type { Box, Corner, Creative, Layer, Orientation, Placement, PlayerEvent } from '../creative/creative';
+import { forPlayer, playerShape, shapeOf, whereOf } from '../creative/orientation';
+import type { Where } from '../creative/orientation';
 import { hasPlace } from '../creative/bands';
 import { fontFile, type CuratedFont } from '../fonts/catalogue';
 import { usedFonts } from '../fonts/export-fonts';
@@ -29,6 +30,14 @@ export const FRAME_SIZES: Record<Exclude<FrameSize, 'design'>, { width: number; 
 
 /** Which viewer the canvas shows at a frame size: undefined on Design, which shows everything to edit. */
 export const viewShape = (frame: FrameSize): Orientation | undefined => (frame === 'design' ? undefined : playerShape(FRAME_SIZES[frame]));
+/** Which viewer the editor shows: the frame size's shape and the place switch's placement (absent: both). */
+export const viewer = (ui: Pick<Ui, 'frame' | 'place'>): Where => ({ orientation: viewShape(ui.frame), placement: ui.place });
+/** How a placement is named, and its glyph. */
+export const PLACE_NAMES: Record<Placement, string> = { screen: 'Screens only', web: 'Web only' };
+/** A layer's or event's one placement, as a glyph beside the shape's; its words on hover. */
+export const placeBadge = (place: Placement | undefined) => (place
+  ? html`<span class="shape-badge" role="img" title=${PLACE_NAMES[place]} aria-label=${PLACE_NAMES[place]}>${place === 'screen' ? '▣' : '◎'}</span>`
+  : nothing);
 /** How a shape is named on the canvas, in the panels and on the timeline. */
 export const SHAPE_NAMES: Record<Orientation, string> = { landscape: 'Landscape only', portrait: 'Portrait only' };
 /** A layer's or event's one shape, as a glyph (the timeline's label column is narrow); its words on hover. */
@@ -154,7 +163,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   let drawn: Creative | undefined;
   let drawnHidden: string[] | undefined;
   let drawnClick: string | undefined;
-  let drawnViewer: Orientation | undefined;
+  let drawnViewer: string | undefined;
   let scale = 1;
   /** Zoomed or panned; fitted to the canvas when not. Editor-only, never saved; a new frame size fits again. */
   let view: View | undefined;
@@ -320,16 +329,16 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     const tag = tagInView(o.forTags?.(p) ?? p, ui);
     const clickThrough = tag ? tagClickThrough(tag) : p.clickThrough; // as the preview: the tag's, else the ad's
     // Another frame size shows one viewer's ad: what is for the other shape is not drawn, nor played.
-    const viewer = viewShape(ui.frame);
+    const seen = viewer(ui);
     const shipped = shippedCreative(p); // hidden layers are not drawn
-    const shown = viewer ? forOrientation(shipped, viewer) : shipped;
-    if (drawn !== p.creative || drawnHidden !== p.hidden || drawnClick !== clickThrough || drawnViewer !== viewer) {
+    const shown = forPlayer(shipped, seen);
+    if (drawn !== p.creative || drawnHidden !== p.hidden || drawnClick !== clickThrough || drawnViewer !== `${seen.orientation}/${seen.placement}`) {
       stage?.destroy();
       stage = new Stage(shownCreative(shown, o.assetUrl), stageRoot, {}, { clickThrough });
       drawn = p.creative;
       drawnHidden = p.hidden;
       drawnClick = clickThrough;
-      drawnViewer = viewer;
+      drawnViewer = `${seen.orientation}/${seen.placement}`;
     }
     // The video eases over a shrink's transitions, which run past its window: the bands follow its scale.
     const scales = new Map<string, number>();

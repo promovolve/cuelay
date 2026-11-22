@@ -3,8 +3,8 @@
 // values and text, never as HTML.
 import { html, type TemplateResult } from 'lit-html';
 import { EYE, EYE_OFF, LOCK } from './icons';
-import { shapeOf, together } from '../creative/orientation';
-import { shapeBadge, viewShape } from './canvas';
+import { meets, whereOf } from '../creative/orientation';
+import { placeBadge, shapeBadge, viewer as viewing } from './canvas';
 import type { Layer } from '../creative/creative';
 import type { Group, Project } from '../project/project';
 import { deleteLayers, duplicateLayers, eventName, reorder, toggleHidden, toggleLocked, updateLayer } from './actions';
@@ -45,7 +45,7 @@ const unmark = (e: Event): void =>
 
 export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult {
   const layers = [...p.creative.layers].reverse();
-  const viewer = viewShape(ui.frame); // a frame size showing one viewer's ad greys what is for the other shape
+  const viewer = viewing(ui); // a frame size or place showing one viewer's ad greys what is for the other
   if (!layers.length) return html`<p class="empty">No layers yet. Add text, a box or an image.</p>`;
 
   const select = (e: MouseEvent | KeyboardEvent, ids: string[]): void =>
@@ -150,7 +150,7 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
         })}
         ${button(name, 'delete', 'Delete', '×', false, () => on.commit(q => deleteLayers(q, every)))}`,
       (q, dir) => (shrink ? q : reorder(q, l.id, dir)));
-    const shape = shapeOf(p.creative, l);
+    const where = whereOf(p.creative, l);
     const hidden = every.every(id => p.hidden?.includes(id));
     const locked = every.every(id => p.locked?.includes(id));
     /** Each of the row's layers not already so, so they all end up the same. */
@@ -163,8 +163,8 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
     return html`
       <li data-layer=${l.id} ?data-panels=${!!shrink} class=${grouped ? 'in-group' : ''} role="option" tabindex="0" draggable=${shrink ? 'false' : 'true'}
         aria-selected=${String(ids.every(id => ui.selection.includes(id)))} ?data-hidden=${hidden} ?data-locked=${locked} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-        ?data-other-shape=${!!viewer && !together(shape, viewer)}
-        @click=${r.click} @dblclick=${rename} @keydown=${r.key}>${r.body}${shapeBadge(shape)}
+        ?data-other-shape=${!meets(where, viewer)}
+        @click=${r.click} @dblclick=${rename} @keydown=${r.key}>${r.body}${shapeBadge(where.orientation)}${placeBadge(where.placement)}
         <span class="row-toggles">
           ${toggle('hide', hidden, hidden ? 'Show' : 'Hide', hidden ? 'Hidden: not in the ad. Show' : 'Hide: leave it out of the ad', hidden ? EYE_OFF : EYE,
             all(toggleHidden, id => !!p.hidden?.includes(id), hidden))}

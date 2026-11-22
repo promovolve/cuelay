@@ -1,7 +1,7 @@
 // The preview (§6.1): the reference video under the real overlay runtime, talking SIMID to a fake player in
 // the same page. What the fake player grants is applied to the <video>; what it refuses, the runtime's
 // fallbacks handle, exactly as in a real player.
-import type { Creative } from '../creative/creative';
+import type { Creative, Placement } from '../creative/creative';
 import { FakePlayer } from '../protocol/fake-player';
 import type { Dimensions } from '../protocol/messages';
 import { SimidSession } from '../protocol/session';
@@ -10,6 +10,8 @@ import { eventName } from './actions';
 import { fitFrame } from './canvas';
 
 export type PreviewOptions = {
+  /** `screen`: the player can't open links (SIMID's `notSupported`), so the ad shows its screen layers. Default: the web's. */
+  placement?: Placement;
   /** With every src already a URL the page can load (see `shownCreative`). */
   creative: Creative;
   videoUrl: string;
@@ -97,7 +99,7 @@ export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on:
   };
   const player = new FakePlayer({
     post: data => later(() => session.handle({ data })),
-    env: { creativeDimensions: whole, videoDimensions: whole },
+    env: { creativeDimensions: whole, videoDimensions: whole, ...(o.placement === 'screen' ? { navigationSupport: 'notSupported' as const } : {}) },
     onLog: line => say(describeLog(o.creative, line)),
     onGranted: (type, args) => {
       const name = type.slice('Creative:'.length);

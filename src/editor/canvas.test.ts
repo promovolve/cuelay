@@ -3,7 +3,7 @@ import '../qr/main';
 import { FRAME_SIZES, mountCanvas, shownCreative, viewShape } from './canvas';
 import { plainSnapshot } from '../vast/fixtures';
 import { CURATED, fontFile } from '../fonts/catalogue';
-import { addEvent, addLayer, addTag, addSqueezeback, bindLayer, placeInBand, setBox, setLayout, setMemberScan, toggleHidden, toggleLocked, updateLayer } from './actions';
+import { addEvent, addLayer, addTag, addSqueezeback, bindLayer, placeInBand, setBox, setLayout, setMemberScan, setOrientation, setPlacement, toggleHidden, toggleLocked, updateLayer } from './actions';
 import { Store } from './store';
 import type { Ui } from './app';
 import { emptyProject, type Project } from '../project/project';
@@ -883,6 +883,23 @@ describe('landscape and portrait', () => {
     expect(host.querySelector('.cuelay-player')).toBeNull();
     at(6, { frame: 'large' });
     expect(host.querySelectorAll('.cuelay-layer[data-band]').length).toBeGreaterThan(0);
+  });
+
+  const placed = (p: Project, id: string, pl: 'screen' | 'web'): Project => { const r = setPlacement(p, id, pl); if ('error' in r) throw new Error(r.error); return r; };
+  test('the place switch draws only what is for it; absent, both', () => {
+    const p = placed(placed(project(), 'box-1', 'web'), 'text-2', 'screen');
+    const ids = () => [...host.querySelectorAll('.cuelay-layer')].map(e => e.getAttribute('data-layer'));
+    mount(p);
+    at(6, { frame: 'large' });
+    expect(ids()).toEqual(['box-1', 'text-2']);
+    at(6, { place: 'screen' });
+    expect(ids()).toEqual(['text-2']);
+    at(6, { place: 'web' });
+    expect(ids()).toEqual(['box-1']);
+    const q = setOrientation(placed(project(), 'box-1', 'web'), 'box-1', 'landscape') as Project;
+    mount(q);
+    at(6, { frame: 'vertical', place: 'screen' });
+    expect(ids()).toEqual(['text-2']);
   });
 
   test('on Design, a selected layer for one shape says so', () => {
