@@ -3,6 +3,7 @@ export type Wire = { play?: string; booking?: string; loop?: string; event: stri
 
 export class Outbox {
   private list: Wire[];
+  private trimmed = 0; // oldest events the cap dropped since the last batch: that batch's front is gone
   constructor(private store: { get(): string | null; set(v: string): void }, private cap = 20_000) {
     try { const v = JSON.parse(store.get() ?? '[]'); this.list = Array.isArray(v) ? v : []; } catch { this.list = []; }
   }
@@ -11,15 +12,16 @@ export class Outbox {
   }
   add(e: Wire): void {
     this.list.push(e);
-    if (this.list.length > this.cap) this.list.splice(0, this.list.length - this.cap);
+    if (this.list.length > this.cap) { const k = this.list.length - this.cap; this.list.splice(0, k); this.trimmed += k; }
     this.save();
   }
   /** The oldest `max` events, each with its age in whole seconds at `now`. Nothing leaves until confirmed. */
   batch(max: number, now: number): (Omit<Wire, 'at'> & { age: number })[] {
+    this.trimmed = 0;
     return this.list.slice(0, max).map(({ at, ...e }) => ({ ...e, age: Math.max(0, Math.round((now - at) / 1000)) }));
   }
-  confirm(n: number): void { this.list.splice(0, n); this.save(); }
-  clear(): void { this.list = []; this.save(); }
+  confirm(n: number): void { this.list.splice(0, Math.max(0, n - this.trimmed)); this.trimmed = 0; this.save(); }
+  clear(): void { this.list = []; this.trimmed = 0; this.save(); }
 }
 
 export type LoopState = { id: string; key: string } | undefined;
@@ -46,4 +48,23 @@ export function record(box: Outbox, state: LoopState, key: string, isFirst: bool
   }
   box.add({ play: d.play, booking: d.booking, event: d.event, position: d.position, reason: d.reason, loop: next?.id, at });
   return next;
+}
+
+/**
+ * Sends batches until one comes back short. `send` resolves with the HTTP status and throws for a bad token.
+ * 200 confirms; 400/413/422 confirm and log (a poison batch must not block the queue); anything else throws and keeps them.
+ * `same` says whether this is still the pairing the upload began under: if not, the batch is no longer the outbox's to confirm.
+ */
+export async function uploadAll(box: Outbox, send: (events: ReturnType<Outbox['batch']>) => Promise<{ status: number; ok: boolean }>,
+  same: () => boolean, now: () => number, log: (line: string) => void, max = 500): Promise<void> {
+  for (;;) {
+    const events = box.batch(max, now());
+    if (!events.length) return;
+    const r = await send(events);
+    if (!same()) return;
+    if (r.status === 400 || r.status === 413 || r.status === 422) log(`upload refused (HTTP ${r.status}), ${events.length} event(s) dropped`);
+    else if (!r.ok) throw new Error(`/screen/plays: HTTP ${r.status}`);
+    box.confirm(events.length);
+    if (events.length < max) return;
+  }
 }

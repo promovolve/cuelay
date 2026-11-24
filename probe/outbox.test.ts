@@ -1,4 +1,4 @@
-import { Outbox, nextLoop, record, type Wire } from './outbox';
+import { Outbox, nextLoop, record, uploadAll, type Wire } from './outbox';
 
 const mem = () => { let v: string | null = null; return { get: () => v, set: (s: string) => { v = s; } }; };
 const ev = (event: string, at = 0): Wire => ({ event, at });
@@ -75,4 +75,69 @@ test('an attempt that starts a loop yields loop_start, then the attempt with tha
     { event: 'loop_start', loop: 'L1' },
     { play: 'p1', booking: 'x', event: 'attempt', loop: 'L1' },
   ]);
+});
+
+test('a loop cut off by an empty list is not finished when the same list returns', () => {
+  const a = nextLoop(undefined, 'A', true, () => 'L1');
+  const afterEmpty = undefined; // the list went to [] (or the screen unpaired): screen.ts drops the loop state
+  expect(nextLoop(afterEmpty, 'A', true, () => 'L2').events).toEqual([{ event: 'loop_start', loop: 'L2' }]);
+  expect(a.state).toBeDefined();
+});
+
+test('trims during an in-flight batch do not make confirm remove unsent events', () => {
+  const o = new Outbox(mem(), 3);
+  o.add(ev('a')); o.add(ev('b')); o.add(ev('c'));
+  const sent = o.batch(2, 0); // a, b in flight
+  o.add(ev('d')); o.add(ev('e')); // cap 3: a and b are trimmed
+  o.confirm(sent.length);
+  expect(o.batch(10, 0).map(e => e.event)).toEqual(['c', 'd', 'e']);
+});
+
+const filled = (n: number) => { const o = new Outbox(mem(), 10_000); for (let i = 0; i < n; i++) o.add(ev('e' + i)); return o; };
+const run = (o: Outbox, statuses: number[], same = () => true) => {
+  const calls: number[] = []; const logs: string[] = [];
+  const p = uploadAll(o, async evs => {
+    calls.push(evs.length);
+    const status = statuses.shift() ?? 200;
+    if (status === 401) throw new Error('not paired');
+    return { status, ok: status >= 200 && status < 300 };
+  }, same, () => 0, l => logs.push(l));
+  return { p, calls, logs };
+};
+const left = (o: Outbox) => o.batch(10_000, 0).length;
+
+test('200 confirms; a short batch stops', async () => {
+  const o = filled(3); const r = run(o, [200]);
+  await r.p;
+  expect(r.calls).toEqual([3]); expect(left(o)).toBe(0);
+});
+
+test('a full batch continues until a short one', async () => {
+  const o = filled(1100); const r = run(o, []);
+  await r.p;
+  expect(r.calls).toEqual([500, 500, 100]); expect(left(o)).toBe(0);
+});
+
+test.each([400, 413, 422])('%i drops the batch and logs it', async status => {
+  const o = filled(2); const r = run(o, [status]);
+  await r.p;
+  expect(left(o)).toBe(0); expect(r.logs[0]).toMatch(String(status));
+});
+
+test.each([403, 500, 503, 504])('%i keeps the events', async status => {
+  const o = filled(2); const r = run(o, [status]);
+  await expect(r.p).rejects.toThrow(String(status));
+  expect(left(o)).toBe(2);
+});
+
+test('a bad token propagates and keeps the events', async () => {
+  const o = filled(2); const r = run(o, [401]);
+  await expect(r.p).rejects.toThrow('not paired');
+  expect(left(o)).toBe(2);
+});
+
+test('a pairing changed during the upload confirms nothing', async () => {
+  const o = filled(2); const r = run(o, [200], () => false);
+  await r.p;
+  expect(left(o)).toBe(2);
 });
