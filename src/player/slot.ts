@@ -8,6 +8,8 @@ export type Ad = {
   videoUrl: string; creative: Creative; clickThrough?: string; adParameters: string; booking?: string;
   /** Where a page slot's view is sent (a slot server's `/v/{booking}`). */
   views?: string;
+  /** Where a page's play events are sent: `${track}/${play}/${event}`. */
+  track?: string;
 };
 
 /** One ad from a slot server's JSON. It comes from another server, so it is checked as the overlay checks a creative:
@@ -23,6 +25,7 @@ export function checkAd(v: unknown): Ad {
     adParameters: typeof a.adParameters === 'string' ? a.adParameters : '{}',
     ...(typeof a.booking === 'string' ? { booking: a.booking } : {}),
     ...(typeof a.views === 'string' && !urlProblem(a.views) ? { views: a.views } : {}),
+    ...(typeof a.track === 'string' && !urlProblem(a.track) ? { track: a.track } : {}),
   };
 }
 

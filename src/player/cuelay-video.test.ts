@@ -192,3 +192,147 @@ test('a browser that does not say whether a video has sound still offers it', as
   video().dispatchEvent(new Event('loadeddata'));
   expect(el.shadowRoot!.querySelector('.sound')).not.toBeNull();
 });
+
+describe('play events', () => {
+  type Ev = { play: string; event: string; index?: number; booking?: string; position?: number; reason?: string };
+  let evs: Ev[] = [];
+  const names = () => evs.map(e => e.event);
+  const setTime = (t: number, duration = 30) => {
+    Object.defineProperty(video(), 'duration', { value: duration, configurable: true });
+    Object.defineProperty(video(), 'currentTime', { value: t, configurable: true });
+    video().dispatchEvent(new Event('timeupdate'));
+  };
+  const hidden = (v: 'visible' | 'hidden') => vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(v);
+  // The first presented frame, driven by hand; `playing` stands in when the browser has no frame callback.
+  const proto = HTMLVideoElement.prototype as unknown as { requestVideoFrameCallback?: (cb: () => void) => number };
+  let frame: () => void = () => {};
+  const firstFrame = () => frame();
+  beforeEach(() => {
+    proto.requestVideoFrameCallback = cb => { frame = cb; return 1; };
+    evs = [];
+    el.addEventListener('cuelay-play', e => evs.push((e as CustomEvent<Ev>).detail));
+  });
+
+  test('a loop mount raises attempt with its index, then impression on the first frame, one play id throughout', async () => {
+    el.playlist = [ad('a'), ad('b')];
+    document.body.append(el);
+    await flush();
+    expect(evs[0]).toMatchObject({ event: 'attempt', index: 0, booking: 'a' });
+    firstFrame();
+    firstFrame();
+    expect(names()).toEqual(['attempt', 'impression']);
+    setTime(16);
+    setTime(17);
+    expect(names()).toEqual(['attempt', 'impression', 'q25', 'q50']);
+    setTime(24);
+    video().dispatchEvent(new Event('ended'));
+    video().dispatchEvent(new Event('ended'));
+    expect(names()).toEqual(['attempt', 'impression', 'q25', 'q50', 'q75', 'complete']);
+    expect(new Set(evs.map(e => e.play)).size).toBe(1);
+    await flush();
+    expect(evs.at(-1)).toMatchObject({ event: 'attempt', index: 1 });
+    expect(evs.at(-1)!.play).not.toBe(evs[0].play);
+  });
+
+  test('without a frame callback, playing is the first frame', async () => {
+    delete proto.requestVideoFrameCallback;
+    el.playlist = [ad('a')];
+    document.body.append(el);
+    await flush();
+    video().dispatchEvent(new Event('playing'));
+    video().dispatchEvent(new Event('playing'));
+    expect(names()).toEqual(['attempt', 'impression']);
+  });
+
+  test('a loop raises view with the view, and progress every 5 s only while the position moves', async () => {
+    el.playlist = [ad('a')];
+    document.body.append(el);
+    await flush();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(names()).toContain('view');
+    setTime(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    const progress = () => evs.filter(e => e.event === 'progress');
+    expect(progress()).toHaveLength(1);
+    expect(progress()[0].position).toBe(1);
+    await vi.advanceTimersByTimeAsync(5_000); // unmoved: none
+    expect(progress()).toHaveLength(1);
+    setTime(9);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(progress().map(e => e.position)).toEqual([1, 9]);
+  });
+
+  test('a file error and a stall are errors with their reasons', async () => {
+    el.playlist = [ad('a'), ad('b')];
+    document.body.append(el);
+    await flush();
+    Object.defineProperty(video(), 'error', { value: { code: 4 }, configurable: true });
+    video().dispatchEvent(new Event('error'));
+    expect(evs.at(-1)).toMatchObject({ event: 'error', reason: 'file' });
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(16_000);
+    expect(evs.at(-1)).toMatchObject({ event: 'error', reason: 'playback' });
+  });
+
+  test('a mount that throws raises a playback error', async () => {
+    const bad = { ...ad('a'), creative: null } as unknown as Ad;
+    el.playlist = [bad];
+    document.body.append(el);
+    await flush();
+    expect(evs.at(-1)).toMatchObject({ event: 'error', reason: 'playback' });
+  });
+
+  test('nothing but error is raised while the page is hidden', async () => {
+    el.playlist = [ad('a')];
+    document.body.append(el);
+    await flush();
+    const spy = hidden('hidden');
+    firstFrame();
+    setTime(20);
+    video().dispatchEvent(new Event('ended'));
+    expect(names()).toEqual(['attempt']);
+    spy.mockRestore();
+  });
+
+  afterEach(() => { delete proto.requestVideoFrameCallback; });
+
+  describe('a web ad with a track URL', () => {
+    const TRACK = 'https://t.test/t/b1';
+    let calls: [string, RequestInit | undefined][] = [];
+    beforeEach(() => {
+      calls = [];
+      const raw = { booking: 'b1', video: 'https://cdn.example/a.mp4', adParameters: '{}', creative: fixture(), track: TRACK };
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        if (String(url).startsWith(TRACK)) { calls.push([String(url), init]); return new Response(null, { status: 204 }); }
+        return new Response(JSON.stringify({ slot: 's', ads: [raw] }));
+      }));
+      el.setAttribute('slot', 'https://slots.example/slot/s');
+    });
+
+    test('posts impression, quartiles and complete, with no cookies', async () => {
+      document.body.append(el);
+      await flush();
+      expect(names()).not.toContain('attempt'); // a loop's
+      firstFrame();
+      setTime(16);
+      video().dispatchEvent(new Event('ended'));
+      await flush();
+      const play = evs[0].play;
+      expect(calls.map(c => c[0])).toEqual(['impression', 'q25', 'q50', 'complete'].map(e => `${TRACK}/${play}/${e}`));
+      expect(calls[0][1]).toMatchObject({ method: 'POST', mode: 'no-cors', credentials: 'omit', keepalive: true });
+    });
+
+    test('posts an error, and posts nothing else while hidden', async () => {
+      document.body.append(el);
+      await flush();
+      const spy = hidden('hidden');
+      firstFrame();
+      expect(calls).toEqual([]);
+      Object.defineProperty(video(), 'error', { value: { code: 3 }, configurable: true });
+      video().dispatchEvent(new Event('error'));
+      expect(calls.map(c => c[0])).toEqual([`${TRACK}/${evs[0].play}/error`]);
+      expect(evs.at(-1)).toMatchObject({ event: 'error', reason: 'file' });
+      spy.mockRestore();
+    });
+  });
+});

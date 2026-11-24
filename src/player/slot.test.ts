@@ -113,3 +113,11 @@ describe('loadAdJson', () => {
     await expect(loadAdJson(URL_, stub({ creative: fixture(), adParameters: '{}' }))).rejects.toThrow(/^the video/);
   });
 });
+
+test('an ad keeps its track URL only if it is an http(s) URL', () => {
+  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { track: 'https://e.test/t/b1' })] }, 0)?.track).toBe('https://e.test/t/b1');
+  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { track: 'javascript:x' })] }, 0)?.track).toBeUndefined();
+  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { track: 'http://e.test/t/b1' })] }, 0)?.track).toBeUndefined();
+  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { track: 'http://localhost:8141/t/b1' })] }, 0)?.track).toBe('http://localhost:8141/t/b1');
+  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4')] }, 0)).not.toHaveProperty('track');
+});

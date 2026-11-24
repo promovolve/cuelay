@@ -11,6 +11,7 @@ import { FakePlayer } from '../protocol/fake-player';
 import type { Dimensions } from '../protocol/messages';
 import { SimidSession } from '../protocol/session';
 import { mountOverlay } from '../runtime/overlay';
+import { crossed, errorReason, newPlayId, type PlayEvent } from './play-events';
 import { loadAdJson, nextIndex, ofThisPlay, pickAd, type Ad } from './slot';
 
 /** The ad from an exported tag: the VAST's MP4 and click-through, the creative JSON inside its overlay.html. */
@@ -51,6 +52,7 @@ video { position: absolute; object-fit: contain; }
 /** Video ad measurement's bar: half the player on screen for 2 continuous seconds of play. */
 const VIEW_RATIO = 0.5;
 const VIEW_SECONDS = 2;
+const PROGRESS_MS = 5000; // a loop reports where it is this often
 const STALL_S = 15; // a loop skips a video that has not moved for this long while it should play
 
 /** Whether a loaded video has sound, as its browser tells it (Firefox, Safari, Chrome in turn); one that doesn't say counts as having it. */
@@ -125,7 +127,7 @@ class CuelayVideo extends HTMLElement {
       setTimeout(() => { if (this.looping) this.advance(); }, 1000);
     };
     this.stop = () => {}; // mounting
-    this.mount(this.shadowRoot ?? this.shadow(), async () => ad, { onEnd: () => this.advance(), onError: skip }).catch(skip);
+    this.mount(this.shadowRoot ?? this.shadow(), async () => ad, { index: i, booking: ad.booking, onEnd: () => this.advance(), onError: skip }).catch(skip);
   }
 
   private say(line: string): void { this.dispatchEvent(new CustomEvent('cuelay', { detail: line, bubbles: true })); }
@@ -136,9 +138,32 @@ class CuelayVideo extends HTMLElement {
   }
 
   private async mount(
-    shadow: ShadowRoot, load: () => Promise<Ad | undefined>, loop?: { onEnd: () => void; onError: (why: unknown) => void },
+    shadow: ShadowRoot, load: () => Promise<Ad | undefined>, loop?: { index: number; booking: string | undefined; onEnd: () => void; onError: (why: unknown) => void },
+  ): Promise<void> {
+    const play = newPlayId();
+    let ad: Ad | undefined;
+    // Announces the playback to the host page; a web ad with a `track` URL also posts it there. Only an error
+    // is raised while the page is hidden: nothing is seen then.
+    const raise = (event: PlayEvent['event'], more: Partial<PlayEvent> = {}) => {
+      if (event !== 'error' && document.visibilityState !== 'visible') return;
+      const booking = loop ? loop.booking : ad?.booking;
+      this.dispatchEvent(new CustomEvent<PlayEvent>('cuelay-play', {
+        detail: { play, ...(booking !== undefined ? { booking } : {}), ...(loop ? { index: loop.index } : {}), event, ...more }, bubbles: true,
+      }));
+      if (!loop && ad?.track && ['impression', 'q25', 'q50', 'q75', 'complete', 'error'].includes(event)) {
+        fetch(`${ad.track}/${play}/${event}`, { method: 'POST', mode: 'no-cors', credentials: 'omit', keepalive: true }).catch(() => {});
+      }
+    };
+    if (loop) raise('attempt');
+    try { await this.run(shadow, load, loop, raise, a => { ad = a; }); } catch (e) { raise('error', { reason: 'playback' }); throw e; }
+  }
+
+  private async run(
+    shadow: ShadowRoot, load: () => Promise<Ad | undefined>, loop: { index: number; booking: string | undefined; onEnd: () => void; onError: (why: unknown) => void } | undefined,
+    raise: (event: PlayEvent['event'], more?: Partial<PlayEvent>) => void, setAd: (ad: Ad) => void,
   ): Promise<void> {
     const ad = await load();
+    if (ad) setAd(ad);
     if (!this.stop) return; // removed while loading
     if (!ad) return this.say('ad not shown: nothing booked');
     // The QR encoder only when the ad draws a QR code: it registers itself on a global the Stage reads.
@@ -173,6 +198,7 @@ class CuelayVideo extends HTMLElement {
       over = true;
       video.pause();
       this.beacon('complete');
+      raise('complete');
       if (loop) return queueMicrotask(loop.onEnd);
       const again = box.appendChild(document.createElement('button'));
       again.className = 'replay';
@@ -214,7 +240,22 @@ class CuelayVideo extends HTMLElement {
     const offerSound = () => { if (!loop && !soundOn && !sound.isConnected && hasSound(video)) box.appendChild(sound); };
     video.addEventListener('loadeddata', offerSound);
     video.addEventListener('timeupdate', offerSound);
-    if (loop) video.addEventListener('error', () => { if (!over) { over = true; loop.onError('the video did not load'); } });
+    video.addEventListener('error', () => {
+      if (over) return;
+      over = true;
+      raise('error', { reason: errorReason(video.error?.code) });
+      loop?.onError('the video did not load');
+    });
+    // The first presented frame is the impression; `playing` stands in where frames can't be told.
+    let shown = false;
+    const impression = () => { if (!shown) { shown = true; raise('impression'); } };
+    if ('requestVideoFrameCallback' in video) video.requestVideoFrameCallback(impression); else video.addEventListener('playing', impression);
+    const fired = new Set<string>();
+    let lastTime = 0;
+    video.addEventListener('timeupdate', () => {
+      for (const q of crossed(lastTime, video.currentTime, video.duration)) if (!fired.has(q)) { fired.add(q); raise(q); }
+      lastTime = video.currentTime;
+    });
     video.addEventListener('timeupdate', () => player.timeupdate(video.currentTime));
     video.addEventListener('play', () => player.notify('Media:play'));
     video.addEventListener('pause', () => player.notify('Media:pause'));
@@ -223,6 +264,7 @@ class CuelayVideo extends HTMLElement {
 
     // Plays only while half of it is on screen; a view is 2 continuous seconds of that.
     // In a loop, a video that stops moving while it should play is skipped: one stuck ad mustn't hold the screen.
+    let progressAt = Date.now(), progressFrom = -1;
     let started = false, seen = 0, viewed = false, still = 0, at = -1;
     const io = new IntersectionObserver(([e]) => {
       inView = e.intersectionRatio >= VIEW_RATIO;
@@ -235,13 +277,18 @@ class CuelayVideo extends HTMLElement {
       if (!viewed && seen >= VIEW_SECONDS) {
         viewed = true;
         this.beacon('view');
-        // A store screen's plays are counted by the slot server itself. fetch, not sendBeacon: a beacon always sends cookies.
+        raise('view');
+        // A store screen's page uploads its plays from the `cuelay-play` events. fetch, not sendBeacon: a beacon always sends cookies.
         if (!loop && ad.views) fetch(ad.views, { method: 'POST', mode: 'no-cors', credentials: 'omit', keepalive: true }).catch(() => {});
       }
       const moved = video.currentTime !== at;
       at = video.currentTime;
       still = loop && inView && !heldByAd && !over && !video.ended && !moved ? still + 1 : 0;
-      if (loop && still >= STALL_S * 10) { over = true; loop.onError('the video stalled'); }
+      if (loop && playing && Date.now() - progressAt >= PROGRESS_MS) {
+        progressAt = Date.now();
+        if (video.currentTime !== progressFrom) { progressFrom = video.currentTime; raise('progress', { position: video.currentTime }); }
+      }
+      if (loop && still >= STALL_S * 10) { over = true; raise('error', { reason: 'playback' }); loop.onError('the video stalled'); }
     }, 100);
 
     if (loop) { this.scan = overlay.scanned; this.playStarted = performance.now(); }
