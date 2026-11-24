@@ -237,7 +237,7 @@ describe('play events', () => {
     setTime(24);
     video().dispatchEvent(new Event('ended'));
     video().dispatchEvent(new Event('ended'));
-    expect(names()).toEqual(['attempt', 'impression', 'q25', 'q50', 'q75', 'complete']);
+    expect(names()).toEqual(['attempt', 'impression', 'q25', 'q50', 'q75', 'progress', 'complete']);
     expect(new Set(evs.map(e => e.play)).size).toBe(1);
     await flush();
     expect(evs.at(-1)).toMatchObject({ event: 'attempt', index: 1 });
@@ -305,6 +305,33 @@ describe('play events', () => {
     setTime(9);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(progress().map(e => e.position)).toEqual([1, 9]);
+  });
+
+  test('an ad that ends between signals raises a last progress at its end, before complete', async () => {
+    el.playlist = [ad('a')];
+    document.body.append(el);
+    await flush();
+    setTime(5, 12);
+    await vi.advanceTimersByTimeAsync(5_000);
+    setTime(10, 12);
+    await vi.advanceTimersByTimeAsync(5_000);
+    setTime(12, 12);
+    video().dispatchEvent(new Event('ended'));
+    const tail = evs.filter(e => e.event === 'progress' || e.event === 'complete').map(e => [e.event, e.position]);
+    expect(tail).toEqual([['progress', 5], ['progress', 10], ['progress', 12], ['complete', undefined]]);
+  });
+
+  test('a skip raises a last progress only if the position moved since the one before', async () => {
+    el.playlist = [ad('a')];
+    document.body.append(el);
+    await flush();
+    grant('Creative:requestSkip'); // never moved: nothing to cover
+    expect(names()).not.toContain('progress');
+    await flush();
+    setTime(5);
+    await vi.advanceTimersByTimeAsync(5_000);
+    grant('Creative:requestSkip'); // the next ad's last signal was this very position
+    expect(evs.filter(e => e.event === 'progress').map(e => e.position)).toEqual([5]);
   });
 
   test('a file error and a stall are errors with their reasons', async () => {

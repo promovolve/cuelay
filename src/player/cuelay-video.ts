@@ -193,11 +193,14 @@ class CuelayVideo extends HTMLElement {
 
     let ended = false; // the video reached its end (a creative that stops or skips itself earlier did not complete the ad)
     let inView = false, heldByAd = false, soundOn = false, extended = false, over = false;
+    let progressFrom = -1; // the position of the last progress raised
     const play = () => { if (inView && !heldByAd && !over) video.play()?.catch(e => this.say(`could not play: ${e instanceof Error ? e.message : e}`)); };
     const finish = () => {
       if (over) return;
       over = true;
       video.pause();
+      // The 5-s signals stop short of the end: one last one covers the tail since the one before.
+      if (loop && video.currentTime > Math.max(0, progressFrom)) { progressFrom = video.currentTime; raise('progress', { position: video.currentTime }); }
       if (ended || (Number.isFinite(video.duration) && video.currentTime >= video.duration - 0.25)) { this.beacon('complete'); raise('complete'); }
       if (loop) return queueMicrotask(loop.onEnd);
       const again = box.appendChild(document.createElement('button'));
@@ -265,7 +268,7 @@ class CuelayVideo extends HTMLElement {
 
     // Plays only while half of it is on screen; a view is 2 continuous seconds of that.
     // In a loop, a video that stops moving while it should play is skipped: one stuck ad mustn't hold the screen.
-    let progressAt = Date.now(), progressFrom = -1;
+    let progressAt = Date.now();
     let started = false, seen = 0, viewed = false, still = 0, at = -1;
     const io = new IntersectionObserver(([e]) => {
       inView = e.intersectionRatio >= VIEW_RATIO;
