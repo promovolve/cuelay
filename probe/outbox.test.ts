@@ -1,4 +1,4 @@
-import { Outbox, nextLoop, record, uploadAll, type Wire } from './outbox';
+import { Outbox, nextLoop, record, restart, uploadAll, type LoopState, type Wire } from './outbox';
 
 const mem = () => { let v: string | null = null; return { get: () => v, set: (s: string) => { v = s; } }; };
 const ev = (event: string, at = 0): Wire => ({ event, at });
@@ -140,4 +140,16 @@ test('a pairing changed during the upload confirms nothing', async () => {
   const o = filled(2); const r = run(o, [200], () => false);
   await r.p;
   expect(left(o)).toBe(2);
+});
+
+test('a list set while idle keeps the loop its first ad opens; a loop cut off by the refresh is dropped', () => {
+  const box = new Outbox(mem());
+  let loop: LoopState;
+  const idle = { // like the player: set while idle, the first ad's attempt is raised at once
+    set playlist(_: unknown) { loop = record(box, loop, 'b1', true, { play: 'p', booking: 'b1', event: 'attempt' }, 0, () => 'L-new'); },
+  };
+  loop = { id: 'L-old', key: 'b1' };
+  restart(idle, [], () => { loop = undefined; });
+  expect(loop).toEqual({ id: 'L-new', key: 'b1' }); // opened by the attempt, not wiped after it
+  expect(box.batch(10, 0).map(e => e.event)).toEqual(['loop_start', 'attempt']); // L-old never ended
 });

@@ -68,3 +68,10 @@ export async function uploadAll(box: Outbox, send: (events: ReturnType<Outbox['b
     if (events.length < max) return;
   }
 }
+
+/** A new list takes over: the player starts over, so a loop cut off here is never finished, however alike the list.
+ *  The reset goes first: set while idle, the player raises its first attempt at once, and that opens a loop `reset` must not wipe. */
+export function restart(player: { playlist: unknown }, ads: unknown, reset: () => void): void {
+  reset();
+  player.playlist = ads;
+}

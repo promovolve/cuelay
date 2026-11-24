@@ -4,7 +4,7 @@ import '../src/player/cuelay-video';
 import { parseScanned, parseScreenState, type Ad } from '../src/player/slot';
 import { newPlayId } from '../src/player/play-events';
 import { readSse } from './sse';
-import { Outbox, record, uploadAll, type LoopState } from './outbox';
+import { Outbox, record, restart, uploadAll, type LoopState } from './outbox';
 
 const IDLE_MS = 60_000; // Endcapt pings every 25 s: two missed pings and some mean the stream is dead
 // ?market= when this page is served apart from Endcapt (Cuelay's dev server); Endcapt's own /screen needs none
@@ -78,8 +78,8 @@ let refetchAt: ReturnType<typeof setTimeout> | undefined;
 async function refresh(): Promise<void> {
   const state = parseScreenState(await (await call('/screen/state')).json());
   for (const why of state.skipped) log(`ad skipped: ${why}`);
-  player.playlist = ads = state.ads;
-  loop = undefined; // the player starts over: a loop cut off here is never finished, however alike the list
+  ads = state.ads;
+  restart(player, ads, () => { loop = undefined; }); // the player starts over: a loop cut off here is never finished
   log(`${state.ads.length} ad(s) until ${state.until}`);
   clearTimeout(refetchAt);
   const wait = (state.seconds + 1) * 1000; // just past the slot's midnight, counted down: this clock may be off
@@ -115,8 +115,8 @@ function failed(e: unknown): void {
 function unpair(): void {
   token.set(null);
   outbox.clear();
-  player.playlist = ads = [];
-  loop = undefined;
+  ads = [];
+  restart(player, ads, () => { loop = undefined; });
   clearTimeout(refetchAt);
   form.hidden = false;
 }
