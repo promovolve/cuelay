@@ -1,4 +1,4 @@
-import { Outbox, nextLoop, type Wire } from './outbox';
+import { Outbox, nextLoop, record, type Wire } from './outbox';
 
 const mem = () => { let v: string | null = null; return { get: () => v, set: (s: string) => { v = s; } }; };
 const ev = (event: string, at = 0): Wire => ({ event, at });
@@ -65,4 +65,14 @@ test('a later ad starts no loop', () => {
   const b = nextLoop(a.state, 'x,y', false, () => 'L2');
   expect(b.events).toEqual([]);
   expect(b.state).toBe(a.state);
+});
+
+test('an attempt that starts a loop yields loop_start, then the attempt with that loop id', () => {
+  const o = new Outbox(mem());
+  const state = record(o, undefined, 'x,y', true, { play: 'p1', booking: 'x', event: 'attempt' }, 5000, () => 'L1');
+  expect(state).toEqual({ id: 'L1', key: 'x,y' });
+  expect(o.batch(10, 5000).map(({ age, ...e }) => e)).toEqual([
+    { event: 'loop_start', loop: 'L1' },
+    { play: 'p1', booking: 'x', event: 'attempt', loop: 'L1' },
+  ]);
 });

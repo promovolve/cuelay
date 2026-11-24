@@ -34,3 +34,16 @@ export function nextLoop(state: LoopState, key: string, isFirst: boolean, newId:
   events.push({ event: 'loop_start', loop: id });
   return { state: { id, key }, events };
 }
+
+/** What the player raised: an attempt may open a loop first, and goes out with that loop's id like any other event. */
+export function record(box: Outbox, state: LoopState, key: string, isFirst: boolean,
+  d: { play: string; booking?: string; event: string; position?: number; reason?: string }, at: number, newId: () => string): LoopState {
+  let next = state;
+  if (d.event === 'attempt') {
+    const r = nextLoop(state, key, isFirst, newId);
+    next = r.state;
+    for (const l of r.events) box.add({ ...l, at });
+  }
+  box.add({ play: d.play, booking: d.booking, event: d.event, position: d.position, reason: d.reason, loop: next?.id, at });
+  return next;
+}

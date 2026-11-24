@@ -3,8 +3,8 @@ export type PlayEventName = 'attempt' | 'impression' | 'view' | 'q25' | 'q50' | 
 export type PlayEvent = { play: string; booking?: string; index?: number; event: PlayEventName; position?: number; reason?: 'file' | 'playback' };
 
 /** A v4 UUID from getRandomValues: crypto.randomUUID needs a secure context, and a LAN page over http isn't one. */
-export function newPlayId(random: (a: Uint8Array) => Uint8Array = a => crypto.getRandomValues(a)): string {
-  const b = random(new Uint8Array(16));
+export function newPlayId(random: (a: Uint8Array<ArrayBuffer>) => Uint8Array<ArrayBuffer> = a => crypto.getRandomValues(a)): string {
+  const b = random(new Uint8Array(new ArrayBuffer(16)));
   b[6] = (b[6] & 0x0f) | 0x40;
   b[8] = (b[8] & 0x3f) | 0x80;
   const h = Array.from(b, x => x.toString(16).padStart(2, '0')).join('');

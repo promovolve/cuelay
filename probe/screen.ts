@@ -2,8 +2,9 @@
 // each `changed` Endcapt pushes, and at the slot's midnight. The token stays in localStorage and in headers only.
 import '../src/player/cuelay-video';
 import { parseScanned, parseScreenState, type Ad } from '../src/player/slot';
+import { newPlayId } from '../src/player/play-events';
 import { readSse } from './sse';
-import { Outbox, nextLoop, type LoopState } from './outbox';
+import { Outbox, record, type LoopState } from './outbox';
 
 const IDLE_MS = 60_000; // Endcapt pings every 25 s: two missed pings and some mean the stream is dead
 // ?market= when this page is served apart from Endcapt (Cuelay's dev server); Endcapt's own /screen needs none
@@ -51,15 +52,8 @@ let ads: Ad[] = [];
 let loop: LoopState;
 document.addEventListener('cuelay-play', e => {
   const d = (e as CustomEvent<{ play: string; booking?: string; event: string; position?: number; reason?: string }>).detail;
-  const at = Date.now();
-  if (d.event === 'attempt') {
-    const first = ads[0]?.booking;
-    const next = nextLoop(loop, ads.map(a => a.booking ?? '').join(','), first !== undefined && d.booking === first, () => crypto.randomUUID());
-    loop = next.state;
-    for (const l of next.events) outbox.add({ ...l, at });
-  } else {
-    outbox.add({ play: d.play, booking: d.booking, event: d.event, position: d.position, reason: d.reason, loop: loop?.id, at });
-  }
+  const first = ads[0]?.booking;
+  loop = record(outbox, loop, ads.map(a => a.booking ?? '').join(','), first !== undefined && d.booking === first, d, Date.now(), newPlayId);
 });
 
 let uploading = false; // one upload at a time: a tick or reconnect that finds one running is skipped
