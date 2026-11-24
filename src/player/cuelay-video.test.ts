@@ -3,6 +3,15 @@ import { fixture } from '../creative/fixture';
 import type { Ad } from './slot';
 import './cuelay-video';
 
+// The player the element drives, with its grants capturable: a creative's own skip or stop is hard to provoke in the DOM.
+const grants = vi.hoisted(() => ({ granted: undefined as undefined | ((type: string, args: Record<string, unknown>) => void) }));
+vi.mock('../protocol/fake-player', async importOriginal => {
+  const m = await importOriginal<typeof import('../protocol/fake-player')>();
+  return { ...m, FakePlayer: class extends m.FakePlayer {
+    constructor(o: ConstructorParameters<typeof m.FakePlayer>[0]) { super(o); grants.granted = o.onGranted as typeof grants.granted; }
+  } };
+});
+
 /** IntersectionObserver as a screen sees it: everything observed is fully in view. `live` counts observers
  *  observing, so a leak shows. */
 let live = 0;
@@ -204,11 +213,12 @@ describe('play events', () => {
   };
   const hidden = (v: 'visible' | 'hidden') => vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(v);
   // The first presented frame, driven by hand; `playing` stands in when the browser has no frame callback.
-  const proto = HTMLVideoElement.prototype as unknown as { requestVideoFrameCallback?: (cb: () => void) => number };
+  const proto = HTMLVideoElement.prototype as unknown as { requestVideoFrameCallback?: (cb: () => void) => number; cancelVideoFrameCallback?: (id: number) => void };
   let frame: () => void = () => {};
   const firstFrame = () => frame();
   beforeEach(() => {
     proto.requestVideoFrameCallback = cb => { frame = cb; return 1; };
+    proto.cancelVideoFrameCallback = () => { frame = () => {}; };
     evs = [];
     el.addEventListener('cuelay-play', e => evs.push((e as CustomEvent<Ev>).detail));
   });
@@ -242,6 +252,41 @@ describe('play events', () => {
     video().dispatchEvent(new Event('playing'));
     video().dispatchEvent(new Event('playing'));
     expect(names()).toEqual(['attempt', 'impression']);
+  });
+
+  const grant = (type: string) => grants.granted!(type, {});
+
+  test('a creative that skips before the video ends raises no complete', async () => {
+    const c = fixture();
+    el.playlist = [{ ...ad('a'), creative: c }];
+    document.body.append(el);
+    await flush();
+    setTime(9); // 30% of 30 s
+    grant('Creative:requestSkip');
+    expect(names()).not.toContain('complete');
+  });
+
+  test('a creative that stops after the video ended still raises exactly one complete', async () => {
+    el.playlist = [ad('a')];
+    document.body.append(el);
+    await flush();
+    setTime(30);
+    video().dispatchEvent(new Event('ended'));
+    grant('Creative:requestStop');
+    expect(names().filter(n => n === 'complete')).toHaveLength(1);
+  });
+
+  test('a skipped or unmounted ad raises nothing afterwards', async () => {
+    el.playlist = [ad('a')];
+    document.body.append(el);
+    await flush();
+    const v = video();
+    const before = evs.length;
+    el.remove();
+    firstFrame();
+    v.dispatchEvent(new Event('playing'));
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(evs.length).toBe(before);
   });
 
   test('a loop raises view with the view, and progress every 5 s only while the position moves', async () => {
@@ -294,7 +339,7 @@ describe('play events', () => {
     spy.mockRestore();
   });
 
-  afterEach(() => { delete proto.requestVideoFrameCallback; });
+  afterEach(() => { delete proto.requestVideoFrameCallback; delete proto.cancelVideoFrameCallback; });
 
   describe('a web ad with a track URL', () => {
     const TRACK = 'https://t.test/t/b1';

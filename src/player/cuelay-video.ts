@@ -151,7 +151,7 @@ class CuelayVideo extends HTMLElement {
         detail: { play, ...(booking !== undefined ? { booking } : {}), ...(loop ? { index: loop.index } : {}), event, ...more }, bubbles: true,
       }));
       if (!loop && ad?.track && ['impression', 'q25', 'q50', 'q75', 'complete', 'error'].includes(event)) {
-        fetch(`${ad.track}/${play}/${event}`, { method: 'POST', mode: 'no-cors', credentials: 'omit', keepalive: true }).catch(() => {});
+        try { fetch(`${ad.track}/${play}/${event}`, { method: 'POST', mode: 'no-cors', credentials: 'omit', keepalive: true }).catch(() => {}); } catch { /* a beacon never breaks the ad */ }
       }
     };
     if (loop) raise('attempt');
@@ -191,14 +191,14 @@ class CuelayVideo extends HTMLElement {
     const whole: Dimensions = { x: 0, y: 0, width: W, height: H };
     place(whole);
 
+    let ended = false; // the video reached its end (a creative that stops or skips itself earlier did not complete the ad)
     let inView = false, heldByAd = false, soundOn = false, extended = false, over = false;
     const play = () => { if (inView && !heldByAd && !over) video.play()?.catch(e => this.say(`could not play: ${e instanceof Error ? e.message : e}`)); };
     const finish = () => {
       if (over) return;
       over = true;
       video.pause();
-      this.beacon('complete');
-      raise('complete');
+      if (ended || (Number.isFinite(video.duration) && video.currentTime >= video.duration - 0.25)) { this.beacon('complete'); raise('complete'); }
       if (loop) return queueMicrotask(loop.onEnd);
       const again = box.appendChild(document.createElement('button'));
       again.className = 'replay';
@@ -247,9 +247,10 @@ class CuelayVideo extends HTMLElement {
       loop?.onError('the video did not load');
     });
     // The first presented frame is the impression; `playing` stands in where frames can't be told.
-    let shown = false;
-    const impression = () => { if (!shown) { shown = true; raise('impression'); } };
-    if ('requestVideoFrameCallback' in video) video.requestVideoFrameCallback(impression); else video.addEventListener('playing', impression);
+    let shown = false, stopped = false;
+    const impression = () => { if (!shown && !stopped) { shown = true; raise('impression'); } };
+    const frameId = 'requestVideoFrameCallback' in video ? video.requestVideoFrameCallback(impression) : undefined;
+    if (frameId === undefined) video.addEventListener('playing', impression);
     const fired = new Set<string>();
     let lastTime = 0;
     video.addEventListener('timeupdate', () => {
@@ -260,7 +261,7 @@ class CuelayVideo extends HTMLElement {
     video.addEventListener('play', () => player.notify('Media:play'));
     video.addEventListener('pause', () => player.notify('Media:pause'));
     video.addEventListener('durationchange', () => player.notify('Media:durationchange', { duration: video.duration }));
-    video.addEventListener('ended', () => { player.notify('Media:ended'); if (!extended) finish(); });
+    video.addEventListener('ended', () => { ended = true; player.notify('Media:ended'); if (!extended) finish(); });
 
     // Plays only while half of it is on screen; a view is 2 continuous seconds of that.
     // In a loop, a video that stops moving while it should play is skipped: one stuck ad mustn't hold the screen.
@@ -292,9 +293,9 @@ class CuelayVideo extends HTMLElement {
     }, 100);
 
     if (loop) { this.scan = overlay.scanned; this.playStarted = performance.now(); }
-    let stopped = false;
     this.stop = () => {
       stopped = true;
+      if (frameId !== undefined) video.cancelVideoFrameCallback?.(frameId);
       this.scan = this.playStarted = undefined;
       io.disconnect();
       clearInterval(viewing);
