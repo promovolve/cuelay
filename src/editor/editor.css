@@ -12,6 +12,18 @@
   /* Player events (what the creative asks the player to do): the timeline's Player row and the canvas notes. */
   --player: #6b4a1f;
   --player-text: #ffe2b8;
+  /* Named so a host can restyle the editor (a light theme) by setting these on :root. */
+  --on-accent: #0b1220;
+  --selected: #223553;
+  --selected-line: #2f4f80;
+  --bar: #2f4f80;
+  --bar-stripe: #27406a;
+  --row-line: #23262d;
+  --danger-bg: #3a1d22;
+  --danger-line: #5a2a31;
+  --extend: #3d5a2c;
+  --extend-text: #d6f2c4;
+  --stage: #0e0f12;
   color-scheme: dark;
 }
 
@@ -29,7 +41,9 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .cuelay-editor button { cursor: pointer; white-space: nowrap; }
 .cuelay-editor button:hover:not(:disabled) { border-color: var(--muted); }
 .cuelay-editor button:disabled { color: var(--muted); opacity: .55; cursor: default; }
-.cuelay-editor button.primary { background: var(--accent); border-color: var(--accent); color: #0b1220; font-weight: 600; }
+.cuelay-editor button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.export-direct { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; width: min-content; } /* as wide as the button: the note wraps under it */
+.export-note { font-size: 11px; line-height: 1.25; color: var(--muted); text-align: right; }
 .cuelay-editor :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cuelay-editor input[type=range] { padding: 0; border: 0; background: none; accent-color: var(--accent); }
 .cuelay-editor input[type=checkbox] { accent-color: var(--accent); }
@@ -62,7 +76,18 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .menu .url { width: 100%; box-sizing: border-box; }
 .menu-note { margin: 0; color: var(--muted); font-size: 12px; }
 
+/* A QR code the player won't draw: a dashed box saying why, on the canvas only. */
+.qr-missing {
+  position: absolute; inset: 0; display: grid; place-items: center; padding: 4px; box-sizing: border-box; text-align: center;
+  border: 2px dashed var(--danger); background: rgb(0 0 0 / .45); color: #fff; font: 600 14px/1.3 system-ui, sans-serif;
+}
 /* An empty project: a card over the canvas column asking for the reference video. */
+/* Layers but still no video: the same ask, as a strip at the top of the canvas column. */
+.canvas-need {
+  position: absolute; grid-column: 2 / 3; grid-row: 1 / 2; z-index: 5; justify-self: center; align-self: start; margin-top: 8px;
+  display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 12px; max-width: calc(100% - 32px); box-sizing: border-box;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / .3);
+}
 .canvas-start { position: absolute; grid-column: 2 / 3; grid-row: 1 / 2; inset: 0; display: grid; place-items: center; z-index: 5; pointer-events: none; }
 .canvas-start-card {
   pointer-events: auto; display: flex; flex-direction: column; gap: 8px; width: min(320px, calc(100% - 32px)); padding: 16px;
@@ -76,7 +101,7 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .error {
   position: absolute; z-index: 20; top: 8px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(640px, calc(100% - 32px));
   box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 8px 6px 12px;
-  background: #3a1d22; color: var(--danger); border: 1px solid #5a2a31; border-radius: 6px; box-shadow: 0 6px 24px rgb(0 0 0 / .45);
+  background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger-line); border-radius: 6px; box-shadow: 0 6px 24px rgb(0 0 0 / .45);
   overflow-wrap: anywhere;
 }
 .error button { background: none; border: 0; color: inherit; font-size: 16px; line-height: 1; }
@@ -112,7 +137,7 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 
 /* Canvas: the frame is laid out at its own size and scaled to fit; --k is that scale, so the
    selection chrome can stay the same size on screen. */
-.canvas { background: #0e0f12; touch-action: none; }
+.canvas { background: var(--stage); touch-action: none; }
 .cuelay-frame {
   position: absolute; transform-origin: 0 0; background: #000; /* not clipped: handles at the edge stay reachable */
   box-shadow: 0 0 0 calc(1px / var(--k, 1)) var(--line), 0 12px 40px rgb(0 0 0 / .5);
@@ -159,7 +184,7 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .cuelay-when {
   position: absolute; left: 0; bottom: 100%; margin-bottom: calc(4px / var(--k, 1)); white-space: nowrap; pointer-events: none;
   padding: calc(1px / var(--k, 1)) calc(5px / var(--k, 1)); border-radius: calc(3px / var(--k, 1));
-  background: var(--accent); color: #0b1220; font: 600 calc(11px / var(--k, 1)) / 1.3 system-ui, sans-serif;
+  background: var(--accent); color: var(--on-accent); font: 600 calc(11px / var(--k, 1)) / 1.3 system-ui, sans-serif;
 }
 .cuelay-outline [data-handle] {
   position: absolute; width: calc(9px / var(--k, 1)); height: calc(9px / var(--k, 1)); box-sizing: border-box;
@@ -192,7 +217,7 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .layers-list li.drop-above { box-shadow: inset 0 2px 0 0 var(--accent); }
 .layers-list li.drop-below { box-shadow: inset 0 -2px 0 0 var(--accent); }
 .layers-list li:hover { background: var(--raised); }
-.layers-list li[aria-selected=true] { background: #223553; border-color: #2f4f80; }
+.layers-list li[aria-selected=true] { background: var(--selected); border-color: var(--selected-line); }
 .layers-list .row-kind {
   flex: none; width: 18px; height: 18px; border-radius: 4px; background: var(--raised); color: var(--muted);
   font-size: 11px; font-weight: 700; display: grid; place-items: center;
@@ -251,10 +276,10 @@ details.props[open] { padding-bottom: 12px; }
 .slides { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
 .slides header { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 2px 12px; }
 .slides h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-.slides button[aria-pressed=true] { background: #223553; border-color: #2f4f80; }
+.slides button[aria-pressed=true] { background: var(--selected); border-color: var(--selected-line); }
 .slides-list { list-style: none; margin: 0; padding: 6px; }
 .slides-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 5px; border: 1px solid transparent; }
-.slides-list li[aria-current=true] { background: #223553; border-color: #2f4f80; }
+.slides-list li[aria-current=true] { background: var(--selected); border-color: var(--selected-line); }
 /* The page on a line of its own; its controls under it, wrapping rather than squeezed (the column is narrow). */
 .slides-list li.drop-here { outline: 2px solid var(--accent, #2a6df4); outline-offset: 1px; }
 .slides-list .thumb[draggable] { cursor: grab; }
@@ -272,7 +297,7 @@ details.props[open] { padding-bottom: 12px; }
 .tags-list { list-style: none; margin: 0; padding: 6px; }
 .tags-list li { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 5px; border: 1px solid transparent; cursor: default; }
 .tags-list li:hover { background: var(--raised); }
-.tags-list li[aria-selected=true] { background: #223553; border-color: #2f4f80; }
+.tags-list li[aria-selected=true] { background: var(--selected); border-color: var(--selected-line); }
 .tags-list .row-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tags-list .warn { flex: none; color: #ffcf66; font-variant-numeric: tabular-nums; }
 .tag-panel .note { overflow-wrap: anywhere; }
@@ -291,7 +316,7 @@ details.props[open] { padding-bottom: 12px; }
 .tl-resize:hover, .tl-resize:focus-visible { background: linear-gradient(var(--accent), var(--accent)) center top / 100% 2px no-repeat; outline: none; }
 .timeline { position: relative; padding: 0 0 6px; user-select: none; touch-action: none; }
 .tl-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); height: 24px; align-items: stretch; }
-.tl-row + .tl-row { border-top: 1px solid #23262d; }
+.tl-row + .tl-row { border-top: 1px solid var(--row-line); }
 .tl-label { padding: 0 8px; line-height: 24px; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tl-track { position: relative; }
 .tl-time { font-variant-numeric: tabular-nums; font-size: 12px; }
@@ -307,9 +332,9 @@ details.props[open] { padding-bottom: 12px; }
 .tl-ruler i:not(:empty) { height: 100%; box-sizing: border-box; padding: 3px 0 0 3px; border-color: var(--muted); }
 .tl-bar, .tl-event {
   position: absolute; top: 3px; bottom: 3px; box-sizing: border-box; border-radius: 4px; min-width: 2px; cursor: grab;
-  background: #2f4f80; border: 1px solid transparent; overflow: hidden; white-space: nowrap; font-size: 11px; line-height: 16px;
+  background: var(--bar); border: 1px solid transparent; overflow: hidden; white-space: nowrap; font-size: 11px; line-height: 16px;
 }
-.tl-bar.selected, .tl-event.selected { border-color: #fff; }
+.tl-bar.selected, .tl-event.selected { border-color: var(--text); }
 /* The Player row has a 24 px lane per stack of overlapping events. */
 .tl-row[data-row=player] { height: calc(24px * var(--lanes, 1)); }
 .tl-event { top: calc(3px + 24px * var(--lane, 0)); bottom: auto; height: 18px; }
@@ -318,15 +343,15 @@ details.props[open] { padding-bottom: 12px; }
 .tl-refusal {
   position: absolute; z-index: 2; top: calc(3px + 24px * var(--lane, 0)); height: 18px; padding: 0 6px; border-radius: 4px;
   max-width: 216px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
-  background: #3a1d22; color: var(--danger); font-size: 11px; line-height: 18px;
+  background: var(--danger-bg); color: var(--danger); font-size: 11px; line-height: 18px;
 }
-.tl-bar[data-bound] { cursor: default; background: repeating-linear-gradient(135deg, #2f4f80 0 6px, #27406a 6px 12px); }
+.tl-bar[data-bound] { cursor: default; background: repeating-linear-gradient(135deg, var(--bar) 0 6px, var(--bar-stripe) 6px 12px); }
 .tl-bar [data-edge], .tl-event [data-edge] { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
 .tl-bar [data-edge=in], .tl-event [data-edge=in] { left: 0; }
 .tl-bar [data-edge=out], .tl-event [data-edge=out] { right: 0; }
 .tl-event { background: var(--player); color: var(--player-text); padding: 0 5px; }
-.tl-event.tl-extend { cursor: pointer; background: #3d5a2c; color: #d6f2c4; }
-.tl-event[data-beyond], .tl-bar[data-beyond] { background: #5a2a31; color: var(--danger); }
+.tl-event.tl-extend { cursor: pointer; background: var(--extend); color: var(--extend-text); }
+.tl-event[data-beyond], .tl-bar[data-beyond] { background: var(--danger-line); color: var(--danger); }
 .tl-playhead { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--guide); pointer-events: none; }
 
 .props .choice { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: start; }
@@ -349,7 +374,7 @@ details.props[open] { padding-bottom: 12px; }
 /* Preview: takes the canvas column; the editing frame is hidden under it. */
 .canvas[data-previewing] > .cuelay-frame, .canvas[data-previewing] > .zoom-control { display: none; }
 .canvas[data-dropping]::after {
-  content: 'Drop an image, a video or a .cuelay file'; position: absolute; inset: 8px; z-index: 10; pointer-events: none;
+  content: attr(data-drop); position: absolute; inset: 8px; z-index: 10; pointer-events: none;
   display: flex; align-items: center; justify-content: center; border: 2px dashed var(--accent); border-radius: 8px;
   background: rgb(11 18 32 / 0.7); color: var(--accent); font-weight: 600;
 }

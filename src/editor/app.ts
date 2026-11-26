@@ -32,6 +32,7 @@ import { Store } from './store';
 import { tagInView, tagPanel, tagsList, type Source, type TagEvents } from './tags';
 import { tagClickThrough } from '../vast/tag';
 import { mountTimeline } from './timeline';
+import { setWords, w } from './words';
 
 export type FrameSize = 'design' | 'small' | 'large' | 'fullscreen' | 'vertical';
 /**
@@ -65,8 +66,11 @@ export type AppDeps = {
   save?: (name: string, text: string, build: () => Promise<Map<string, string | Uint8Array>>) => Promise<void>;
   /** `false` hides New and Open… (default `true`). */
   fileMenu?: boolean;
-  /** Replaces the zip download: the Export menu is titled `label`, has no Base URL field, builds with `baseUrl`, and hands the file map to `run`. */
-  exportTo?: { label: string; baseUrl: string; run(files: Map<string, string | Uint8Array>): Promise<void> };
+  /**
+   * Replaces the zip download: the Export menu is titled `label`, has no Base URL field, builds with `baseUrl`, and hands the file map to `run`.
+   * `direct`: one primary button instead of the menu (the hidden-layers note shows beside it), with `note` under it.
+   */
+  exportTo?: { label: string; baseUrl: string; direct?: boolean; note?: string; run(files: Map<string, string | Uint8Array>): Promise<void> };
   /**
    * The host's own file chooser, instead of the file dialog and the URL fields: `Pick a video file…`, the add-image button and an
    * image layer's Replace call it, and its `url` is the video's or the layer's address (no bytes are kept in the project). Resolves
@@ -76,6 +80,10 @@ export type AppDeps = {
   chooseFile?: (kind: 'video' | 'image') => Promise<Chosen | null>;
   /** With `chooseFile`: stores an image or video dropped on the canvas (in the host's library) and returns it as if chosen. */
   takeFile?: (file: File, kind: 'video' | 'image') => Promise<Chosen>;
+  /** `false` hides the Ad panel's Answer link, for a host that sets it on each booking. Default `true`. */
+  answers?: boolean;
+  /** `false` hides the build and the Refusing player switch, which are for whoever builds or checks a player. Default `true`. */
+  devTools?: boolean;
   /** `false` hides the Tags list and panel: no tag is in view or in the export (the project keeps any it has). Default `true`. */
   tags?: boolean;
   /**
@@ -87,6 +95,8 @@ export type AppDeps = {
   encodeSlides?: (slides: Slides, loadImage: (src: string) => Promise<ImageBitmap>) => Promise<Uint8Array>;
   /** Whether this browser can make a slide show's video (default: asks WebCodecs). Until it answers, none is offered. */
   canEncode?: () => Promise<boolean>;
+  /** The host's words for the editor's own, keyed by the English; any missing stays English. */
+  words?: Record<string, string>;
 };
 /** A file the host's `chooseFile` returns: where it is, and its size (a video also its length in seconds). */
 export type Chosen = { url: string; name: string; width: number; height: number; duration?: number };
@@ -103,6 +113,7 @@ async function fetchBytes(url: URL | string): Promise<Uint8Array> {
 const ARROWS: Record<string, [dx: number, dy: number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<Project>; ui: () => Ui; destroy(): void } {
+  setWords(deps.words);
   const download = deps.download ?? files.download;
   const pickFile = deps.pickFile ?? files.pickFile;
   const confirm = deps.confirm ?? ((m: string) => window.confirm(m));
@@ -129,11 +140,12 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
 
   const store = new Store<Project>(emptyProject());
   let ui: Ui = { selection: [], time: 0, frame: 'design' };
-  let saved = store.version;
+  /** The project as last saved or opened: the history keeps each state, so undoing back to it is unsaved no more. */
+  let saved: Project = store.state;
   if (deps.project !== undefined) {
     try {
       store.reset(cleanProject(parseProject(deps.project)).project);
-      saved = store.version;
+      saved = store.state;
     } catch (e) {
       ui = { ...ui, error: e instanceof Error ? e.message : String(e) };
     }
@@ -156,7 +168,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   const report = (e: unknown): void => setUi({ error: e instanceof Error ? e.message : String(e) });
   /** Runs a toolbar action that waits on the user or the network; a failure is shown, never thrown away. */
   const run = (f: () => Promise<void>) => (): void => { f().catch(report); };
-  const dirty = (): boolean => store.version !== saved;
+  const dirty = (): boolean => store.state !== saved;
   const discardOk = (): boolean => !dirty() || confirm('Discard the unsaved changes to this project?');
 
   function dropLocal(): void {
@@ -193,10 +205,12 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     draw();
   };
   /** In the Export menu: the hidden layers, by name, so a layer hidden and forgotten is not shipped without it being said. */
-  const hiddenNote = (p: Project) => {
+  const hiddenNote = (p: Project, inline = false) => {
     const names = p.creative.layers.filter(l => p.hidden?.includes(l.id)).map(l => l.name);
     if (!names.length) return nothing;
-    return html`<p class="menu-note hidden-note">${names.length === 1 ? '1 hidden layer' : `${names.length} hidden layers`} won’t be in the ad: ${names.join(', ')}</p>`;
+    const list = names.join(w(', '));
+    const text = names.length === 1 ? w('1 hidden layer won’t be in the ad: {names}', { names: list }) : w('{n} hidden layers won’t be in the ad: {names}', { n: names.length, names: list });
+    return inline ? html`<span class="hint hidden-note">${text}</span>` : html`<p class="menu-note hidden-note">${text}</p>`;
   };
   /** A toolbar button and the popover it opens under itself (light-dismissed). A button pressed inside closes it. */
   const menu = (name: string, label: string, title: string, body: TemplateResult) => html`
@@ -212,7 +226,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       ${body}
     </div>`;
   const timelineEdge = () => html`
-    <div class="tl-resize" role="separator" aria-orientation="horizontal" aria-label="Timeline height" tabindex="0"
+    <div class="tl-resize" role="separator" aria-orientation="horizontal" aria-label=${w('Timeline height')} tabindex="0"
       aria-valuenow=${timelineHeight ?? nothing}
       @keydown=${(e: KeyboardEvent) => {
         if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
@@ -303,7 +317,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   async function renderSlides(): Promise<void> {
     const s = store.state.slides;
     if (!s || slidesKey(s) === s.rendered) return;
-    if (!s.items.length) throw new Error('Add a slide first.');
+    if (!s.items.length) throw new Error(w('Add a slide first.'));
     const key = slidesKey(s), { width, height } = s.frame, duration = slideSpans(s.items).at(-1)!.out;
     rendering = true;
     draw(); // "Making the video…"
@@ -330,7 +344,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     const slide = store.state.slides?.items[i];
     const c = await deps.chooseFile!('image');
     if (!c) return;
-    if ([c.name, c.url.split(/[?#]/)[0]].some(n => /\.svg$/i.test(n))) throw new Error('Use a PNG, JPEG or WebP picture for a slide.');
+    if ([c.name, c.url.split(/[?#]/)[0]].some(n => /\.svg$/i.test(n))) throw new Error(w('Use a PNG, JPEG or WebP picture for a slide.'));
     usable(c, false);
     const now = slide ? store.state.slides?.items.indexOf(slide) ?? -1 : -1;
     if (now >= 0) store.commit(p => setSlidePicture(p, now, c.url));
@@ -349,7 +363,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     dropLocal();
     ui = { selection: [], time: 0, frame: ui.frame };
     store.reset(p);
-    saved = store.version;
+    saved = store.state;
     draw();
   }
   function newProject(): void {
@@ -391,7 +405,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     if (stale()) await renderSlides(); // only then: a save with nothing to make doesn't wait
     const text = serializeProject(store.state);
     const name = `${store.state.name || 'Untitled'}.cuelay`;
-    const at = store.version;
+    const at = store.state;
     if (deps.save) {
       const p = withTags(store.state);
       await deps.save(name, text, () => buildFiles(p));
@@ -438,7 +452,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       download(`${p.name || 'Untitled'}.zip`, bytes, 'application/zip');
     } catch (e) {
       exporting = false;
-      setUi({ error: `Export failed: ${e instanceof Error ? e.message : e}` });
+      setUi({ error: w('Export failed: {why}', { why: e instanceof Error ? e.message : String(e) }) });
     }
   }
   function changeBaseUrl(e: Event): void {
@@ -503,7 +517,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   function usable(c: Chosen, video: boolean): void {
     const ok = (n: number | undefined, min: number) => Number.isFinite(n) && n! >= min;
     const min = video ? Number.MIN_VALUE : 0;
-    if (!isHttpUrl(c.url) || !ok(c.width, min) || !ok(c.height, min) || (video && !ok(c.duration, min))) throw new Error(`${c.name}: the chosen file has no usable web address or size`);
+    if (!isHttpUrl(c.url) || !ok(c.width, min) || !ok(c.height, min) || (video && !ok(c.duration, min))) throw new Error(w('{name}: the chosen file has no usable web address or size', { name: c.name }));
   }
   async function addImage(): Promise<void> {
     if (deps.chooseFile) {
@@ -546,13 +560,13 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     // A value typed but not yet committed: a drag from outside takes no focus, so blur it to fire its change.
     const active = document.activeElement;
     if (active instanceof HTMLElement && root.contains(active)) active.blur();
-    const more = files.length > 1 ? 'Only the first of the dropped files was used.' : '';
+    const more = files.length > 1 ? w('Only the first of the dropped files was used.') : '';
     const say = (m?: string) => [m, more].filter(Boolean).join(' ') || undefined;
     try {
-      if (ui.preview) throw new Error('Stop the preview to drop a file.');
+      if (ui.preview) throw new Error(w('Stop the preview to drop a file.'));
       if (/\.cuelay$/i.test(file.name)) await openFile(file);
       else if (IMAGE_EXT[file.type]) {
-        if (ui.frame !== 'design') throw new Error('Switch the frame to Design to drop an image.');
+        if (ui.frame !== 'design') throw new Error(w('Switch the frame to Design to drop an image.'));
         if (take) {
           const c = await take(file, 'image');
           usable(c, false);
@@ -561,7 +575,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
         const image = await imageFrom(file);
         return placeImage(image, canvas?.toFrame(at.clientX, at.clientY), say(image.notice));
       } else if (file.type.startsWith('video/')) await (take ? referChosen(await take(file, 'video')) : referenceFromFile(file));
-      else throw new Error(`${file.name}: drop an image (PNG, JPEG, WebP or SVG), a video or a .cuelay file.`);
+      else throw new Error(w('{name}: drop an image (PNG, JPEG, WebP or SVG), a video or a .cuelay file.', { name: file.name }));
     } catch (e) {
       throw new Error(say(e instanceof Error ? e.message : String(e)));
     }
@@ -597,7 +611,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     if (file) await referenceFromFile(file);
   }
   function referChosen(c: Chosen): void {
-    if (c.duration === undefined) throw new Error(`${c.name}: the video's length is unknown`);
+    if (c.duration === undefined) throw new Error(w("{name}: the video's length is unknown", { name: c.name }));
     usable(c, true);
     refer({ name: c.name, url: c.url, width: c.width, height: c.height, duration: c.duration });
   }
@@ -744,6 +758,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     replaceImage: id => run(() => replaceImage(id))(),
     refuse: message => setUi({ error: message }),
     showThanks: thanks => setUi({ thanks }),
+    answers: deps.answers,
   };
   const tagEvents: TagEvents = {
     select: tag => setUi({ tag }),
@@ -767,12 +782,12 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   function slidesPanel(s: Slides) {
     const spans = slideSpans(s.items), at = slideAt(s.items, ui.time);
     const edit = (r: Project | { error: string }): void => { if ('error' in r) setUi({ error: r.error }); else store.commit(() => r); };
-    const orient = (label: string, frame: { width: number; height: number }) => html`
-      <button data-action="slides-${label.toLowerCase()}" aria-pressed=${String(s.frame.width === frame.width)} @click=${() => { if (s.frame.width !== frame.width) slideFrame(frame); }}>${label}</button>`;
+    const orient = (action: string, label: string, frame: { width: number; height: number }) => html`
+      <button data-action="slides-${action}" aria-pressed=${String(s.frame.width === frame.width)} @click=${() => { if (s.frame.width !== frame.width) slideFrame(frame); }}>${label}</button>`;
     return html`
-      <section class="slides" aria-label="Slides">
-        <header><h3>Slides</h3>
-          <span class="group" role="group" aria-label="Orientation">${orient('Landscape', SLIDE_FRAMES[0])}${orient('Portrait', SLIDE_FRAMES[1])}</span></header>
+      <section class="slides" aria-label=${w('Slides')}>
+        <header><h3>${w('Slides')}</h3>
+          <span class="group" role="group" aria-label=${w('Orientation')}>${orient('landscape', w('Landscape'), SLIDE_FRAMES[0])}${orient('portrait', w('Portrait'), SLIDE_FRAMES[1])}</span></header>
         <ol class="slides-list">${s.items.map((it, i) => html`
           <li data-slide=${i} aria-current=${i === at ? 'true' : nothing}
             @dragover=${(e: DragEvent) => { if (dragged === undefined) return; e.preventDefault(); (e.currentTarget as HTMLElement).classList.add('drop-here'); }}
@@ -786,111 +801,117 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
               dragged = undefined;
               if (from !== i) store.commit(p => moveSlide(p, from, i));
             }}>
-            <button class="thumb" data-action="select-slide" aria-label="Slide ${i + 1}" title="Show this slide; new layers show for its seconds. Drag it to move it." style="background:${slideColor(it)}"
+            <button class="thumb" data-action="select-slide" aria-label=${w('Slide {n}', { n: i + 1 })} title=${w('Show this slide; new layers show for its seconds. Drag it to move it.')} style="background:${slideColor(it)}"
               draggable="true" @dragstart=${(e: DragEvent) => { dragged = i; e.dataTransfer?.setData('text/plain', `slide ${i + 1}`); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; }}
               @dragend=${() => { dragged = undefined; }}
               @click=${() => setUi({ time: spans[i].in })}>${it.src === undefined ? nothing : html`<img src=${it.src} alt="">`}</button>
-            <input type="number" min="1" max="30" step="1" data-field="slide-seconds" aria-label="Seconds of slide ${i + 1}" .value=${live(String(it.seconds))}
-              @change=${(e: Event) => edit(setSlideSeconds(store.state, i, Number(value(e))))}>s
-            <input type="color" data-field="slide-color" aria-label="Colour of slide ${i + 1}" title="Colour" .value=${live(slideColor(it))}
+            <input type="number" min="1" max="30" step="1" data-field="slide-seconds" aria-label=${w('Seconds of slide {n}', { n: i + 1 })} .value=${live(String(it.seconds))}
+              @change=${(e: Event) => edit(setSlideSeconds(store.state, i, Number(value(e))))}>${w('s')}
+            <input type="color" data-field="slide-color" aria-label=${w('Colour of slide {n}', { n: i + 1 })} title=${w('Colour')} .value=${live(slideColor(it))}
               @input=${pickColor(i)} @change=${pickColor(i)}>
             ${it.src === undefined
-              ? html`<button data-action="slide-picture" aria-label="Background picture for slide ${i + 1}" @click=${run(() => pickSlidePicture(i))}>Picture…</button>`
-              : html`<button data-action="slide-no-picture" aria-label="Remove picture from slide ${i + 1}" @click=${() => store.commit(p => setSlidePicture(p, i, null))}>Remove picture</button>`}
-            <button data-action="slide-up" aria-label="Move slide ${i + 1} up" ?disabled=${i === 0} @click=${() => store.commit(p => moveSlide(p, i, i - 1))}>↑</button>
-            <button data-action="slide-down" aria-label="Move slide ${i + 1} down" ?disabled=${i === s.items.length - 1} @click=${() => store.commit(p => moveSlide(p, i, i + 1))}>↓</button>
-            <button data-action="slide-remove" aria-label="Remove slide ${i + 1}" @click=${() => store.commit(p => removeSlide(p, i))}>×</button>
+              ? html`<button data-action="slide-picture" aria-label=${w('Background picture for slide {n}', { n: i + 1 })} @click=${run(() => pickSlidePicture(i))}>${w('Picture…')}</button>`
+              : html`<button data-action="slide-no-picture" aria-label=${w('Remove picture from slide {n}', { n: i + 1 })} @click=${() => store.commit(p => setSlidePicture(p, i, null))}>${w('Remove picture')}</button>`}
+            <button data-action="slide-up" aria-label=${w('Move slide {n} up', { n: i + 1 })} ?disabled=${i === 0} @click=${() => store.commit(p => moveSlide(p, i, i - 1))}>↑</button>
+            <button data-action="slide-down" aria-label=${w('Move slide {n} down', { n: i + 1 })} ?disabled=${i === s.items.length - 1} @click=${() => store.commit(p => moveSlide(p, i, i + 1))}>↓</button>
+            <button data-action="slide-remove" aria-label=${w('Remove slide {n}', { n: i + 1 })} @click=${() => store.commit(p => removeSlide(p, i))}>×</button>
           </li>`)}</ol>
-        <button data-action="add-slide" ?disabled=${s.items.length >= MAX_SLIDES} @click=${() => edit(addSlide(store.state))}>Add slide</button>
+        <button data-action="add-slide" ?disabled=${s.items.length >= MAX_SLIDES} @click=${() => edit(addSlide(store.state))}>${w('Add slide')}</button>
       </section>`;
   }
 
   function view() {
     const p = store.state;
     const offerSlides = encodes !== undefined && !p.reference && !p.slides;
-    const NO_ENCODE = "This browser can't make videos; use a recent Chrome, Edge or Safari.";
+    const NO_ENCODE = w("This browser can't make videos; use a recent Chrome, Edge or Safari.");
     const makeSlides = (action: string) => html`
-      <button data-action=${action} ?disabled=${!encodes} title=${encodes ? '' : NO_ENCODE} @click=${() => slideFrame(SLIDE_FRAMES[0])}>Make a slide show</button>
+      <button data-action=${action} ?disabled=${!encodes} title=${encodes ? '' : NO_ENCODE} @click=${() => slideFrame(SLIDE_FRAMES[0])}>${w('Make a slide show')}</button>
       ${encodes ? nothing : html`<p class="menu-note" data-field="no-encode">${NO_ENCODE}</p>`}`;
     const noVideo = videoUrl() === null && !p.slides?.items.length;
     const r = p.reference;
     const label = deps.exportTo?.label ?? 'Export';
     const behind = !!pendingReview; // the review is modal: everything else is inert
+    const exportButton = html`
+      <button data-action="export" class="primary" ?disabled=${rendering || (!p.reference && !p.slides?.items.length && !withTags(p).tags.length) || (!!deps.chooseFile && !!p.reference && !p.reference.url) || (withTags(p).tags.length > 0 && !deps.exportTo && !p.baseUrl) || exporting}
+        title=${!p.reference && !p.slides?.items.length && !withTags(p).tags.length ? (deps.tags === false ? w('Pick a video to export') : 'Pick a video or add a tag to export') : deps.chooseFile && p.reference && !p.reference.url ? w('Pick the video again to export') : withTags(p).tags.length && !deps.exportTo && !p.baseUrl ? 'Set the base URL to export' : ''} @click=${exportZip}>${exporting ? w('Exporting…') : label}</button>`;
     return html`
       <header class="toolbar" ?inert=${behind}>
-        <input class="name" data-field="name" aria-label="Project name" .value=${p.name}
+        <input class="name" data-field="name" aria-label=${w('Project name')} .value=${p.name}
           @change=${(e: Event) => store.commit(q => ({ ...q, name: value(e).trim() || 'Untitled' }))}>
         <div class="group">
           ${deps.fileMenu === false ? nothing : menu('file', 'File', 'New or open a project', html`
             <button data-action="new" @click=${newProject}>New</button>
             <button data-action="open" @click=${run(open)}>Open…</button>`)}
-          <button data-action="save" class=${dirty() ? 'primary' : ''} ?disabled=${rendering} title=${dirty() ? 'Save: there are unsaved changes' : 'Save the project file'} @click=${run(save)}>Save</button>
+          <button data-action="save" class=${dirty() ? 'primary' : ''} ?disabled=${rendering} title=${dirty() ? w('Save: there are unsaved changes') : w('Save the project file')} @click=${run(save)}>${w('Save')}</button>
         </div>
         <div class="group icons">
-          <button data-action="undo" aria-label="Undo" title="Undo (${MOD}Z)" ?disabled=${!store.canUndo} @click=${() => store.undo()}>${UNDO}</button>
-          <button data-action="redo" aria-label="Redo" title="Redo (⇧${MOD}Z)" ?disabled=${!store.canRedo} @click=${() => store.redo()}>${REDO}</button>
+          <button data-action="undo" aria-label=${w('Undo')} title=${w('Undo ({key})', { key: `${MOD}Z` })} ?disabled=${!store.canUndo} @click=${() => store.undo()}>${UNDO}</button>
+          <button data-action="redo" aria-label=${w('Redo')} title=${w('Redo ({key})', { key: `⇧${MOD}Z` })} ?disabled=${!store.canRedo} @click=${() => store.redo()}>${REDO}</button>
         </div>
-        <div class="group icons" role="group" aria-label="Add a layer">
-          <span class="group-label" aria-hidden="true">Add</span>
-          <button data-action="add-text" aria-label="Add text" title="Add text" @click=${() => add('text')}>${TEXT}</button>
-          <button data-action="add-box" aria-label="Add a box" title="Add a box: a shape, a button's background" @click=${() => add('box')}>${BOX}</button>
-          <button data-action="add-image" aria-label="Add an image" title="Add an image (or drop one on the canvas)" @click=${run(addImage)}>${IMAGE}</button>
-          <button data-action="add-card" aria-label="Add a question" title="Add a question: a brand-lift card the viewer answers" @click=${() => add('card')}>${QUESTION}</button>
-          <button data-action="add-marquee" aria-label="Add a marquee" title="Add a marquee: text that scrolls across" @click=${() => add('marquee')}>${MARQUEE}</button>
-          <button data-action="add-qr" aria-label="Add a QR code" title="Add a QR code: viewers scan it to open where a click would go" @click=${() => add('qr')}>${QR}</button>
+        <div class="group icons" role="group" aria-label=${w('Add a layer')}>
+          <span class="group-label" aria-hidden="true">${w('Add')}</span>
+          <button data-action="add-text" aria-label=${w('Add text')} title=${w('Add text')} @click=${() => add('text')}>${TEXT}</button>
+          <button data-action="add-box" aria-label=${w('Add a box')} title=${w("Add a box: a shape, a button's background")} @click=${() => add('box')}>${BOX}</button>
+          <button data-action="add-image" aria-label=${w('Add an image')} title=${w('Add an image (or drop one on the canvas)')} @click=${run(addImage)}>${IMAGE}</button>
+          <button data-action="add-card" aria-label=${w('Add a question')} title=${w('Add a question: a brand-lift card the viewer answers')} @click=${() => add('card')}>${QUESTION}</button>
+          <button data-action="add-marquee" aria-label=${w('Add a marquee')} title=${w('Add a marquee: text that scrolls across')} @click=${() => add('marquee')}>${MARQUEE}</button>
+          <button data-action="add-qr" aria-label=${w('Add a QR code')} title=${w('Add a QR code: viewers scan it to open where a click would go')} @click=${() => add('qr')}>${QR}</button>
         </div>
         <div class="group">
-          ${menu('video', r ? `Video: ${r.name}` : 'Video', 'The reference video: the ad’s video, to place the overlay on and preview with', html`
-            <p class="menu-note">The ad's video, to place the overlay on and preview with.</p>
-            ${p.slides ? html`<p class="menu-note">This one is made from the slides.</p>` : html`<button data-action="reference-file" @click=${run(referenceFile)}>Pick a video file…</button>`}
+          ${menu('video', r ? w('Video: {name}', { name: r.name }) : w('Video'), w('The reference video: the ad’s video, to place the overlay on and preview with'), html`
+            <p class="menu-note">${w("The ad's video, to place the overlay on and preview with.")}</p>
+            ${p.slides ? html`<p class="menu-note">${w('This one is made from the slides.')}</p>` : html`<button data-action="reference-file" @click=${run(referenceFile)}>${w('Pick a video file…')}</button>`}
             ${offerSlides ? makeSlides('make-slides') : nothing}
             ${deps.chooseFile ? nothing : html`<input class="url" type="url" data-field="reference-url" aria-label="Reference video URL" placeholder="or paste an MP4 URL"
               .value=${r?.url ?? ''} @change=${(e: Event) => run(() => referenceUrl(value(e).trim()))()}>`}`)}
-          ${r && videoUrl() === null ? html`<span class="hint">Pick ${r.name} again to see it</span>` : nothing}
-          ${rendering ? html`<span class="hint" data-field="rendering" role="status">Making the video…</span>` : nothing}
-          <select data-field="frame" aria-label="Frame size" title="See the design in a player of another size" @change=${(e: Event) => { setUi({ frame: value(e) as FrameSize }); seekPreview(true); }}>
-            <option value="design" ?selected=${ui.frame === 'design'} .selected=${ui.frame === 'design'}>Design ${p.creative.frame.width}×${p.creative.frame.height}</option>
+          ${r && videoUrl() === null ? html`<span class="hint">${w('Pick {name} again to see it', { name: r.name })}</span>` : nothing}
+          ${rendering ? html`<span class="hint" data-field="rendering" role="status">${w('Making the video…')}</span>` : nothing}
+          <select data-field="frame" aria-label=${w('Frame size')} title=${w('See the design in a player of another size')} @change=${(e: Event) => { setUi({ frame: value(e) as FrameSize }); seekPreview(true); }}>
+            <option value="design" ?selected=${ui.frame === 'design'} .selected=${ui.frame === 'design'}>${w('Design {size}', { size: `${p.creative.frame.width}×${p.creative.frame.height}` })}</option>
             ${Object.entries(FRAME_SIZES).map(([k, s]) => html`<option value=${k} ?selected=${ui.frame === k} .selected=${ui.frame === k}>${s.label} ${s.width}×${s.height}</option>`)}
           </select>
-          <select data-field="place" aria-label="Preview as" title="See the ad on a store screen or on the web; Preview plays as the web unless Screen is chosen" @change=${(e: Event) => { setUi({ place: value(e) as Placement || undefined }); seekPreview(true); }}>
-            <option value="" ?selected=${!ui.place} .selected=${!ui.place}>Screens and web</option>
-            <option value="screen" ?selected=${ui.place === 'screen'} .selected=${ui.place === 'screen'}>Screen</option>
-            <option value="web" ?selected=${ui.place === 'web'} .selected=${ui.place === 'web'}>Web</option>
+          <select data-field="place" aria-label=${w('Preview as')} title=${w('See the ad on a store screen or on the web; Preview plays as the web unless Screen is chosen')} @change=${(e: Event) => { setUi({ place: value(e) as Placement || undefined }); seekPreview(true); }}>
+            <option value="" ?selected=${!ui.place} .selected=${!ui.place}>${w('Screens and web')}</option>
+            <option value="screen" ?selected=${ui.place === 'screen'} .selected=${ui.place === 'screen'}>${w('Screen')}</option>
+            <option value="web" ?selected=${ui.place === 'web'} .selected=${ui.place === 'web'}>${w('Web')}</option>
           </select>
         </div>
         <div class="group">
-          <button data-action="preview" class=${ui.preview ? 'primary' : ''} aria-label=${ui.preview ? 'Stop preview' : 'Preview'} ?disabled=${noVideo || rendering}
-            title=${noVideo ? 'Set a reference video to preview' : ui.preview ? 'Stop the preview' : 'Play the ad as a player would, from the playhead'}
+          <button data-action="preview" class=${ui.preview ? 'primary' : ''} aria-label=${ui.preview ? w('Stop preview') : w('Preview')} ?disabled=${noVideo || rendering}
+            title=${noVideo ? w('Set a reference video to preview') : ui.preview ? w('Stop the preview') : w('Play the ad as a player would, from the playhead')}
             @click=${fresh(togglePreview)}>${ui.preview ? STOP : PLAY}</button>
-          <button data-action="restart-preview" aria-label="Preview from the start" ?disabled=${noVideo || rendering}
-            title=${noVideo ? 'Set a reference video to preview' : 'Preview from the start of the video'}
+          <button data-action="restart-preview" aria-label=${w('Preview from the start')} ?disabled=${noVideo || rendering}
+            title=${noVideo ? w('Set a reference video to preview') : w('Preview from the start of the video')}
             @click=${fresh(restartPreview)}>${RESTART}</button>
-          <button data-action="preview-full-screen" aria-label="Preview full screen" ?disabled=${noVideo || rendering}
-            title=${noVideo ? 'Set a reference video to preview' : 'Preview on the whole screen (Esc to leave)'}
+          <button data-action="preview-full-screen" aria-label=${w('Preview full screen')} ?disabled=${noVideo || rendering}
+            title=${noVideo ? w('Set a reference video to preview') : w('Preview on the whole screen (Esc to leave)')}
             @click=${fresh(fullScreenPreview)}>${FULL_SCREEN}</button>
-          <label class="check" title="Preview with a player that refuses every request (pause, shrink, …), to check each event's fallback"><input type="checkbox" data-field="refuse" .checked=${refusing}
-            @change=${(e: Event) => { refusing = (e.target as HTMLInputElement).checked; preview?.refuse(refusing); }}>Refusing player</label>
+          ${deps.devTools === false ? nothing : html`<label class="check" title=${w("Preview with a player that refuses every request (pause, shrink, …), to check each event's fallback")}><input type="checkbox" data-field="refuse" .checked=${refusing}
+            @change=${(e: Event) => { refusing = (e.target as HTMLInputElement).checked; preview?.refuse(refusing); }}>${w('Refusing player')}</label>`}
           ${p.creative.events.some(e => e.type === 'scanned') ? html`<button data-action="simulate-scan" ?disabled=${!ui.preview}
-            title=${ui.preview ? 'Show the reply a store screen shows when a member scans the QR code, from now' : 'Preview to simulate a scan'}
-            @click=${() => preview?.scan()}>Simulate a scan</button>` : nothing}
+            title=${ui.preview ? w('Show the reply a store screen shows when a member scans the QR code, from now') : w('Preview to simulate a scan')}
+            @click=${() => preview?.scan()}>${w('Simulate a scan')}</button>` : nothing}
         </div>
         <div class="group end">
-          ${menu('export', exporting ? 'Exporting…' : label, 'Export the ad: ad.json for <cuelay-video>, and with tags the overlay and a VAST tag for each place it runs', html`
+          ${deps.exportTo?.direct ? html`${hiddenNote(p, true)}<span class="export-direct">${exportButton}${deps.exportTo.note ? html`<small class="export-note" data-field="export-note">${deps.exportTo.note}</small>` : nothing}</span>` : menu('export', exporting ? 'Exporting…' : label, 'Export the ad: ad.json for <cuelay-video>, and with tags the overlay and a VAST tag for each place it runs', html`
             ${deps.exportTo ? nothing : html`<label class="field stack"><span>Hosted at: the URL the exported files will be served from</span>
               <input class="url" type="url" data-field="base-url" aria-label="Base URL"
                 placeholder="https://cdn.example/campaign/" .value=${live(p.baseUrl)} @change=${changeBaseUrl}></label>`}
             ${hiddenNote(p)}
-            <button data-action="export" class="primary" ?disabled=${rendering || (!p.reference && !p.slides?.items.length && !withTags(p).tags.length) || (!!deps.chooseFile && !!p.reference && !p.reference.url) || (withTags(p).tags.length > 0 && !deps.exportTo && !p.baseUrl) || exporting}
-              title=${!p.reference && !p.slides?.items.length && !withTags(p).tags.length ? (deps.tags === false ? 'Pick a video to export' : 'Pick a video or add a tag to export') : deps.chooseFile && p.reference && !p.reference.url ? 'Pick the video again to export' : withTags(p).tags.length && !deps.exportTo && !p.baseUrl ? 'Set the base URL to export' : ''} @click=${exportZip}>${exporting ? 'Exporting…' : label}</button>`)}
-          <span class="build" data-field="build" title="The commit this editor was built from">${__BUILD__}</span>
+            ${exportButton}`)}
+          ${deps.devTools === false ? nothing : html`<span class="build" data-field="build" title=${w('The commit this editor was built from')}>${__BUILD__}</span>`}
         </div>
       </header>
       <main class="columns" ?inert=${behind}>
-        ${p.reference || p.slides || p.creative.layers.length || ui.preview ? nothing : html`
+        ${p.reference || p.slides || ui.preview ? nothing : p.creative.layers.length ? html`
+          <div class="canvas-need" role="status">
+            <span>${w('No video yet: the ad needs one to export')}</span>
+            <button class="primary" data-action="need-reference-file" @click=${run(referenceFile)}>${w('Pick a video file…')}</button>
+          </div>` : html`
           <div class="canvas-start">
-            <div class="canvas-start-card" role="group" aria-label="Start with the reference video">
-              <p><strong>Start with the reference video</strong><br>The ad's video, to place the overlay on and preview with.</p>
-              <button class="primary" data-action="start-reference-file" @click=${run(referenceFile)}>Pick a video file…</button>
+            <div class="canvas-start-card" role="group" aria-label=${w('Start with the reference video')}>
+              <p><strong>${w('Start with the reference video')}</strong><br>${w("The ad's video, to place the overlay on and preview with.")}</p>
+              <button class="primary" data-action="start-reference-file" @click=${run(referenceFile)}>${w('Pick a video file…')}</button>
               ${offerSlides ? makeSlides('start-slides') : nothing}
               ${deps.chooseFile ? nothing : html`<input class="url" type="url" data-field="start-reference-url" aria-label="Reference video URL" placeholder="or paste an MP4 URL"
                 @change=${(e: Event) => run(() => referenceUrl(value(e).trim()))()}>`}
@@ -899,15 +920,15 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
         ${ui.error === undefined ? nothing : html`
           <div class="error" role="alert">
             <span>${ui.error}</span>
-            <button data-action="dismiss-error" aria-label="Dismiss" @click=${() => setUi({ error: undefined })}>×</button>
+            <button data-action="dismiss-error" aria-label=${w('Dismiss')} @click=${() => setUi({ error: undefined })}>×</button>
           </div>`}
-        <aside class="panel layers" aria-label="Layers" ?inert=${!!ui.preview || rendering}>${p.slides ? slidesPanel(p.slides) : nothing}${layersPanel(p, ui, panel)}${deps.tags === false ? nothing : tagsList(p, ui, tagEvents)}</aside>
-        <section class="canvas" aria-label="Canvas" ?data-previewing=${!!ui.preview}></section>
+        <aside class="panel layers" aria-label=${w('Layers')} ?inert=${!!ui.preview || rendering}>${p.slides ? slidesPanel(p.slides) : nothing}${layersPanel(p, ui, panel)}${deps.tags === false ? nothing : tagsList(p, ui, tagEvents)}</aside>
+        <section class="canvas" aria-label=${w('Canvas')} data-drop=${w('Drop an image, a video or a .cuelay file')} ?data-previewing=${!!ui.preview}></section>
         ${ui.preview && deps.debug ? html`<ol class="preview-log" aria-label="What the player did">${previewLog.map(line => html`<li>${line}</li>`)}</ol>` : nothing}
-        <aside class="panel properties" aria-label="Properties" ?inert=${!!ui.preview}>${ui.tag === undefined || deps.tags === false ? properties(withTags(p), ui, panel) : tagPanel(p, ui, setup, tagEvents)}</aside>
+        <aside class="panel properties" aria-label=${w('Properties')} ?inert=${!!ui.preview}>${ui.tag === undefined || deps.tags === false ? properties(withTags(p), ui, panel) : tagPanel(p, ui, setup, tagEvents)}</aside>
       </main>
       ${timelineEdge()}
-      <footer class="timeline-row" aria-label="Timeline" ?inert=${behind} ?data-previewing=${!!ui.preview}
+      <footer class="timeline-row" aria-label=${w('Timeline')} ?inert=${behind} ?data-previewing=${!!ui.preview}
         style=${timelineHeight === undefined ? '' : `height:${timelineHeight}px;max-height:none`}></footer>
       ${pendingReview ? review(pendingReview, { open: openReviewed, cancel: cancelReview }) : nothing}`;
   }

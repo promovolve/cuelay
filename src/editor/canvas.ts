@@ -10,6 +10,8 @@ import { fontFile, type CuratedFont } from '../fonts/catalogue';
 import { usedFonts } from '../fonts/export-fonts';
 import type { Project } from '../project/project';
 import { Stage } from '../runtime/stage';
+import { clickUrl as qrClickUrl } from '../runtime/qr';
+import { qrFor } from '../qr/draw';
 import { layerPhase, shrinkScaleAt, windowPhase, type Phase } from '../runtime/timing';
 import { eventName, eventWindow, MIN_SIZE, moveLayers, setBox, shippedCreative, shrunk, updateLayer } from './actions';
 import type { FrameSize, Ui } from './app';
@@ -19,13 +21,14 @@ import { pressSelection, toggleSelection } from './groups';
 import { slideAt, slideColor } from './slides';
 import { snap, type Guide, type Rect } from './snap';
 import type { Store } from './store';
+import { w } from './words';
 
-/** Preview sizes of the frame-size switcher (§6.1); `design` is the creative's own frame. */
-export const FRAME_SIZES: Record<Exclude<FrameSize, 'design'>, { width: number; height: number; label: string }> = {
-  small: { width: 320, height: 180, label: 'Small inline' },
-  large: { width: 1280, height: 720, label: 'Large inline' },
-  fullscreen: { width: 1920, height: 1080, label: 'Fullscreen' },
-  vertical: { width: 360, height: 640, label: 'Vertical' },
+/** Preview sizes of the frame-size switcher (§6.1); `design` is the creative's own frame. Labels are read when shown, in the host's words. */
+export const FRAME_SIZES: Record<Exclude<FrameSize, 'design'>, { width: number; height: number; readonly label: string }> = {
+  small: { width: 320, height: 180, get label() { return w('Small inline'); } },
+  large: { width: 1280, height: 720, get label() { return w('Large inline'); } },
+  fullscreen: { width: 1920, height: 1080, get label() { return w('Fullscreen'); } },
+  vertical: { width: 360, height: 640, get label() { return w('Vertical'); } },
 };
 
 /** Which viewer the canvas shows at a frame size: undefined on Design, which shows everything to edit. */
@@ -33,13 +36,18 @@ export const viewShape = (frame: FrameSize): Orientation | undefined => (frame =
 /** Which viewer the editor shows: the frame size's shape and the place switch's placement (absent: both). */
 export const viewer = (ui: Pick<Ui, 'frame' | 'place'>): Where => ({ orientation: viewShape(ui.frame), placement: ui.place });
 /** How a placement is named, and its glyph. */
-export const PLACE_NAMES: Record<Placement, string> = { screen: 'Screens only', web: 'Web only' };
+export const PLACE_NAMES: Readonly<Record<Placement, string>> = { get screen() { return w('Screens only'); }, get web() { return w('Web only'); } };
 /** A layer's or event's one placement, as a glyph beside the shape's; its words on hover. */
 export const placeBadge = (place: Placement | undefined) => (place
   ? html`<span class="shape-badge" role="img" title=${PLACE_NAMES[place]} aria-label=${PLACE_NAMES[place]}>${place === 'screen' ? '▣' : '◎'}</span>`
   : nothing);
 /** How a shape is named on the canvas, in the panels and on the timeline. */
-export const SHAPE_NAMES: Record<Orientation, string> = { landscape: 'Landscape only', portrait: 'Portrait only' };
+export const SHAPE_NAMES: Readonly<Record<Orientation, string>> = { get landscape() { return w('Landscape only'); }, get portrait() { return w('Portrait only'); } };
+/** A layer's kind, as the properties' title and the layers panel's badge name it. */
+export const KIND_NAMES: Readonly<Record<Layer['content']['kind'], string>> = {
+  get text() { return w('text'); }, get box() { return w('box'); }, get image() { return w('image'); },
+  get card() { return w('card'); }, get marquee() { return w('marquee'); }, get qr() { return w('qr'); },
+};
 /** A layer's or event's one shape, as a glyph (the timeline's label column is narrow); its words on hover. */
 export const shapeBadge = (shape: Orientation | undefined) => (shape
   ? html`<span class="shape-badge" role="img" title=${SHAPE_NAMES[shape]} aria-label=${SHAPE_NAMES[shape]}>${shape === 'landscape' ? '▭' : '▯'}</span>`
@@ -89,16 +97,17 @@ export function shownCreative(c: Creative, assetUrl: (path: string) => string, f
   };
 }
 
+const CORNER_NAMES = (): Record<Corner, string> => ({ 'top-left': w('top left'), 'top-right': w('top right'), 'bottom-left': w('bottom left'), 'bottom-right': w('bottom right') });
 /** One line on what a Player event does while the playhead is inside it. */
 function playerNote(e: PlayerEvent): string {
   const name = eventName(e);
   switch (e.type) {
-    case 'shrink': return `${name}: the video at ${Math.round(e.scale * 100)}%, ${e.corner.replace('-', ' ')}`;
-    case 'pause': return `${name}: the video paused`;
-    case 'scanned': return `${name}: shown when a shopper's scan reaches a store screen`;
-    case 'mute': return `${name}: the sound off`;
-    case 'fullscreen': return `${name}: the player asked to go fullscreen`;
-    case 'extend': return `${name}: the ad kept on after the video`;
+    case 'shrink': return w('{name}: the video at {scale}%, {corner}', { name, scale: Math.round(e.scale * 100), corner: CORNER_NAMES()[e.corner] });
+    case 'pause': return w('{name}: the video paused', { name });
+    case 'scanned': return w("{name}: shown when a shopper's scan reaches a store screen", { name });
+    case 'mute': return w('{name}: the sound off', { name });
+    case 'fullscreen': return w('{name}: the player asked to go fullscreen', { name });
+    case 'extend': return w('{name}: the ad kept on after the video', { name });
   }
 }
 
@@ -173,10 +182,16 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   const control = host.appendChild(document.createElement('div'));
   control.className = 'zoom-control';
   control.setAttribute('role', 'group');
-  control.setAttribute('aria-label', 'Zoom');
-  control.innerHTML = `<button type="button" data-zoom="out" aria-label="Zoom out" title="Zoom out (${MOD}−)">−</button>`
-    + `<button type="button" data-zoom="fit" title="Zoom to fit (${MOD}0)"></button>`
-    + `<button type="button" data-zoom="in" aria-label="Zoom in" title="Zoom in (${MOD}=)">+</button>`;
+  control.setAttribute('aria-label', w('Zoom'));
+  const button = (zoom: string, text: string, title: string, label?: string): HTMLButtonElement => {
+    const b = Object.assign(control.appendChild(document.createElement('button')), { type: 'button', title, textContent: text });
+    b.dataset.zoom = zoom;
+    if (label) b.setAttribute('aria-label', label);
+    return b;
+  };
+  button('out', '−', w('Zoom out ({key})', { key: `${MOD}−` }), w('Zoom out'));
+  button('fit', '', w('Zoom to fit ({key})', { key: `${MOD}0` }));
+  button('in', '+', w('Zoom in ({key})', { key: `${MOD}=` }), w('Zoom in'));
   const fitButton = control.querySelector<HTMLButtonElement>('[data-zoom="fit"]')!;
   control.addEventListener('click', e => {
     const z = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-zoom]')?.dataset.zoom : undefined;
@@ -293,9 +308,9 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   function shownWhen(l: Layer): string {
     const t = l.timing;
     const e = 'event' in t ? store.state.creative.events.find(x => x.id === t.event) : undefined;
-    if (e?.type === 'scanned') return `Shown for ${seconds(e.duration)} s when a member scans`;
-    const w = e ? eventWindow(store.state, e) : 'in' in t ? t : undefined;
-    return w ? `Shown ${seconds(w.in)}–${seconds(w.out)} s` : 'Not shown';
+    if (e?.type === 'scanned') return w('Shown for {s} s when a member scans', { s: seconds(e.duration) });
+    const span = e ? eventWindow(store.state, e) : 'in' in t ? t : undefined;
+    return span ? w('Shown {in}–{out} s', { in: seconds(span.in), out: seconds(span.out) }) : w('Not shown');
   }
 
   function update(): void {
@@ -307,7 +322,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     if (key !== viewSize) { viewSize = key; view = undefined; }
     if (view) { place(frame, size, view); scale = view.zoom; } else scale = fitFrame(host, frame, size);
     fitButton.textContent = `${Math.round(scale * 100)}%`;
-    fitButton.setAttribute('aria-label', `Zoom ${fitButton.textContent}. Zoom to fit`);
+    fitButton.setAttribute('aria-label', w('Zoom {percent}. Zoom to fit', { percent: fitButton.textContent }));
     fitButton.toggleAttribute('data-fit', !view);
 
     // A slide show on the design frame shows the slide at the playhead: its video lags the slides until made again.
@@ -345,6 +360,15 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
       drawnHidden = p.hidden;
       drawnClick = clickThrough;
       drawnViewer = `${seen.orientation}/${seen.placement}`;
+      // A QR code the player won't draw (no URL, not http, too long) is an empty box: say so here, in the editor only.
+      for (const l of shown.layers) {
+        if (l.content.kind !== 'qr') continue;
+        const r = qrFor(qrClickUrl(l, clickThrough));
+        if ('modules' in r) continue;
+        const el = stageRoot.querySelector(`.cuelay-layer[data-layer="${CSS.escape(l.id)}"]`);
+        el?.appendChild(document.createElement('div')).append(r.problem === 'no-url' ? w('QR code: set a click URL') : w('QR code: not drawn'));
+        el?.lastElementChild!.classList.add('qr-missing');
+      }
     }
     // The video eases over a shrink's transitions, which run past its window: the bands follow its scale.
     const scales = new Map<string, number>();
@@ -387,7 +411,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
         <span class="cuelay-band-name" style="left:${l.box.x}px;top:${l.box.y}px">${l.name}</span>`)}
       ${guides.map(g => html`<div class="cuelay-guide" data-axis=${g.axis} data-at=${g.at} style="${g.axis === 'x' ? 'left' : 'top'}:${g.at}px"></div>`)}
       ${playing.length ? html`<div class="cuelay-player">${playing.map(e => html`<p>${playerNote(e)}</p>`)}</div>` : nothing}
-      ${typed && words ? html`<textarea class="cuelay-text-edit" aria-label="Text" spellcheck="false" .value=${words.text}
+      ${typed && words ? html`<textarea class="cuelay-text-edit" aria-label=${w('Text')} spellcheck="false" .value=${words.text}
         style="left:${typed.box.x}px;top:${typed.box.y}px;width:${typed.box.width}px;height:${typed.box.height}px;font-family:${words.style.family};font-size:${words.style.size}px;font-weight:${words.style.weight};color:${words.style.color};text-align:${words.style.align};line-height:${words.style.lineHeight}"
         @keydown=${(e: KeyboardEvent) => {
           if (e.key === 'Escape') { dropTyping = true; (e.target as HTMLElement).blur(); }

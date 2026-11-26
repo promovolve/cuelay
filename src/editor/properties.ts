@@ -10,7 +10,7 @@ import { isHttpUrl } from '../protocol/messages';
 import { bandsOf, hasPlace } from '../creative/bands';
 import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, placeInBand, scanClash, setBox, setLayout, setMemberScan, setOrientation, setPlacement, updateEvent, updateLayer } from './actions';
 import { follows, whereOf } from '../creative/orientation';
-import { PLACE_NAMES, SHAPE_NAMES } from './canvas';
+import { KIND_NAMES, PLACE_NAMES, SHAPE_NAMES } from './canvas';
 import type { Ui } from './app';
 import { panelOf, wholeGroup } from './groups';
 import type { PanelEvents } from './layers-panel';
@@ -19,17 +19,23 @@ import { qrFor } from '../qr/draw';
 import { tagClickThrough } from '../vast/tag';
 import { tagInView } from './tags';
 import { adPanel } from './ad-panel';
+import { w } from './words';
 
 type Options = readonly (readonly [value: string, label: string])[];
-const PINS_H: readonly (readonly [Pin, string])[] = [['start', 'Left'], ['end', 'Right'], ['both', 'Left and right'], ['center', 'Centre'], ['scale', 'Scale']];
-const PINS_V: readonly (readonly [Pin, string])[] = [['start', 'Top'], ['end', 'Bottom'], ['both', 'Top and bottom'], ['center', 'Centre'], ['scale', 'Scale']];
-const FAMILIES: Options = [['system-ui, sans-serif', 'Sans'], ['Georgia, serif', 'Serif'], ['ui-monospace, monospace', 'Mono'], ...CURATED.map(f => [f.stack, f.label] as const)];
-const ALIGN: Options = [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']];
-const FIT: Options = [['contain', 'Contain'], ['cover', 'Cover'], ['fill', 'Stretch']];
-const SAME: Options = PRESETS.map(x => [x, x] as const);
-const LAYOUTS: readonly (readonly [BandLayout, string])[] = [['vertical', 'Side full height'], ['horizontal', 'Bottom full width'], ['corner', 'Three pieces']];
-const CORNERS: readonly (readonly [Corner, string])[] = [['top-left', 'Top left'], ['top-right', 'Top right'], ['bottom-left', 'Bottom left'], ['bottom-right', 'Bottom right']];
-const FALLBACKS: readonly (readonly [Fallback, string])[] = [['showAnyway', 'Show layers anyway over the full video'], ['skip', 'Skip this part']];
+// The option lists are built on use, so the host's words (set at mount) are the ones shown.
+const PINS_H = (): readonly (readonly [Pin, string])[] => [['start', w('Left')], ['end', w('Right')], ['both', w('Left and right')], ['center', w('Centre')], ['scale', w('Scale')]];
+const PINS_V = (): readonly (readonly [Pin, string])[] => [['start', w('Top')], ['end', w('Bottom')], ['both', w('Top and bottom')], ['center', w('Centre')], ['scale', w('Scale')]];
+const FAMILIES = (): Options => [['system-ui, sans-serif', w('Sans')], ['Georgia, serif', w('Serif')], ['ui-monospace, monospace', w('Mono')], ...CURATED.map(f => [f.stack, f.label] as const)];
+const ALIGN = (): Options => [['left', w('Left')], ['center', w('Centre')], ['right', w('Right')]];
+const FIT = (): Options => [['contain', w('Contain')], ['cover', w('Cover')], ['fill', w('Stretch')]];
+const PRESET_NAMES = (): Record<(typeof PRESETS)[number], string> => ({
+  none: w('none'), fade: w('fade'), 'slide-up': w('slide-up'), 'slide-down': w('slide-down'), 'slide-left': w('slide-left'), 'slide-right': w('slide-right'), pop: w('pop'),
+});
+const SAME = (): Options => PRESETS.map(x => [x, PRESET_NAMES()[x]] as const);
+const LAYOUTS = (): readonly (readonly [BandLayout, string])[] => [['vertical', w('Side full height')], ['horizontal', w('Bottom full width')], ['corner', w('Three pieces')]];
+const CORNERS = (): readonly (readonly [Corner, string])[] => [['top-left', w('Top left')], ['top-right', w('Top right')], ['bottom-left', w('Bottom left')], ['bottom-right', w('Bottom right')]];
+const FALLBACKS = (): readonly (readonly [Fallback, string])[] => [['showAnyway', w('Show layers anyway over the full video')], ['skip', w('Skip this part')]];
+
 const DEFAULT_FILL = '#2563eb';
 type Card = Extract<Content, { kind: 'card' }>;
 
@@ -52,9 +58,9 @@ function number(name: string, label: string, value: number, o: { min?: number; m
     const el = control(e);
     accept(el);
     const n = Number(el.value);
-    const problem = el.value.trim() === '' || !Number.isFinite(n) ? 'Enter a number'
-      : o.min !== undefined && n < o.min ? `Must be at least ${o.min}`
-      : o.max !== undefined && n > o.max ? `Must be at most ${o.max}`
+    const problem = el.value.trim() === '' || !Number.isFinite(n) ? w('Enter a number')
+      : o.min !== undefined && n < o.min ? w('Must be at least {n}', { n: o.min })
+      : o.max !== undefined && n > o.max ? w('Must be at most {n}', { n: o.max })
       : apply(n);
     if (problem) refuse(el, String(value), problem);
   };
@@ -95,8 +101,8 @@ function color(name: string, label: string, value: string, apply: (v: string) =>
 }
 
 // Built on use: canvas.ts, where the names live, is still loading when this module first runs.
-const placements = (): Options => [['', 'Both'], ['screen', PLACE_NAMES.screen], ['web', PLACE_NAMES.web]];
-const SHAPES: Options = [['', 'Both'], ['landscape', 'Landscape only'], ['portrait', 'Portrait only']];
+const placements = (): Options => [['', w('Both')], ['screen', PLACE_NAMES.screen], ['web', PLACE_NAMES.web]];
+const SHAPES = (): Options => [['', w('Both')], ['landscape', SHAPE_NAMES.landscape], ['portrait', SHAPE_NAMES.portrait]];
 /**
  * Which players a layer or event is for, or, for what follows something (a bound layer, a band's content,
  * a member scan), what it follows and so which shape it shows in.
@@ -105,16 +111,16 @@ function shownIn(p: Project, x: Layer | PlayerEvent, on: PanelEvents): TemplateR
   const f = follows(p.creative, x);
   if (f || ('type' in x && x.type === 'scanned')) {
     const { orientation, placement } = whereOf(p.creative, x);
-    const where = [orientation && SHAPE_NAMES[orientation], placement && PLACE_NAMES[placement].toLowerCase()].filter(Boolean).join(', ');
-    return html`<p class="props-hint" data-field="orientation-follows">Follows ${f ? ('box' in f ? f.name : eventName(f)) : 'its QR code'}: ${where || 'everywhere'}</p>`;
+    const where = [orientation && SHAPE_NAMES[orientation], placement && (placement === 'screen' ? w('screens only') : w('web only'))].filter(Boolean).join(w(', '));
+    return html`<p class="props-hint" data-field="orientation-follows">${w('Follows {what}: {where}', { what: f ? ('box' in f ? f.name : eventName(f)) : w('its QR code'), where: where || w('everywhere') })}</p>`;
   }
   const pick = (set: typeof setOrientation | typeof setPlacement) => (v: string): string | void => {
     const r = set(p, x.id, (v || undefined) as never);
     if ('error' in r) return r.error;
     on.commit(() => r);
   };
-  return html`${select('orientation', 'Shown in', ('orientation' in x && x.orientation) || '', SHAPES, pick(setOrientation))}
-    ${select('placement', 'Shown on', ('placement' in x && x.placement) || '', placements(), pick(setPlacement))}`;
+  return html`${select('orientation', w('Shown in'), ('orientation' in x && x.orientation) || '', SHAPES(), pick(setOrientation))}
+    ${select('placement', w('Shown on'), ('placement' in x && x.placement) || '', placements(), pick(setPlacement))}`;
 }
 
 /** Section titles folded shut. Kept by title for the session, so a section stays folded from layer to layer. */
@@ -139,18 +145,19 @@ function label(name: string, title: string, value: string, empty: string, apply:
 
 /** The text style controls, shared by text, cards (the question) and marquees. */
 function textControls(s: TextStyle, text: (s: Partial<TextStyle>) => void, align: boolean): TemplateResult {
+  const families = FAMILIES();
   return html`
-    ${select('family', 'Font', s.family, FAMILIES.some(([v]) => v === s.family) ? FAMILIES : [...FAMILIES, [s.family, s.family]], v => text({ family: v }))}
+    ${select('family', w('Font'), s.family, families.some(([v]) => v === s.family) ? families : [...families, [s.family, s.family]], v => text({ family: v }))}
     <div class="pair">
-      ${number('size', 'Size', s.size, { min: 1 }, n => text({ size: n }))}
-      ${number('weight', 'Weight', s.weight, { min: 100, max: 900, step: 100 }, n => text({ weight: n }))}
-      ${number('line-height', 'Line', s.lineHeight, { min: 0.5, max: 4, step: 0.1 }, n => text({ lineHeight: n }))}
-      ${color('color', 'Colour', s.color, v => text({ color: v }))}
+      ${number('size', w('Size'), s.size, { min: 1 }, n => text({ size: n }))}
+      ${number('weight', w('Weight'), s.weight, { min: 100, max: 900, step: 100 }, n => text({ weight: n }))}
+      ${number('line-height', w('Line'), s.lineHeight, { min: 0.5, max: 4, step: 0.1 }, n => text({ lineHeight: n }))}
+      ${color('color', w('Colour'), s.color, v => text({ color: v }))}
     </div>
-    ${align ? select('align', 'Align', s.align, ALIGN, v => text({ align: v as TextStyle['align'] })) : nothing}`;
+    ${align ? select('align', w('Align'), s.align, ALIGN(), v => text({ align: v as TextStyle['align'] })) : nothing}`;
 }
 
-const eventLabel = (e: PlayerEvent): string => (e.type === 'scanned' ? 'When a member scans' : `With ${eventName(e)}`);
+const eventLabel = (e: PlayerEvent): string => (e.type === 'scanned' ? w('When a member scans') : w('With {event}', { event: eventName(e) }));
 
 /** A QR layer's member scan: the reply a store screen shows when a retailer's member scans this code. */
 function memberScan(p: Project, l: Layer, on: PanelEvents): TemplateResult {
@@ -160,17 +167,17 @@ function memberScan(p: Project, l: Layer, on: PanelEvents): TemplateResult {
     const r = setMemberScan(p, l.id, (control(e) as HTMLInputElement).checked);
     if ('error' in r) on.refuse?.(r.error); else on.commit(() => r.project);
   };
-  return section('Member scan', html`
+  return section(w('Member scan'), html`
     <label class="field check"><input type="checkbox" data-field="member-scan" .checked=${live(!!mine)} @change=${turn}>
-      <span>Show a reply when a member scans</span></label>
-    ${whereOf(p.creative, l).placement === 'web' ? html`<p class="props-hint">Member scans come from store screens; this QR code is Web only, so no scan reaches it.</p>` : nothing}
+      <span>${w('Show a reply when a member scans')}</span></label>
+    ${whereOf(p.creative, l).placement === 'web' ? html`<p class="props-hint">${w('Member scans come from store screens; this QR code is Web only, so no scan reaches it.')}</p>` : nothing}
     ${mine ? html`
-      ${number('scan-duration', 'Shows for (s)', mine.duration, { min: 0.1, step: 0.1 }, n => {
+      ${number('scan-duration', w('Shows for (s)'), mine.duration, { min: 0.1, step: 0.1 }, n => {
         const r = updateEvent(p, mine.id, x => (x.type === 'scanned' ? { ...x, duration: n } : x));
         if ('error' in r) return r.error;
         on.commit(() => r);
       })}
-      <p class="props-hint">Time the reply layers “${eventLabel(mine)}”: they show on a store screen when a member scans this code.</p>` : nothing}`);
+      <p class="props-hint">${w('Time the reply layers “{label}”: they show on a store screen when a member scans this code.', { label: eventLabel(mine) })}</p>` : nothing}`);
 }
 
 /** The event's own fields (when, how far, which corner, the squeezeback layout): its panel, and its panels' view. */
@@ -182,18 +189,18 @@ function eventFields(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResul
     on.commit(() => r);
   };
   const bound = p.creative.layers.filter(l => 'event' in l.timing && l.timing.event === e.id);
-  return section('Player event', html`
-      ${e.type === 'scanned' ? number('duration', 'Shows for (s)', e.duration, { min: 0.1, step: 0.1 }, n => set(x => (x.type === 'scanned' ? { ...x, duration: n } : x)))
-      : e.type === 'extend' ? number('by', 'Adds (s)', e.by, { min: 0.1, max: 30, step: 0.1 }, n => set(x => (x.type === 'extend' ? { ...x, by: n } : x))) : html`
+  return section(w('Player event'), html`
+      ${e.type === 'scanned' ? number('duration', w('Shows for (s)'), e.duration, { min: 0.1, step: 0.1 }, n => set(x => (x.type === 'scanned' ? { ...x, duration: n } : x)))
+      : e.type === 'extend' ? number('by', w('Adds (s)'), e.by, { min: 0.1, max: 30, step: 0.1 }, n => set(x => (x.type === 'extend' ? { ...x, by: n } : x))) : html`
         <div class="pair">
-          ${number('at', 'At (s)', e.at, { min: 0, step: 0.1 }, n => set(x => (x.type === 'extend' ? x : { ...x, at: n })))}
-          ${number('duration', 'Duration (s)', e.duration, { min: 0.1, step: 0.1 }, n => set(x => (x.type === 'extend' ? x : { ...x, duration: n })))}
+          ${number('at', w('At (s)'), e.at, { min: 0, step: 0.1 }, n => set(x => (x.type === 'extend' ? x : { ...x, at: n })))}
+          ${number('duration', w('Duration (s)'), e.duration, { min: 0.1, step: 0.1 }, n => set(x => (x.type === 'extend' ? x : { ...x, duration: n })))}
         </div>`}
       ${e.type !== 'shrink' ? nothing : html`
-        ${number('scale', 'Scale %', Math.round(e.scale * 100), { min: 10, max: 90 }, n => set(x => (x.type === 'shrink' ? { ...x, scale: n / 100 } : x)))}
-        ${select('corner', 'Corner', e.corner, CORNERS, v => set(x => (x.type === 'shrink' ? { ...x, corner: v as Corner } : x)))}
-        ${bound.some(l => l.band) ? select('layout', 'Squeezeback layout', e.layout ?? 'vertical', LAYOUTS, v => on.commit(q => setLayout(q, e.id, v as BandLayout))) : nothing}
-        ${number('transition', 'Takes (s)',e.transition ?? 0, { min: 0, max: 2, step: 0.1 }, n => set(x => {
+        ${number('scale', w('Scale %'), Math.round(e.scale * 100), { min: 10, max: 90 }, n => set(x => (x.type === 'shrink' ? { ...x, scale: n / 100 } : x)))}
+        ${select('corner', w('Corner'), e.corner, CORNERS(), v => set(x => (x.type === 'shrink' ? { ...x, corner: v as Corner } : x)))}
+        ${bound.some(l => l.band) ? select('layout', w('Squeezeback layout'), e.layout ?? 'vertical', LAYOUTS(), v => on.commit(q => setLayout(q, e.id, v as BandLayout))) : nothing}
+        ${number('transition', w('Takes (s)'), e.transition ?? 0, { min: 0, max: 2, step: 0.1 }, n => set(x => {
           if (x.type !== 'shrink') return x;
           const { transition: _, ...rest } = x;
           return n ? { ...rest, transition: n } : rest; // 0 jumps, as a shrink without one does
@@ -211,11 +218,11 @@ function eventPanel(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResult
   return html`
     <h2 class="props-title"><span>${eventName(e)}</span></h2>
     ${eventFields(p, e, on)}
-    ${e.type === 'scanned' ? nothing : section('If the player refuses', select('fallback', 'Fallback', e.fallback, FALLBACKS, v => set(x => (x.type === 'scanned' ? x : { ...x, fallback: v as Fallback }))))}
-    ${section('Layers shown with it', bound.length
+    ${e.type === 'scanned' ? nothing : section(w('If the player refuses'), select('fallback', w('Fallback'), e.fallback, FALLBACKS(), v => set(x => (x.type === 'scanned' ? x : { ...x, fallback: v as Fallback }))))}
+    ${section(w('Layers shown with it'), bound.length
       ? html`<ul class="bound">${bound.map(l => html`<li>${l.name}</li>`)}</ul>`
-      : html`<p class="note">None. Pick this event in a layer's Timing to show the layer with it.</p>`)}
-    <section class="props"><button data-action="delete-event" @click=${() => on.commit(q => deleteEvent(q, e.id))}>Delete event</button></section>`;
+      : html`<p class="note">${w("None. Pick this event in a layer's Timing to show the layer with it.")}</p>`)}
+    <section class="props"><button data-action="delete-event" @click=${() => on.commit(q => deleteEvent(q, e.id))}>${w('Delete event')}</button></section>`;
 }
 
 function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
@@ -237,32 +244,32 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
     const el = control(e);
     accept(el);
     const url = el.value.trim();
-    if (url && !isHttpUrl(url)) return refuse(el, l.click?.url ?? '', 'Enter an http(s) URL, or leave it empty');
+    if (url && !isHttpUrl(url)) return refuse(el, l.click?.url ?? '', w('Enter an http(s) URL, or leave it empty'));
     set(x => ({ ...x, click: url ? { url } : {} }));
   };
 
   return html`
-    <h2 class="props-title"><span>${l.name}</span><small>${c.kind}</small></h2>
+    <h2 class="props-title"><span>${l.name}</span><small>${KIND_NAMES[c.kind]}</small></h2>
     ${l.band ? html`<p class="props-hint">${l.band === 'corner' && placer?.type === 'shrink' && placer.layout !== 'corner'
-      ? `Not shown with ${eventName(placer)}'s layout: choose Three pieces to give it the corner`
-      : `Placed by ${placer ? eventName(placer) : 'its shrink'}: it fills the space the video leaves`}</p>` : html`
-    ${section('Position', html`
+      ? w("Not shown with {event}'s layout: choose Three pieces to give it the corner", { event: eventName(placer) })
+      : w('Placed by {event}: it fills the space the video leaves', { event: placer ? eventName(placer) : w('its shrink') })}</p>` : html`
+    ${section(w('Position'), html`
       <div class="pair">
         ${number('x', 'X', l.box.x, {}, n => box({ x: n }))}
         ${number('y', 'Y', l.box.y, {}, n => box({ y: n }))}
-        ${number('width', 'W', l.box.width, {}, n => box({ width: n }))}
-        ${number('height', 'H', l.box.height, {}, n => box({ height: n }))}
+        ${number('width', w('W'), l.box.width, {}, n => box({ width: n }))}
+        ${number('height', w('H'), l.box.height, {}, n => box({ height: n }))}
       </div>`)}
-    ${section('Constraints', html`
-      <p class="props-hint">When the player is another size than the design</p>
-      ${select('h', 'Horizontal', l.box.h, PINS_H, v => box({ h: v as Pin }))}
-      ${select('v', 'Vertical', l.box.v, PINS_V, v => box({ v: v as Pin }))}`)}`}
-    ${section('Timing', html`
-      ${c.kind === 'marquee' ? nothing : select('timing', 'Shown', l.inBand ? `band:${l.inBand}` : 'event' in t ? t.event : '',
-        [['', 'Timeline'], ...p.creative.events.flatMap(e => [[e.id, eventLabel(e)] as const,
+    ${section(w('Constraints'), html`
+      <p class="props-hint">${w('When the player is another size than the design')}</p>
+      ${select('h', w('Horizontal'), l.box.h, PINS_H(), v => box({ h: v as Pin }))}
+      ${select('v', w('Vertical'), l.box.v, PINS_V(), v => box({ v: v as Pin }))}`)}`}
+    ${section(w('Timing'), html`
+      ${c.kind === 'marquee' ? nothing : select('timing', w('Shown'), l.inBand ? `band:${l.inBand}` : 'event' in t ? t.event : '',
+        [['', w('Timeline')], ...p.creative.events.flatMap(e => [[e.id, eventLabel(e)] as const,
           // a band cannot be in a band
           // (one the layout leaves out is offered only to the layer already in it, so the select shows it)
-          ...(l.band ? [] : bandsOf(p.creative, e.id).filter(b => hasPlace(p.creative, b) || b.id === l.inBand).map(b => [`band:${b.id}`, `In ${b.name}`] as const))])],
+          ...(l.band ? [] : bandsOf(p.creative, e.id).filter(b => hasPlace(p.creative, b) || b.id === l.inBand).map(b => [`band:${b.id}`, w('In {band}', { band: b.name })] as const))])],
         v => {
           const q = v.startsWith('band:') ? placeInBand(p, l.id, v.slice(5)) : bindLayer(p, l.id, v || null);
           const clash = scanClash(q); // a QR code with a member scan, now in a shape another scan's QR shows in
@@ -270,97 +277,97 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
           on.commit(() => q);
         })}
       ${inBand ? html`<p class="props-hint">${hasPlace(p.creative, inBand)
-        ? `Shown with ${inBand.name}: revealed and clipped with it`
-        : `In ${inBand.name}, which ${eventName(p.creative.events.find(e => 'event' in inBand.timing && e.id === inBand.timing.event)!)}'s layout leaves out: choose Three pieces to show it`}</p>` : nothing}
+        ? w('Shown with {band}: revealed and clipped with it', { band: inBand.name })
+        : w("In {band}, which {event}'s layout leaves out: choose Three pieces to show it", { band: inBand.name, event: eventName(p.creative.events.find(e => 'event' in inBand.timing && e.id === inBand.timing.event)!) })}</p>` : nothing}
       ${'event' in t ? nothing : html`
         <div class="pair">
-          ${number('in', 'In (s)', t.in, { min: 0, step: 0.1 }, n => (n >= t.out ? 'In must be before Out' : set(x => ({ ...x, timing: { in: n, out: t.out } }))))}
-          ${number('out', 'Out (s)', t.out, { min: 0, max: p.creative.duration, step: 0.1 }, n => (n <= t.in ? 'Out must be after In' : set(x => ({ ...x, timing: { in: t.in, out: n } }))))}
+          ${number('in', w('In (s)'), t.in, { min: 0, step: 0.1 }, n => (n >= t.out ? w('In must be before Out') : set(x => ({ ...x, timing: { in: n, out: t.out } }))))}
+          ${number('out', w('Out (s)'), t.out, { min: 0, max: p.creative.duration, step: 0.1 }, n => (n <= t.in ? w('Out must be after In') : set(x => ({ ...x, timing: { in: t.in, out: n } }))))}
         </div>`}
       ${shownIn(p, l, on)}
-      ${select('enter', 'Enter', l.enter, SAME, v => set(x => ({ ...x, enter: v as Layer['enter'] })))}
-      ${select('exit', 'Exit', l.exit, SAME, v => set(x => ({ ...x, exit: v as Layer['exit'] })))}`)}
-    ${c.kind === 'text' || c.kind === 'marquee' ? section(c.kind === 'text' ? 'Text' : 'Marquee', html`
-      <label class="field stack"><span>Text</span>
+      ${select('enter', w('Enter'), l.enter, SAME(), v => set(x => ({ ...x, enter: v as Layer['enter'] })))}
+      ${select('exit', w('Exit'), l.exit, SAME(), v => set(x => ({ ...x, exit: v as Layer['exit'] })))}`)}
+    ${c.kind === 'text' || c.kind === 'marquee' ? section(c.kind === 'text' ? w('Text') : w('Marquee'), html`
+      <label class="field stack"><span>${w('Text')}</span>
         <textarea data-field="text" rows="3" .value=${live(c.text)}
           @change=${(e: Event) => { const v = control(e).value; set(x => (x.content.kind === 'text' || x.content.kind === 'marquee' ? { ...x, content: { ...x.content, text: v } } : x)); }}></textarea></label>
       ${textControls(c.style, text, c.kind === 'text')}`) : nothing}
-    ${c.kind === 'image' ? section('Image', html`
-      ${select('fit', 'Fit', c.fit, FIT, v => set(x => (x.content.kind === 'image' ? { ...x, content: { ...x.content, fit: v as typeof c.fit } } : x)))}
-      <button data-action="replace-image" @click=${() => on.replaceImage?.(l.id)}>Replace image</button>`) : nothing}
+    ${c.kind === 'image' ? section(w('Image'), html`
+      ${select('fit', w('Fit'), c.fit, FIT(), v => set(x => (x.content.kind === 'image' ? { ...x, content: { ...x.content, fit: v as typeof c.fit } } : x)))}
+      <button data-action="replace-image" @click=${() => on.replaceImage?.(l.id)}>${w('Replace image')}</button>`) : nothing}
     ${c.kind === 'card' ? html`
-      ${section('Question', html`
-        <label class="field stack"><span>Question</span>
+      ${section(w('Question'), html`
+        <label class="field stack"><span>${w('Question')}</span>
           <textarea data-field="question" rows="3" .value=${live(c.question)}
             @change=${(e: Event) => { const v = control(e).value; card(k => ({ ...k, question: v })); }}></textarea></label>
         ${textControls(c.text, text, true)}`)}
-      ${section('Choices', html`
+      ${section(w('Choices'), html`
         ${c.choices.map((choice, i) => html`
           <div class="choice">
-            ${label(`choice-${i}`, String(i + 1), choice, 'A choice needs a label', v => card(k => ({ ...k, choices: k.choices.map((x, j) => (j === i ? v : x)) })))}
-            <button data-action="remove-choice-${i}" title="Remove" aria-label="Remove choice ${i + 1}" ?disabled=${c.choices.length <= 2}
+            ${label(`choice-${i}`, String(i + 1), choice, w('A choice needs a label'), v => card(k => ({ ...k, choices: k.choices.map((x, j) => (j === i ? v : x)) })))}
+            <button data-action="remove-choice-${i}" title=${w('Remove')} aria-label=${w('Remove choice {n}', { n: i + 1 })} ?disabled=${c.choices.length <= 2}
               @click=${() => card(k => ({ ...k, choices: k.choices.filter((_, j) => j !== i) }))}>×</button>
           </div>`)}
         <button data-action="add-choice" ?disabled=${c.choices.length >= 6}
-          @click=${() => card(k => ({ ...k, choices: [...k.choices, `Choice ${k.choices.length + 1}`] }))}>Add choice</button>
+          @click=${() => card(k => ({ ...k, choices: [...k.choices, w('Choice {n}', { n: k.choices.length + 1 })] }))}>${w('Add choice')}</button>
         <div class="pair">
-          ${color('choice-fill', 'Fill', c.choice.fill, v => card(k => ({ ...k, choice: { ...k.choice, fill: v } })))}
-          ${color('choice-color', 'Text', c.choice.color, v => card(k => ({ ...k, choice: { ...k.choice, color: v } })))}
+          ${color('choice-fill', w('Fill'), c.choice.fill, v => card(k => ({ ...k, choice: { ...k.choice, fill: v } })))}
+          ${color('choice-color', w('Text'), c.choice.color, v => card(k => ({ ...k, choice: { ...k.choice, color: v } })))}
         </div>
-        ${number('choice-radius', 'Radius', c.choice.radius, { min: 0 }, n => card(k => ({ ...k, choice: { ...k.choice, radius: n } })))}
+        ${number('choice-radius', w('Radius'), c.choice.radius, { min: 0 }, n => card(k => ({ ...k, choice: { ...k.choice, radius: n } })))}
         <label class="field check"><input type="checkbox" data-field="skip-on" .checked=${live(c.skip !== undefined)}
           @change=${(e: Event) => {
             const skip = (control(e) as HTMLInputElement).checked;
-            card(k => { const { skip: _, ...rest } = k; return skip ? { ...rest, skip: 'Skip' } : rest; });
-          }}><span>Skip button</span></label>
-        ${c.skip === undefined ? nothing : label('skip', 'Skip label', c.skip, 'The skip button needs a label', v => card(k => ({ ...k, skip: v })))}`)}
-      ${section('After an answer', html`
+            card(k => { const { skip: _, ...rest } = k; return skip ? { ...rest, skip: w('Skip') } : rest; });
+          }}><span>${w('Skip button')}</span></label>
+        ${c.skip === undefined ? nothing : label('skip', w('Skip label'), c.skip, w('The skip button needs a label'), v => card(k => ({ ...k, skip: v })))}`)}
+      ${section(w('After an answer'), html`
         <label class="field check"><input type="checkbox" data-field="thanks-on" .checked=${live(c.thanks !== undefined)}
           @change=${(e: Event) => {
             const thanks = (control(e) as HTMLInputElement).checked;
-            card(k => { const { thanks: _, ...rest } = k; return thanks ? { ...rest, thanks: 'Thank you!' } : rest; });
-          }}><span>Show a thank-you for 2 s</span></label>
+            card(k => { const { thanks: _, ...rest } = k; return thanks ? { ...rest, thanks: w('Thank you!') } : rest; });
+          }}><span>${w('Show a thank-you for 2 s')}</span></label>
         ${c.thanks === undefined ? nothing : html`
-          ${label('thanks', 'Message', c.thanks, 'The thank-you needs a message', v => card(k => ({ ...k, thanks: v })))}
+          ${label('thanks', w('Message'), c.thanks, w('The thank-you needs a message'), v => card(k => ({ ...k, thanks: v })))}
           <label class="field check"><input type="checkbox" data-field="thanks-show" .checked=${live(!!ui.thanks)}
-            @change=${(e: Event) => on.showThanks?.((control(e) as HTMLInputElement).checked)}><span>Show it on the canvas</span></label>`}`)}` : nothing}
-    ${section('Box', html`
+            @change=${(e: Event) => on.showThanks?.((control(e) as HTMLInputElement).checked)}><span>${w('Show it on the canvas')}</span></label>`}`)}` : nothing}
+    ${section(w('Box'), html`
       <label class="field check"><input type="checkbox" data-field="fill-on" .checked=${live(s.fill !== undefined)}
         @change=${(e: Event) => {
           if ((control(e) as HTMLInputElement).checked) style({ fill: DEFAULT_FILL });
           else set(x => { const { fill: _, ...rest } = x.style; return { ...x, style: rest }; });
-        }}><span>Fill</span></label>
-      ${s.fill === undefined ? nothing : color('fill', 'Fill colour', s.fill, v => style({ fill: v }))}
-      ${number('radius', 'Radius', s.radius ?? 0, { min: 0 }, n => style({ radius: n }))}
-      ${number('opacity', 'Opacity %', Math.round((s.opacity ?? 1) * 100), { min: 0, max: 100 }, n => style({ opacity: n / 100 }))}
+        }}><span>${w('Fill')}</span></label>
+      ${s.fill === undefined ? nothing : color('fill', w('Fill colour'), s.fill, v => style({ fill: v }))}
+      ${number('radius', w('Radius'), s.radius ?? 0, { min: 0 }, n => style({ radius: n }))}
+      ${number('opacity', w('Opacity %'), Math.round((s.opacity ?? 1) * 100), { min: 0, max: 100 }, n => style({ opacity: n / 100 }))}
       <div class="pair">
-        ${number('border-width', 'Border', s.borderWidth ?? 0, { min: 0 }, n => style({ borderWidth: n }))}
-        ${color('border-color', 'Colour', s.borderColor ?? '#ffffff', v => style({ borderColor: v }))}
+        ${number('border-width', w('Border'), s.borderWidth ?? 0, { min: 0 }, n => style({ borderWidth: n }))}
+        ${color('border-color', w('Colour'), s.borderColor ?? '#ffffff', v => style({ borderColor: v }))}
       </div>`)}
-    ${c.kind === 'qr' ? section('QR code', html`
+    ${c.kind === 'qr' ? section(w('QR code'), html`
       <div class="pair">
-        ${color('qr-color', 'Code', c.color, v => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, color: v } } : x)))}
-        ${color('qr-background', 'Background', c.background, v => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, background: v } } : x)))}
+        ${color('qr-color', w('Code'), c.color, v => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, color: v } } : x)))}
+        ${color('qr-background', w('Background'), c.background, v => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, background: v } } : x)))}
       </div>
       ${qrNote(p, l, ui)}`) : nothing}
     ${c.kind === 'qr' ? memberScan(p, l, on) : nothing}
-    ${c.kind === 'card' ? nothing : section('Click', html`
+    ${c.kind === 'card' ? nothing : section(w('Click'), html`
       ${c.kind === 'qr' ? nothing : html`<label class="field check"><input type="checkbox" data-field="click" .checked=${live(l.click !== undefined)}
         @change=${(e: Event) => {
           const clickable = (control(e) as HTMLInputElement).checked;
           set(x => { const { click: _, ...rest } = x; return clickable ? { ...rest, click: {} } : rest; });
-        }}><span>Opens a page when clicked</span></label>`}
+        }}><span>${w('Opens a page when clicked')}</span></label>`}
       ${l.click === undefined && c.kind !== 'qr' ? nothing : html`
-        <label class="field stack"><span>URL</span>
-          <input type="url" data-field="click-url" placeholder="The tag's click-through" .value=${live(l.click?.url ?? '')} @change=${clickUrl}></label>`}`)}`;
+        <label class="field stack"><span>${w('URL')}</span>
+          <input type="url" data-field="click-url" placeholder=${w("The tag's click-through")} .value=${live(l.click?.url ?? '')} @change=${clickUrl}></label>`}`)}`;
 }
 
-const QR_PROBLEMS: Record<QrProblem, string> = {
-  'no-url': 'No URL yet: set a click URL, or select a tag with a click-through',
-  'not-http': "Not an http(s) URL: the code isn't drawn",
-  'too-long': 'Too long for a QR code: use a shorter URL',
-  'no-encoder': 'The QR encoder is not loaded',
-};
+const QR_PROBLEMS = (): Record<QrProblem, string> => ({
+  'no-url': w('No URL yet: set a click URL, or select a tag with a click-through'),
+  'not-http': w("Not an http(s) URL: the code isn't drawn"),
+  'too-long': w('Too long for a QR code: use a shorter URL'),
+  'no-encoder': w('The QR encoder is not loaded'),
+});
 /** What the code encodes and how scannable it is. The URL is the layer's, else the click-through of the tag in view. */
 function qrNote(p: Project, l: Layer, ui: Ui): TemplateResult {
   const tag = tagInView(p, ui);
@@ -369,8 +376,8 @@ function qrNote(p: Project, l: Layer, ui: Ui): TemplateResult {
   const px = 'modules' in r ? Math.min(l.box.width, l.box.height) / (r.modules.length + 8) : 0;
   return html`
     ${l.click?.url === undefined && tag && ct ? html`<p class="props-hint">The code shows ${tag.name}'s click-through</p>` : nothing}
-    <p class="note" data-field="qr-status">${'modules' in r ? `${r.modules.length} modules wide · ${px.toFixed(1)} px each` : r.problem === 'no-url' && !tag ? "No URL yet: set a click URL, or the ad's click-through" : QR_PROBLEMS[r.problem]}</p>
-    ${'modules' in r && px < 4 ? html`<p class="note">Small modules are hard to scan from a sofa: make the layer bigger or the URL shorter</p>` : nothing}`;
+    <p class="note" data-field="qr-status">${'modules' in r ? w('{n} modules wide · {px} px each', { n: r.modules.length, px: px.toFixed(1) }) : r.problem === 'no-url' && !tag ? w("No URL yet: set a click URL, or the ad's click-through") : QR_PROBLEMS()[r.problem]}</p>
+    ${'modules' in r && px < 4 ? html`<p class="note">${w('Small modules are hard to scan from a sofa: make the layer bigger or the URL shorter')}</p>` : nothing}`;
 }
 
 export function properties(p: Project, ui: Ui, events: PanelEvents): TemplateResult {
@@ -387,20 +394,20 @@ export function properties(p: Project, ui: Ui, events: PanelEvents): TemplateRes
       .reduce((r, l) => updateLayer(r, l.id, x => ({ ...x, style: f(x.style) })), q));
     const s = selected[0].style;
     return html`
-      <h2 class="props-title"><span>${eventName(shrink)} panels</span></h2>
+      <h2 class="props-title"><span>${w('{event} panels', { event: eventName(shrink) })}</span></h2>
       ${eventFields(p, shrink, on)}
-      ${section('Panels', html`
-        ${color('panels-fill', 'Colour', s.fill ?? '', v => panels(x => ({ ...x, fill: v })))}
-        ${number('panels-opacity', 'Opacity %', Math.round((s.opacity ?? 1) * 100), { min: 0, max: 100 }, n => panels(x => ({ ...x, opacity: n / 100 })))}`)}`;
+      ${section(w('Panels'), html`
+        ${color('panels-fill', w('Colour'), s.fill ?? '', v => panels(x => ({ ...x, fill: v })))}
+        ${number('panels-opacity', w('Opacity %'), Math.round((s.opacity ?? 1) * 100), { min: 0, max: 100 }, n => panels(x => ({ ...x, opacity: n / 100 })))}`)}`;
   }
   if (selected.length > 1) {
     const ids = selected.map(l => l.id);
     const group = wholeGroup(p, ids);
-    const count = `${selected.length} layers`;
+    const n = selected.length;
     const arrange = (action: string, label: string, glyph: string, f: (q: Project) => Project, disabled = false) => html`
       <button data-action=${action} aria-label=${label} title=${label} ?disabled=${disabled} @click=${() => on.commit(f)}>${glyph}</button>`;
     const few = selected.length < 3;
-    const title = html`<h2 class="props-title"><span>${group ? `${group.name} · ${count}` : `${count} selected`}</span></h2>`;
+    const title = html`<h2 class="props-title"><span>${group ? w('{group} · {n} layers', { group: group.name, n }) : w('{n} layers selected', { n })}</span></h2>`;
     // Align and distribute leave out panels (their shrink places them) and locked layers: with nothing else, say so.
     if (selected.every(l => l.band || p.locked?.includes(l.id))) {
       const shrinks = [...new Set(selected.flatMap(l => {
@@ -408,21 +415,21 @@ export function properties(p: Project, ui: Ui, events: PanelEvents): TemplateRes
         return e ? [eventName(e)] : [];
       }))];
       return html`${title}<p class="note" data-field="arrange-none">${selected.every(l => l.band)
-        ? `These are the panels around the shrunk video: ${shrinks.join(' and ') || 'their shrink'} places them, so there is nothing to arrange. Select one panel to style it, or the shrink to change their layout.`
-        : 'Locked layers and panels stay where they are, so there is nothing to arrange.'}</p>`;
+        ? w('These are the panels around the shrunk video: {shrinks} places them, so there is nothing to arrange. Select one panel to style it, or the shrink to change their layout.', { shrinks: shrinks.join(w(' and ')) || w('their shrink') })
+        : w('Locked layers and panels stay where they are, so there is nothing to arrange.')}</p>`;
     }
     return html`
       ${title}
-      ${section('Arrange', html`
+      ${section(w('Arrange'), html`
         <div class="arrange">
-          ${arrange('align-left', 'Align left edges', '⇤', q => alignLayers(q, ids, 'left'))}
-          ${arrange('align-center', 'Align centres', '↔', q => alignLayers(q, ids, 'center'))}
-          ${arrange('align-right', 'Align right edges', '⇥', q => alignLayers(q, ids, 'right'))}
-          ${arrange('align-top', 'Align top edges', '⤒', q => alignLayers(q, ids, 'top'))}
-          ${arrange('align-middle', 'Align middles', '↕', q => alignLayers(q, ids, 'middle'))}
-          ${arrange('align-bottom', 'Align bottom edges', '⤓', q => alignLayers(q, ids, 'bottom'))}
-          ${arrange('distribute-x', 'Space evenly across (3 or more)', '⋯', q => distributeLayers(q, ids, 'x'), few)}
-          ${arrange('distribute-y', 'Space evenly down (3 or more)', '⋮', q => distributeLayers(q, ids, 'y'), few)}
+          ${arrange('align-left', w('Align left edges'), '⇤', q => alignLayers(q, ids, 'left'))}
+          ${arrange('align-center', w('Align centres'), '↔', q => alignLayers(q, ids, 'center'))}
+          ${arrange('align-right', w('Align right edges'), '⇥', q => alignLayers(q, ids, 'right'))}
+          ${arrange('align-top', w('Align top edges'), '⤒', q => alignLayers(q, ids, 'top'))}
+          ${arrange('align-middle', w('Align middles'), '↕', q => alignLayers(q, ids, 'middle'))}
+          ${arrange('align-bottom', w('Align bottom edges'), '⤓', q => alignLayers(q, ids, 'bottom'))}
+          ${arrange('distribute-x', w('Space evenly across (3 or more)'), '⋯', q => distributeLayers(q, ids, 'x'), few)}
+          ${arrange('distribute-y', w('Space evenly down (3 or more)'), '⋮', q => distributeLayers(q, ids, 'y'), few)}
         </div>`)}`;
   }
   // Keyed by layer: another layer gets fresh fields, so a refused value's message never follows the selection.

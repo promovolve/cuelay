@@ -83,6 +83,14 @@ test('the toolbar: menus for the file, the video and the export; one Add group; 
   ]);
 });
 
+test('a QR code with no URL says so on the canvas, until it has one', async () => {
+  mount();
+  click('add-qr');
+  expect($('.cuelay-stage-root .qr-missing').textContent).toBe('QR code: set a click URL');
+  app.store.commit(p => ({ ...p, clickThrough: 'https://brand.example/' }));
+  await vi.waitFor(() => expect(root.querySelector('.qr-missing')).toBeNull());
+});
+
 test('an empty project asks for the reference video on the canvas', async () => {
   mount({ probeVideo: async () => ({ width: 1280, height: 720, duration: 20 }) });
   const start = () => root.querySelector('.canvas-start');
@@ -95,6 +103,9 @@ test('an empty project asks for the reference video on the canvas', async () => 
   mount();
   click('add-box'); // something on the canvas: no longer empty
   expect(start()).toBeNull();
+  // ...but still no video: a strip at the top asks for it, until there is one
+  expect($('.canvas-need').textContent).toContain('No video yet');
+  expect($('.canvas-need [data-action="need-reference-file"]')).not.toBeNull();
 });
 
 test('the font menu offers the curated fonts', () => {
@@ -679,6 +690,12 @@ test('warns before leaving with unsaved changes', () => {
   click('save');
   expect(leave()).toBe(false);
   key('ArrowLeft');
+  expect(leave()).toBe(true);
+  // undone back to what was saved: nothing to lose, and Save says so
+  click('undo');
+  expect(leave()).toBe(false);
+  expect($('[data-action="save"]').classList.contains('primary')).toBe(false);
+  click('redo');
   expect(leave()).toBe(true);
 });
 
@@ -1741,6 +1758,14 @@ describe('tags', () => {
       expect(toolbar()).toEqual([false, false, true, true]);
     });
 
+    test('answers and devTools false hide the Answer link, the build and the Refusing player', () => {
+      mount();
+      expect([$('[data-field="ad-answers"]'), $('[data-field="build"]'), $('[data-field="refuse"]')].every(Boolean)).toBe(true);
+      mount({ answers: false, devTools: false });
+      expect([$('[data-field="ad-answers"]'), $('[data-field="ad-answers-hint"]'), $('[data-field="build"]'), $('[data-field="refuse"]')]).toEqual([null, null, null, null]);
+      expect($('[data-field="ad-variables"]')).not.toBeNull();
+    });
+
     test('without hooks the toolbar is unchanged', () => {
       mount();
       expect(toolbar()).toEqual([true, true, true, true]);
@@ -1786,6 +1811,21 @@ describe('tags', () => {
       expect($<HTMLButtonElement>('[data-action="export"]').disabled).toBe(true);
       done();
       await vi.waitFor(() => expect($('[data-action="export"]').textContent).toBe('Ready to book'));
+    });
+
+    test('exportTo direct: one primary button, no menu; a hidden layer is named beside it', async () => {
+      const run = vi.fn(async (_: Map<string, string | Uint8Array>) => {});
+      mount({ snapshot: answering(plainSnapshot()), exportTo: { label: 'Make it bookable', baseUrl: 'https://cdn.example/c/', direct: true, note: 'Fixes this design', run } });
+      await addFromUrl();
+      expect(root.querySelector('.canvas-need')).toBeNull(); // the video is there
+      expect(root.querySelector('[data-menu="export"]')).toBeNull();
+      expect($('.toolbar > .group.end [data-action="export"]').textContent).toBe('Make it bookable');
+      expect($('[data-field="export-note"]').textContent).toBe('Fixes this design');
+      expect(root.querySelector('.toolbar .hidden-note')).toBeNull();
+      app.store.commit(p => { const { project, id } = addLayer(p, 'text'); return { ...project, hidden: [id] }; });
+      expect($('.toolbar .hidden-note').textContent).toContain('1 hidden layer won’t be in the ad');
+      click('export');
+      await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
     });
 
     test('exportTo: a rejected run shows "Export failed: <message>"', async () => {
@@ -2351,4 +2391,15 @@ test('the place switch dims what is for the other place, marks it, and starts th
   await vi.waitFor(() => expect($('.canvas .cuelay-preview [data-layer="box-1"]')).not.toBeNull());
   expect($('.canvas .cuelay-preview [data-layer="text-2"]')).toBeNull();
   vi.restoreAllMocks();
+});
+
+test("a host's words replace the editor's English, and a mount without them is English again", () => {
+  mount({ words: { Save: '保存', 'Undo ({key})': '元に戻す ({key})' } });
+  expect($('[data-action="save"]').textContent).toBe('保存');
+  expect($('[data-action="undo"]').title).toMatch(/^元に戻す \(.+Z\)$/); // the shortcut is filled in, not translated
+  expect($('[data-action="redo"]').getAttribute('aria-label')).toBe('Redo'); // a word the host left out stays English
+  app.destroy();
+  root.remove();
+  mount();
+  expect($('[data-action="save"]').textContent).toBe('Save');
 });

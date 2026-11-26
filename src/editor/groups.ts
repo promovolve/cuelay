@@ -7,6 +7,7 @@ import { hasPlace } from '../creative/bands';
 import type { Layer } from '../creative/creative';
 import type { Group, Project } from '../project/project';
 import { moveBlock, nextNumber } from './actions';
+import { w } from './words';
 
 export const groupOf = (p: Project, layerId: string): Group | undefined => p.groups.find(g => g.layers.includes(layerId));
 
@@ -35,12 +36,12 @@ export function wholeGroup(p: Project, ids: string[]): Group | undefined {
 export function groupLayers(p: Project, ids: string[]): { project: Project; id: string } | { error: string } {
   const { layers } = p.creative;
   const members = layers.filter(l => ids.includes(l.id));
-  if (members.length < 2) return { error: 'Select two or more layers to group' };
-  if (members.some(l => groupOf(p, l.id))) return { error: "A layer in a group can't be grouped again: groups don't nest" };
+  if (members.length < 2) return { error: w('Select two or more layers to group') };
+  if (members.some(l => groupOf(p, l.id))) return { error: w("A layer in a group can't be grouped again: groups don't nest") };
   const rest = layers.filter(l => !ids.includes(l.id));
   const below = layers.indexOf(members[members.length - 1]) - (members.length - 1); // layers under the block
   const n = nextNumber(p.groups);
-  const group: Group = { id: `group-${n}`, name: `Group ${n}`, layers: members.map(l => l.id) };
+  const group: Group = { id: `group-${n}`, name: w('Group {n}', { n }), layers: members.map(l => l.id) };
   return {
     project: { ...p, creative: { ...p.creative, layers: [...rest.slice(0, below), ...members, ...rest.slice(below)] }, groups: [...p.groups, group] },
     id: group.id,

@@ -3,12 +3,12 @@
 import type { Layer } from '../creative/creative';
 import { MAX_SLIDES, type Project, type Slide, type Slides } from '../project/project';
 import { deleteLayers } from './actions';
+import { w } from './words';
 
 const DEFAULT_SECONDS = 8;
 /** A new slide's colour; a slide saved without one is black, as the video drew behind its picture. */
 export const NEW_SLIDE_COLOR = '#ffffff';
 export const slideColor = (s: Slide): string => s.color ?? '#000000';
-const BAD_SECONDS = { error: 'A slide shows for 1 to 30 seconds.' };
 
 /** Stable text of what a render depends on; `slides.rendered` equals it while the video is current. */
 export const slidesKey = (s: Slides): string => JSON.stringify({ frame: { width: s.frame.width, height: s.frame.height }, items: s.items.map(i => ({ src: i.src, color: i.color, seconds: i.seconds })) });
@@ -63,7 +63,7 @@ const same = (n: number) => Array.from({ length: n }, (_, i) => i);
 /** A blank page at the end, or one with `src` as its picture. */
 export function addSlide(p: Project, src?: string): Project | { error: string } {
   const items = slidesOf(p).items;
-  if (items.length >= MAX_SLIDES) return { error: `A slide show has at most ${MAX_SLIDES} slides.` };
+  if (items.length >= MAX_SLIDES) return { error: w('A slide show has at most {n} slides.', { n: MAX_SLIDES }) };
   return relayout(p, [...items, { ...(src === undefined ? {} : { src }), color: NEW_SLIDE_COLOR, seconds: DEFAULT_SECONDS }], same(items.length));
 }
 
@@ -91,7 +91,7 @@ export function moveSlide(p: Project, from: number, to: number): Project {
 }
 
 export function setSlideSeconds(p: Project, i: number, seconds: number): Project | { error: string } {
-  if (!Number.isInteger(seconds) || seconds < 1 || seconds > 30) return BAD_SECONDS;
+  if (!Number.isInteger(seconds) || seconds < 1 || seconds > 30) return { error: w('A slide shows for 1 to 30 seconds.') };
   const items = slidesOf(p).items;
   if (!items[i]) return p;
   return relayout(p, items.map((it, k) => (k === i ? { ...it, seconds } : it)), same(items.length));

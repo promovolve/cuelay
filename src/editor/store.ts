@@ -5,7 +5,7 @@ export class Store<S> {
   private history: S[];
   private index = 0;
   private readonly subs = new Set<() => void>();
-  /** Increments on every change; the app compares it with the version at the last save. */
+  /** Increments on every change. */
   version = 0;
 
   /** `limit` is the number of undo steps kept. */

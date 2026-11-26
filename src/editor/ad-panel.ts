@@ -1,12 +1,13 @@
 // The Ad panel: shown when nothing is selected. The ad's own click-through, text variables and answer link,
 // which every tag uses unless it sets its own (tags.ts); for the click-through a tag's own overrides, else the agency's. Same controls and wording as the tag panel.
-import { html, type TemplateResult } from 'lit-html';
+import { html, nothing, type TemplateResult } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import type { Project } from '../project/project';
 import { setAd } from './actions';
 import type { PanelEvents } from './layers-panel';
 import { section } from './properties';
 import { parseVariableLines } from './tags';
+import { w } from './words';
 
 type Control = HTMLInputElement | HTMLTextAreaElement;
 const control = (e: Event) => e.target as Control;
@@ -36,18 +37,18 @@ export function adPanel(p: Project, on: PanelEvents): TemplateResult {
   };
   return html`
     <div class="ad-panel">
-      <h2 class="props-title"><span>Ad</span></h2>
-      ${section('Ad', html`
-        <label class="field stack"><span>Click-through</span>
+      <h2 class="props-title"><span>${w('Ad')}</span></h2>
+      ${section(w('Ad'), html`
+        <label class="field stack"><span>${w('Click-through')}</span>
           <input type="url" data-field="ad-click" placeholder="https://…" .value=${live(p.clickThrough ?? '')}
             @change=${(e: Event) => set(e, { clickThrough: text(e) }, p.clickThrough ?? '')}></label>
-        <label class="field stack"><span>Text variables, one name = value per line</span>
-          <textarea data-field="ad-variables" rows="3" spellcheck="false" placeholder="price = ¥980"
+        <label class="field stack"><span>${w('Text variables, one name = value per line')}</span>
+          <textarea data-field="ad-variables" rows="3" spellcheck="false" placeholder=${w('price = ¥980')}
             .value=${Object.entries(p.variables ?? {}).map(([k, v]) => `${k} = ${v}`).join('\n')} @change=${variables}></textarea></label>
-        <label class="field stack"><span>Answer link</span>
+        ${on.answers === false ? nothing : html`
+        <label class="field stack"><span>${w('Answer link')}</span>
           <input type="url" data-field="ad-answers" spellcheck="false" placeholder="https://…?card={card}&choice={choice}"
             .value=${live(p.answers ?? '')} @change=${(e: Event) => set(e, { answers: text(e) }, p.answers ?? '')}></label>
-        <p class="props-hint" data-field="ad-answers-hint">When a viewer answers a question card, the ad loads this link once:
-          {choice} becomes the choice's number (or skip), {card} the card. It sends the card and the choice, nothing about the viewer.</p>`)}
+        <p class="props-hint" data-field="ad-answers-hint">${w("When a viewer answers a question card, the ad loads this link once: {choice} becomes the choice's number (or skip), {card} the card. It sends the card and the choice, nothing about the viewer.")}</p>`}`)}
     </div>`;
 }

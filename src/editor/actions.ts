@@ -10,6 +10,7 @@ import { NAME } from '../creative/variables';
 import { isHttpUrl } from '../protocol/messages';
 import type { Snapshot } from '../vast/snapshot';
 import { parseTag, TagError, type Tag } from '../vast/tag';
+import { w } from './words';
 
 export const MIN_SIZE = 8;
 const DUPLICATE_OFFSET = 16;
@@ -23,22 +24,26 @@ export const nextNumber = (items: { id: string }[]): number =>
 export const tenth = (s: number): number => Math.round(s * 10) / 10;
 
 const DEFAULTS = {
-  text: { name: 'Text', width: 240, height: 60 },
-  box: { name: 'Box', width: 200, height: 120 },
-  image: { name: 'Image', width: 200, height: 200 },
-  card: { name: 'Question', width: 280, height: 200 },
-  marquee: { name: 'Marquee', width: 0, height: 48 }, // as wide as the frame
-  qr: { name: 'QR code', width: 200, height: 200 },
+  text: { width: 240, height: 60 },
+  box: { width: 200, height: 120 },
+  image: { width: 200, height: 200 },
+  card: { width: 280, height: 200 },
+  marquee: { width: 0, height: 48 }, // as wide as the frame
+  qr: { width: 200, height: 200 },
 };
+/** A new layer's name: its kind and number. */
+const layerName = (kind: Content['kind'], n: number): string => ({
+  text: w('Text {n}', { n }), box: w('Box {n}', { n }), image: w('Image {n}', { n }), card: w('Question {n}', { n }), marquee: w('Marquee {n}', { n }), qr: w('QR code {n}', { n }),
+})[kind];
 const BODY: TextStyle = { family: 'system-ui, sans-serif', size: 18, weight: 600, color: '#111827', align: 'left', lineHeight: 1.3 };
 
 function newContent(kind: Content['kind'], src: string): Content {
   switch (kind) {
     case 'box': return { kind };
-    case 'text': return { kind, text: 'Text', style: { family: 'system-ui, sans-serif', size: 32, weight: 700, color: '#ffffff', align: 'center', lineHeight: 1.2 } };
+    case 'text': return { kind, text: w('Text'), style: { family: 'system-ui, sans-serif', size: 32, weight: 700, color: '#ffffff', align: 'center', lineHeight: 1.2 } };
     case 'image': return { kind, src, fit: 'contain' };
-    case 'card': return { kind, question: 'Have you heard of this brand?', choices: ['Yes', 'No'], skip: 'Skip', text: BODY, choice: { fill: '#2563eb', color: '#ffffff', radius: 6 } };
-    case 'marquee': return { kind, text: 'Your message here', style: { ...BODY, size: 24, color: '#ffffff', lineHeight: 1.2 } };
+    case 'card': return { kind, question: w('Have you heard of this brand?'), choices: [w('Yes'), w('No')], skip: w('Skip'), text: BODY, choice: { fill: '#2563eb', color: '#ffffff', radius: 6 } };
+    case 'marquee': return { kind, text: w('Your message here'), style: { ...BODY, size: 24, color: '#ffffff', lineHeight: 1.2 } };
     case 'qr': return { kind, color: '#000000', background: '#ffffff' };
   }
 }
@@ -62,7 +67,7 @@ export function addLayer(p: Project, kind: Content['kind'], o: { src?: string; w
     y += 16;
   }
   const layer: Layer = {
-    id: `${kind}-${n}`, name: `${d.name} ${n}`,
+    id: `${kind}-${n}`, name: layerName(kind, n),
     box: marquee
       ? { x: 0, y: frame.height - height, width, height, h: 'both', v: 'end' }
       : { x, y, width, height, h: 'start', v: 'start' },
@@ -180,7 +185,7 @@ export function duplicateLayers(p: Project, ids: string[]): { project: Project; 
     if (!ids.includes(l.id)) continue;
     const id = `${l.content.kind}-${n++}`;
     made.push(id);
-    copies.set(l.id, { ...l, id, name: `${l.name} copy`, box: { ...l.box, x: l.box.x + DUPLICATE_OFFSET, y: l.box.y + DUPLICATE_OFFSET } });
+    copies.set(l.id, { ...l, id, name: w('{name} copy', { name: l.name }), box: { ...l.box, x: l.box.x + DUPLICATE_OFFSET, y: l.box.y + DUPLICATE_OFFSET } });
   }
   const whole = p.groups.filter(x => x.layers.every(l => copies.has(l)));
   const wholeOf = (id: string) => whole.find(x => x.layers.includes(id));
@@ -195,7 +200,7 @@ export function duplicateLayers(p: Project, ids: string[]): { project: Project; 
   const groups = [
     ...p.groups.map(x => (whole.includes(x) || !x.layers.some(l => copies.has(l)) ? x
       : { ...x, layers: x.layers.flatMap(l => (copies.has(l) ? [l, copies.get(l)!.id] : [l])) })),
-    ...whole.map(x => ({ id: `group-${g++}`, name: `${x.name} copy`, layers: p.creative.layers.filter(l => x.layers.includes(l.id)).map(l => copies.get(l.id)!.id) })),
+    ...whole.map(x => ({ id: `group-${g++}`, name: w('{name} copy', { name: x.name }), layers: p.creative.layers.filter(l => x.layers.includes(l.id)).map(l => copies.get(l.id)!.id) })),
   ];
   return { project: { ...withLayers(p, layers), groups }, ids: made };
 }
@@ -273,7 +278,7 @@ export function eventWindow(p: Project, e: PlayerEvent): { in: number; out: numb
 export function eventProblem(p: Project, e: PlayerEvent): string | undefined {
   // Only what can play in the same ad counts: a landscape-only and a portrait-only event never meet, nor a screens-only and a web-only.
   const others = p.creative.events.filter(o => o.id !== e.id && meets(own(o), own(e)));
-  if (e.type === 'extend') return others.some(o => o.type === 'extend') ? 'The ad already has an extend' : undefined;
+  if (e.type === 'extend') return others.some(o => o.type === 'extend') ? w('The ad already has an extend') : undefined;
   if (e.type === 'scanned') return undefined;
   // A shrink's video keeps easing back for its transition after `duration`; that tail counts as its span.
   const tail = (x: PlayerEvent) => (x.type === 'shrink' ? x.transition ?? 0 : 0);
@@ -281,19 +286,25 @@ export function eventProblem(p: Project, e: PlayerEvent): string | undefined {
   for (const o of others) {
     if (o.type === 'extend' || o.type === 'scanned') continue;
     if (o.type === e.type && e.at < o.at + o.duration + tail(o) && o.at < end + tail(e)) {
-      return `Overlaps ${eventName(o)} (${o.at.toFixed(1)}–${(o.at + o.duration).toFixed(1)} s)`;
+      return w('Overlaps {event} ({from}–{to} s)', { event: eventName(o), from: o.at.toFixed(1), to: (o.at + o.duration).toFixed(1) });
     }
   }
-  return end > p.creative.duration + 1e-9 ? `Ends after the video (${p.creative.duration} s)` : undefined;
+  return end > p.creative.duration + 1e-9 ? w('Ends after the video ({n} s)', { n: p.creative.duration }) : undefined;
 }
 
 /** A 3 s event at `at` (moved back to fit before the end); an extend adds 5 s. */
 /** "Pause 2": what the editor calls an event. Its time changes as it moves; its name does not. */
 export function eventName(e: PlayerEvent): string {
-  if (e.type === 'scanned') return 'Member scan'; // an ad has one: it needs no number
-  const type = e.type[0].toUpperCase() + e.type.slice(1);
-  const n = new RegExp(`^${e.type}-(\\d+)$`).exec(e.id);
-  return `${type} ${n ? n[1] : e.id}`;
+  if (e.type === 'scanned') return w('Member scan'); // an ad has one: it needs no number
+  const m = new RegExp(`^${e.type}-(\\d+)$`).exec(e.id);
+  const n = m ? m[1] : e.id;
+  switch (e.type) {
+    case 'shrink': return w('Shrink {n}', { n });
+    case 'pause': return w('Pause {n}', { n });
+    case 'mute': return w('Mute {n}', { n });
+    case 'fullscreen': return w('Fullscreen {n}', { n });
+    case 'extend': return w('Extend {n}', { n });
+  }
 }
 
 /** Turns the member scan on or off for the QR layer `qr` (the QR panel's switch). On makes a scanned event owned
@@ -317,7 +328,7 @@ export function scanClash(p: Project): string | undefined {
   const scans = c.events.filter((e): e is Extract<PlayerEvent, { type: 'scanned' }> => e.type === 'scanned');
   const clash = scans.find((s, i) => scans.slice(0, i).some(o => meets(whereOf(c, o), whereOf(c, s))));
   const first = clash && scans.find(o => o !== clash && meets(whereOf(c, o), whereOf(c, clash)));
-  return first && `${c.layers.find(l => l.id === first.qr)?.name ?? first.qr} already replies to member scans`;
+  return first && w('{name} already replies to member scans', { name: c.layers.find(l => l.id === first.qr)?.name ?? first.qr });
 }
 
 /** Marks `x` on one axis (`undefined`: both); what follows something is left as it is. The clash is re-checked. */
@@ -367,9 +378,9 @@ export function shrunk(size: { width: number; height: number }, scale: number, c
   return { x: corner.endsWith('right') ? size.width - width : 0, y: corner.startsWith('bottom') ? size.height - height : 0, width, height };
 }
 
-/** A band's name: the piece, and which side of the video the horizontal one lies on. */
-const bandName = (piece: BandPiece, corner: Corner): string =>
-  piece === 'vertical' ? 'Side band' : piece === 'corner' ? 'Corner band' : `${corner.startsWith('bottom') ? 'Top' : 'Bottom'} band`;
+/** A band's name: the piece, which side of the video the horizontal one lies on, and its number. */
+const bandName = (piece: BandPiece, corner: Corner, n: string): string =>
+  piece === 'vertical' ? w('Side band {n}', { n }) : piece === 'corner' ? w('Corner band {n}', { n }) : corner.startsWith('bottom') ? w('Top band {n}', { n }) : w('Bottom band {n}', { n });
 
 /** One placeholder colour for every piece: the panels are coloured as one (the properties set them together). */
 const BAND_FILL = '#334155';
@@ -379,7 +390,7 @@ function addBand(p: Project, shrink: Extract<PlayerEvent, { type: 'shrink' }>, p
   const l = addLayer(p, 'box');
   const n = /-(\d+)$/.exec(l.id)![1];
   const project = updateLayer(l.project, l.id, x => ({
-    ...x, name: `${bandName(piece, shrink.corner)} ${n}`, band: piece, timing: { event: shrink.id }, enter: 'none', exit: 'none', style: { fill: BAND_FILL },
+    ...x, name: bandName(piece, shrink.corner, n), band: piece, timing: { event: shrink.id }, enter: 'none', exit: 'none', style: { fill: BAND_FILL },
   }));
   return { project, id: l.id };
 }
@@ -519,13 +530,19 @@ export function setBaseUrl(p: Project, url: string): Project | { error: string }
   return error ? { error } : { ...p, baseUrl: url };
 }
 
+/** answerLinkProblem's reasons, said in the host's words. */
+const ANSWER_PROBLEMS = (): Record<string, string> => ({
+  'must be an http(s) URL': w('Answer link: must be an http(s) URL'),
+  'must be https (http only for localhost)': w('Answer link: must be https (http only for localhost)'),
+  'must contain {choice}': w('Answer link: must contain {choice}'),
+});
 /** The ad's own settings; '' or {} removes one. */
 export function setAd(p: Project, change: Partial<Record<'clickThrough' | 'answers', string>> & { variables?: Record<string, string> }): Project | { error: string } {
-  if (change.clickThrough && !isHttpUrl(change.clickThrough)) return { error: 'Click-through: must be an http(s) URL' };
+  if (change.clickThrough && !isHttpUrl(change.clickThrough)) return { error: w('Click-through: must be an http(s) URL') };
   const why = change.answers ? answerLinkProblem(change.answers) : undefined;
-  if (why) return { error: `Answer link: ${why}` };
+  if (why) return { error: ANSWER_PROBLEMS()[why] ?? `Answer link: ${why}` };
   const bad = Object.keys(change.variables ?? {}).find(k => !NAME.test(k));
-  if (bad !== undefined) return { error: `Text variables: "${bad}" is not a variable name` };
+  if (bad !== undefined) return { error: w('Text variables: "{name}" is not a variable name', { name: bad }) };
   const out: Project = { ...p };
   for (const k of ['clickThrough', 'answers'] as const) {
     if (change[k] === undefined) continue;

@@ -14,6 +14,7 @@ import type { AdSettings } from '../project/project';
 import type { ExportFont } from '../fonts/export-fonts';
 import { overlayHtml } from './overlay-html';
 import { crc32 } from './zip';
+import { w } from '../editor/words';
 
 /** `fonts` are the curated fonts the creative uses, already subset (src/fonts/export-fonts.ts). */
 export type ExportInput = { baseUrl: string; creative: Creative; tags: Tag[]; assets: Map<string, Uint8Array>; fonts?: ExportFont[]; ad?: AdSettings & { video?: string } };
@@ -70,8 +71,9 @@ export function exportBundle(i: ExportInput, runtimeJs: string = runtime, qrScri
   const qrLayers = creative.layers.filter(l => l.content.kind === 'qr');
   if (!i.tags.length) for (const l of qrLayers) {
     const url = clickUrl(l, i.ad?.clickThrough);
-    if (!url) throw new ExportError(`QR "${l.name}" has no URL: give the layer a click URL or the ad a click-through`);
-    if (!encodeQr(url)) throw new ExportError(`QR "${l.name}" URL is too long for a QR code`);
+    // Said in the editor host's words (editor/words.ts): with no tags, the editor shows these as they are.
+    if (!url) throw new ExportError(w('QR "{name}" has no URL: give the layer a click URL or the ad a click-through', { name: l.name }));
+    if (!encodeQr(url)) throw new ExportError(w('QR "{name}" URL is too long for a QR code', { name: l.name }));
   }
   i.tags.forEach((t, n) => {
     for (const l of qrLayers) {

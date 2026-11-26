@@ -3,6 +3,7 @@
 import { BufferTarget, EncodedPacket, EncodedVideoPacketSource, Mp4OutputFormat, Output } from 'mediabunny';
 import type { Slides } from '../project/project';
 import { frameSchedule, slideColor } from './slides';
+import { w } from './words';
 
 const CODEC = 'avc1.640028';
 
@@ -36,7 +37,7 @@ export async function encodeSlides(slides: Slides, load: (src: string) => Promis
         ctx.fillRect(0, 0, width, height); // also under a transparent picture, so the last slide doesn't show through
         if (item.src !== undefined) {
           let image: ImageBitmap;
-          try { image = await load(item.src); } catch { throw new Error(`slide ${f.slide + 1}: the image could not be loaded`); }
+          try { image = await load(item.src); } catch { throw new Error(w('slide {n}: the image could not be loaded', { n: f.slide + 1 })); }
           const k = Math.max(width / image.width, height / image.height);
           ctx.drawImage(image, (width - image.width * k) / 2, (height - image.height * k) / 2, image.width * k, image.height * k);
           image.close();

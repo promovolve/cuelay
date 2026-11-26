@@ -9,6 +9,7 @@ import { meets, whereOf } from '../creative/orientation';
 import { placeBadge, shapeBadge, viewer as viewing } from './canvas';
 import type { Ui } from './app';
 import type { Store } from './store';
+import { w } from './words';
 
 export type TimelineOptions = {
   store: Store<Project>; ui: () => Ui; setUi: (u: Partial<Ui>) => void;
@@ -17,8 +18,8 @@ export type TimelineOptions = {
   /** The playhead placed by hand: `done` false while a press on the ruler is still down, true when it is let go or a key placed it. */
   seek?: (done: boolean) => void;
 };
-const EVENT_TYPES: readonly (readonly [Exclude<PlayerEvent['type'], 'scanned'> | 'squeezeback', string])[] = [
-  ['shrink', 'Shrink'], ['pause', 'Pause'], ['mute', 'Mute'], ['fullscreen', 'Fullscreen'], ['extend', 'Extend'], ['squeezeback', 'Squeezeback: shrink + bands'],
+const EVENT_TYPES = (): readonly (readonly [Exclude<PlayerEvent['type'], 'scanned'> | 'squeezeback', string])[] => [
+  ['shrink', w('Shrink')], ['pause', w('Pause')], ['mute', w('Mute')], ['fullscreen', w('Fullscreen')], ['extend', w('Extend')], ['squeezeback', w('Squeezeback: shrink + bands')],
 ];
 
 const LABELS = 120; // px, the column of row names
@@ -94,11 +95,11 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
       const beyond = !chip && past(eventWindow(store.state, e));
       return html`
         <div class="tl-event ${chip ? 'tl-extend' : ''} ${ui.event === e.id ? 'selected' : ''}" data-event=${e.id} ?data-beyond=${beyond} ?data-refused=${refusal?.id === e.id} ?data-other-shape=${other(e)}
-          role="button" tabindex="0" title=${beyond ? `${eventName(e)}: past the end of the video` : eventName(e)} aria-label=${eventName(e)}
+          role="button" tabindex="0" title=${beyond ? w('{event}: past the end of the video', { event: eventName(e) }) : eventName(e)} aria-label=${eventName(e)}
           style="${chip ? 'right:0px' : span(eventWindow(store.state, e))};--lane:${laneOf.get(e.id)}"
           @keydown=${(key: KeyboardEvent) => { if (key.key === 'Enter') selectEvent(e.id); }}>${badges(e)}${e.type === 'extend'
-            ? `+${e.by} s` // its length is set in the properties, and it sits at the end
-            : e.type === 'scanned' ? `On scan · ${e.duration} s` // follows its QR code: set in the code's panel
+            ? w('+{n} s', { n: e.by }) // its length is set in the properties, and it sits at the end
+            : e.type === 'scanned' ? w('On scan · {n} s', { n: e.duration }) // follows its QR code: set in the code's panel
             : html`${eventName(e)}<i data-edge="in"></i><i data-edge="out"></i>`}</div>`;
     };
     /** Beside the refused event, in its lane: what stopped it. */
@@ -124,22 +125,22 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
 
     render(html`
       <div class="tl-row">
-        <output class="tl-label tl-time">${ui.time.toFixed(1)} / ${duration.toFixed(1)} s</output>
-        <div class="tl-track tl-ruler" data-ruler role="slider" tabindex="0" aria-label="Playhead"
-          aria-valuemin="0" aria-valuemax=${duration} aria-valuenow=${ui.time} aria-valuetext="${ui.time.toFixed(1)} of ${duration.toFixed(1)} s"
+        <output class="tl-label tl-time">${w('{time} / {duration} s', { time: ui.time.toFixed(1), duration: duration.toFixed(1) })}</output>
+        <div class="tl-track tl-ruler" data-ruler role="slider" tabindex="0" aria-label=${w('Playhead')}
+          aria-valuemin="0" aria-valuemax=${duration} aria-valuenow=${ui.time} aria-valuetext=${w('{time} of {duration} s', { time: ui.time.toFixed(1), duration: duration.toFixed(1) })}
           @keydown=${seekKey}>${Array.from({ length: Math.floor(duration) + 1 }, (_, s) => html`<i style="left:${px(s)}">${s % 5 ? nothing : s}</i>`)}</div>
       </div>
       <div class="tl-row" data-row="player" style="--lanes:${Math.max(1, ends.length)}" ?inert=${!!ui.preview}>
-        <span class="tl-label">Player
-          <select class="tl-add" data-field="add-event" aria-label="Add a Player event at the playhead" title="Add a Player event at the playhead"
+        <span class="tl-label">${w('Player')}
+          <select class="tl-add" data-field="add-event" aria-label=${w('Add a Player event at the playhead')} title=${w('Add a Player event at the playhead')}
             @change=${(e: Event) => {
               const select = e.target as HTMLSelectElement;
-              const type = select.value as (typeof EVENT_TYPES)[number][0];
+              const type = select.value as ReturnType<typeof EVENT_TYPES>[number][0];
               select.value = '';
               if (type) o.addEvent?.(type);
             }}>
             <option value="">+</option>
-            ${EVENT_TYPES.map(([v, text]) => html`<option value=${v}>${text}</option>`)}
+            ${EVENT_TYPES().map(([v, text]) => html`<option value=${v}>${text}</option>`)}
           </select></span>
         <div class="tl-track">${events.map(event)}${refusalNote()}</div>
       </div>
@@ -149,7 +150,7 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
         if (!shrink) return row(l);
         if (top.findIndex(x => panelOf(x) === shrink) !== i) return nothing;
         const e = events.find(x => x.id === shrink);
-        return row(l, `${e ? eventName(e) : 'Shrink'} panels`);
+        return row(l, w('{event} panels', { event: e ? eventName(e) : w('Shrink') }));
       })}
       <div class="tl-playhead" data-playhead style="left:${LABELS + Math.round(ui.time * k * 100) / 100}px"></div>
     `, el);

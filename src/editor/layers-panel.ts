@@ -4,12 +4,13 @@
 import { html, type TemplateResult } from 'lit-html';
 import { EYE, EYE_OFF, LOCK } from './icons';
 import { meets, whereOf } from '../creative/orientation';
-import { placeBadge, shapeBadge, viewer as viewing } from './canvas';
+import { KIND_NAMES, placeBadge, shapeBadge, viewer as viewing } from './canvas';
 import type { Layer } from '../creative/creative';
 import type { Group, Project } from '../project/project';
 import { deleteLayers, duplicateLayers, eventName, reorder, toggleHidden, toggleLocked, updateLayer } from './actions';
 import type { Ui } from './app';
 import { groupLayers, groupOf, moveRow, panelOf, pressSelection, renameGroup, reorderGroup, toggleSelection, ungroup, wholeGroup, type Row } from './groups';
+import { w } from './words';
 
 export type PanelEvents = {
   select(ids: string[]): void;
@@ -23,6 +24,8 @@ export type PanelEvents = {
   refuse?(message: string): void;
   /** Show the selected card's thank-you on the canvas, or its question again. */
   showThanks?(on: boolean): void;
+  /** `false`: the host sets the answer link, so the Ad panel doesn't offer it. */
+  answers?: boolean;
 };
 
 const KIND: Record<Layer['content']['kind'], string> = { text: 'T', box: 'B', image: 'I', card: 'Q', marquee: 'M', qr: 'R' };
@@ -46,12 +49,13 @@ const unmark = (e: Event): void =>
 export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult {
   const layers = [...p.creative.layers].reverse();
   const viewer = viewing(ui); // a frame size or place showing one viewer's ad greys what is for the other
-  if (!layers.length) return html`<p class="empty">No layers yet. Add text, a box or an image.</p>`;
+  if (!layers.length) return html`<p class="empty">${w('No layers yet. Add text, a box or an image.')}</p>`;
 
   const select = (e: MouseEvent | KeyboardEvent, ids: string[]): void =>
     on.select(e.shiftKey ? toggleSelection(ui.selection, ids) : ids);
-  const button = (name: string, action: string, label: string, glyph: string, disabled: boolean, f: () => void) => html`
-    <button data-action=${action} title=${label} aria-label=${`${label} ${name}`} ?disabled=${disabled}
+  /** `aria`: the label with the row's name in it. */
+  const button = (aria: string, action: string, label: string, glyph: string, disabled: boolean, f: () => void) => html`
+    <button data-action=${action} title=${label} aria-label=${aria} ?disabled=${disabled}
       @click=${(e: Event) => { e.stopPropagation(); f(); }}>${glyph}</button>`;
   const group = (): void => {
     const r = groupLayers(p, ui.selection);
@@ -121,11 +125,11 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
   });
 
   const groupRow = (g: Group): TemplateResult => {
-    const r = row(pressSelection(p, g.layers[0]), g.name, 'Group name', html`<span class="row-kind" title="group">G</span>`,
+    const r = row(pressSelection(p, g.layers[0]), g.name, w('Group name'), html`<span class="row-kind" title=${w('group')}>G</span>`,
       name => on.commit(q => renameGroup(q, g.id, name)), html`
-        ${button(g.name, 'up', 'Bring forward', '↑', reorderGroup(p, g.id, 'up') === p, () => on.commit(q => reorderGroup(q, g.id, 'up')))}
-        ${button(g.name, 'down', 'Send backward', '↓', reorderGroup(p, g.id, 'down') === p, () => on.commit(q => reorderGroup(q, g.id, 'down')))}
-        ${button(g.name, 'ungroup', 'Ungroup', '⇲', false, () => on.commit(q => ungroup(q, g.id)))}`,
+        ${button(w('Bring forward {name}', { name: g.name }), 'up', w('Bring forward'), '↑', reorderGroup(p, g.id, 'up') === p, () => on.commit(q => reorderGroup(q, g.id, 'up')))}
+        ${button(w('Send backward {name}', { name: g.name }), 'down', w('Send backward'), '↓', reorderGroup(p, g.id, 'down') === p, () => on.commit(q => reorderGroup(q, g.id, 'down')))}
+        ${button(w('Ungroup {name}', { name: g.name }), 'ungroup', w('Ungroup'), '⇲', false, () => on.commit(q => ungroup(q, g.id)))}`,
       (q, dir) => reorderGroup(q, g.id, dir));
     return html`
       <li data-group=${g.id} role="option" tabindex="0" draggable="true" aria-selected=${String(wholeGroup(p, ui.selection) === g)} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
@@ -140,15 +144,15 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
     const ids = shrink ? pressSelection(p, l.id) : [l.id];
     /** What delete, hide and lock act on: every panel, the corner a layout leaves out too. */
     const every = shrink ? p.creative.layers.filter(x => panelOf(x) === shrink.id).map(x => x.id) : ids;
-    const name = shrink ? `${eventName(shrink)} panels` : l.name;
-    const r = row(ids, name, 'Layer name', html`<span class="row-kind" title=${l.content.kind}>${KIND[l.content.kind]}</span>`,
+    const name = shrink ? w('{event} panels', { event: eventName(shrink) }) : l.name;
+    const r = row(ids, name, w('Layer name'), html`<span class="row-kind" title=${KIND_NAMES[l.content.kind]}>${KIND[l.content.kind]}</span>`,
       name => on.commit(q => updateLayer(q, l.id, x => ({ ...x, name }))), html`
-        ${shrink ? '' : button(name, 'duplicate', 'Duplicate', '⊕', false, () => {
+        ${shrink ? '' : button(w('Duplicate {name}', { name }), 'duplicate', w('Duplicate'), '⊕', false, () => {
           let made: string[] = [];
           on.commit(q => { const d = duplicateLayers(q, [l.id]); made = d.ids; return d.project; });
           on.select(made);
         })}
-        ${button(name, 'delete', 'Delete', '×', false, () => on.commit(q => deleteLayers(q, every)))}`,
+        ${button(w('Delete {name}', { name }), 'delete', w('Delete'), '×', false, () => on.commit(q => deleteLayers(q, every)))}`,
       (q, dir) => (shrink ? q : reorder(q, l.id, dir)));
     const where = whereOf(p.creative, l);
     const hidden = every.every(id => p.hidden?.includes(id));
@@ -157,8 +161,8 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
     const all = (f: (q: Project, id: string) => Project, now: (id: string) => boolean, on_: boolean) => (q: Project) =>
       every.filter(id => now(id) === on_).reduce(f, q);
     // Always there when on, so a hidden or locked layer can be told at a glance; on hover otherwise.
-    const toggle = (action: string, on_: boolean, label: string, title: string, icon: TemplateResult, f: (q: Project) => Project) => html`
-      <button class="row-toggle" data-action=${action} aria-pressed=${String(on_)} aria-label=${`${label} ${name}`} title=${title}
+    const toggle = (action: string, on_: boolean, aria: string, title: string, icon: TemplateResult, f: (q: Project) => Project) => html`
+      <button class="row-toggle" data-action=${action} aria-pressed=${String(on_)} aria-label=${aria} title=${title}
         @click=${(e: Event) => { e.stopPropagation(); on.commit(f); }}>${icon}</button>`;
     return html`
       <li data-layer=${l.id} ?data-panels=${!!shrink} class=${grouped ? 'in-group' : ''} role="option" tabindex="0" draggable=${shrink ? 'false' : 'true'}
@@ -166,9 +170,9 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
         ?data-other-shape=${!meets(where, viewer)}
         @click=${r.click} @dblclick=${rename} @keydown=${r.key}>${r.body}${shapeBadge(where.orientation)}${placeBadge(where.placement)}
         <span class="row-toggles">
-          ${toggle('hide', hidden, hidden ? 'Show' : 'Hide', hidden ? 'Hidden: not in the ad. Show' : 'Hide: leave it out of the ad', hidden ? EYE_OFF : EYE,
+          ${toggle('hide', hidden, hidden ? w('Show {name}', { name }) : w('Hide {name}', { name }), hidden ? w('Hidden: not in the ad. Show') : w('Hide: leave it out of the ad'), hidden ? EYE_OFF : EYE,
             all(toggleHidden, id => !!p.hidden?.includes(id), hidden))}
-          ${toggle('lock', locked, locked ? 'Unlock' : 'Lock', locked ? 'Locked on the canvas. Unlock' : 'Lock on the canvas', LOCK,
+          ${toggle('lock', locked, locked ? w('Unlock {name}', { name }) : w('Lock {name}', { name }), locked ? w('Locked on the canvas. Unlock') : w('Lock on the canvas'), LOCK,
             all(toggleLocked, id => !!p.locked?.includes(id), locked))}
         </span></li>`;
   };
@@ -210,9 +214,9 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
   let open: Group | undefined;
   return html`
     <div class="layers-bar">
-      <button data-action="group" title="Group the selected layers (Ctrl/⌘+G)" ?disabled=${ui.selection.length < 2} @click=${group}>Group</button>
+      <button data-action="group" title=${w('Group the selected layers ({key})', { key: 'Ctrl/⌘+G' })} ?disabled=${ui.selection.length < 2} @click=${group}>${w('Group')}</button>
     </div>
-    <ul class="layers-list" role="listbox" aria-multiselectable="true" aria-label="Layers"
+    <ul class="layers-list" role="listbox" aria-multiselectable="true" aria-label=${w('Layers')}
       @pointerdown=${drag.pointerdown} @dragstart=${drag.dragstart} @dragover=${drag.dragover} @drop=${drag.drop} @dragend=${drag.dragend}>
       ${layers.map((l, i) => {
         const shrink = panelOf(l);
