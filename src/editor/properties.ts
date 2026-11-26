@@ -310,6 +310,8 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         ${color('qr-color', w('Code'), c.color, v => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, color: v } } : x)))}
         ${color('qr-background', w('Background'), c.background, v => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, background: v } } : x)))}
       </div>
+      <label class="field stack"><span>${w('URL')}</span>
+        <input type="url" data-field="click-url" placeholder=${p.clickThrough ?? w("The tag's click-through")} .value=${live(l.click?.url ?? '')} @change=${clickUrl}></label>
       ${qrNote(p, l, ui)}`) : nothing}
     ${c.kind === 'qr' ? memberScan(p, l, on) : nothing}
     ${l.band ? html`<p class="props-hint">${l.band === 'corner' && placer?.type === 'shrink' && placer.layout !== 'corner'
@@ -343,8 +345,8 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         : w("In {band}, which {event}'s layout leaves out: choose Three pieces to show it", { band: inBand.name, event: eventName(p.creative.events.find(e => 'event' in inBand.timing && e.id === inBand.timing.event)!) })}</p>` : nothing}
       ${'event' in t ? nothing : html`
         <div class="pair">
-          ${number('in', w('In (s)'), t.in, { min: 0, step: 0.1 }, n => (n >= t.out ? w('In must be before Out') : set(x => ({ ...x, timing: { in: n, out: t.out } }))))}
-          ${number('out', w('Out (s)'), t.out, { min: 0, max: p.creative.duration, step: 0.1 }, n => (n <= t.in ? w('Out must be after In') : set(x => ({ ...x, timing: { in: t.in, out: n } }))))}
+          ${number('in', w('In (s)'), Math.round(t.in * 10) / 10, { min: 0, step: 0.1 }, n => (n >= t.out ? w('In must be before Out') : set(x => ({ ...x, timing: { in: n, out: t.out } }))))}
+          ${number('out', w('Out (s)'), Math.floor(t.out * 10) / 10, { min: 0, max: p.creative.duration, step: 0.1 }, n => (n <= t.in ? w('Out must be after In') : set(x => ({ ...x, timing: { in: t.in, out: n } }))))}
         </div>`}
       ${shownIn(p, l, on)}`)}
     ${section(w('Enter and exit'), html`
@@ -363,13 +365,13 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         ${number('border-width', w('Border'), s.borderWidth ?? 0, { min: 0 }, n => style({ borderWidth: n }))}
         ${color('border-color', w('Colour'), s.borderColor ?? '#ffffff', v => style({ borderColor: v }))}
       </div>`, c.kind !== 'box')}
-    ${c.kind === 'card' ? nothing : section(w('Click'), html`
-      ${c.kind === 'qr' ? nothing : html`<label class="field check"><input type="checkbox" data-field="click" .checked=${live(l.click !== undefined)}
+    ${c.kind === 'card' || c.kind === 'qr' ? nothing : section(w('Click'), html`
+      ${html`<label class="field check"><input type="checkbox" data-field="click" .checked=${live(l.click !== undefined)}
         @change=${(e: Event) => {
           const clickable = (control(e) as HTMLInputElement).checked;
           set(x => { const { click: _, ...rest } = x; return clickable ? { ...rest, click: {} } : rest; });
         }}><span>${w('Opens a page when clicked')}</span></label>`}
-      ${l.click === undefined && c.kind !== 'qr' ? nothing : html`
+      ${l.click === undefined ? nothing : html`
         <label class="field stack"><span>${w('URL')}</span>
           <input type="url" data-field="click-url" placeholder=${w("The tag's click-through")} .value=${live(l.click?.url ?? '')} @change=${clickUrl}></label>`}`)}`;
 }

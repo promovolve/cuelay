@@ -907,7 +907,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             @click=${() => preview?.scan()}>${w('Simulate a scan')}</button>` : nothing}
         </div>
         <div class="group end">
-          ${deps.exportTo?.direct ? html`${hiddenNote(p, true)}<span class="export-direct">${exportButton}${why || deps.exportTo.note ? html`<small class="export-note" data-field="export-note" ?data-blocked=${!!why}>${why || deps.exportTo.note}</small>` : nothing}</span>` : menu('export', exporting ? 'Exporting…' : label, 'Export the ad: ad.json for <cuelay-video>, and with tags the overlay and a VAST tag for each place it runs', html`
+          ${deps.exportTo?.direct ? html`${hiddenNote(p, true)}<span class="export-direct">${exportButton}${noUrl && why.startsWith('QR') ? html`<button class="export-note" data-field="export-note" data-blocked @click=${() => { setUi({ selection: [noUrl.id] }); root.querySelector<HTMLInputElement>('[data-field="click-url"]')?.focus(); }}>${why}</button>`
+              : why || deps.exportTo.note ? html`<small class="export-note" data-field="export-note" ?data-blocked=${!!why}>${why || deps.exportTo.note}</small>` : nothing}</span>` : menu('export', exporting ? 'Exporting…' : label, 'Export the ad: ad.json for <cuelay-video>, and with tags the overlay and a VAST tag for each place it runs', html`
             ${deps.exportTo ? nothing : html`<label class="field stack"><span>Hosted at: the URL the exported files will be served from</span>
               <input class="url" type="url" data-field="base-url" aria-label="Base URL"
                 placeholder="https://cdn.example/campaign/" .value=${live(p.baseUrl)} @change=${changeBaseUrl}></label>`}

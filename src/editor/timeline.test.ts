@@ -103,7 +103,8 @@ test("the Player row's name is a menu that adds an event at the playhead", () =>
   const add = host.querySelector<HTMLButtonElement>('[data-row="player"] .tl-label button[data-menu="add-event"]')!;
   expect([add.textContent!.trim(), add.title]).toEqual(['＋ Player event', 'Add a Player event at the playhead']);
   const items = [...host.querySelectorAll<HTMLButtonElement>(`#${add.getAttribute('popovertarget')} [data-add-event]`)];
-  expect(items.map(b => [b.dataset.addEvent, b.textContent])).toEqual([
+  expect(items.every(b => b.querySelector('small')!.textContent)).toBe(true); // each says what it asks of the player
+  expect(items.map(b => [b.dataset.addEvent, b.querySelector('span')!.textContent])).toEqual([
     ['shrink', 'Shrink'], ['pause', 'Pause'], ['mute', 'Mute'], ['fullscreen', 'Fullscreen'], ['extend', 'Extend'],
     ['squeezeback', 'Squeezeback: shrink + bands'],
   ]);

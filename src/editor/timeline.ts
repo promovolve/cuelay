@@ -22,6 +22,13 @@ const EVENT_TYPES = (): readonly (readonly [Exclude<PlayerEvent['type'], 'scanne
   ['shrink', w('Shrink')], ['pause', w('Pause')], ['mute', w('Mute')], ['fullscreen', w('Fullscreen')], ['extend', w('Extend')], ['squeezeback', w('Squeezeback: shrink + bands')],
 ];
 
+/** What each asks of the player, one line under its name in the menu. */
+const EVENT_HINTS = (): Record<ReturnType<typeof EVENT_TYPES>[number][0], string> => ({
+  shrink: w('Shrinks the video to make room for layers'), pause: w('Pauses the video while layers show'),
+  mute: w('Mutes the sound for a while'), fullscreen: w('Asks the player to go fullscreen'),
+  extend: w('Keeps the ad on after the video ends'), squeezeback: w('Shrinks the video and fills the space with bands'),
+});
+
 const LABELS = 120; // px, the column of row names
 const DRAG = 3; // screen px before a press becomes a drag
 const SNAP = 6; // screen px within which an edge takes the playhead's time
@@ -141,7 +148,7 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
               const pop = e.target as HTMLElement;
               Object.assign(pop.style, { top: `${Math.max(8, at.top - pop.offsetHeight - 4)}px`, left: `${at.left}px` });
             }}>
-            ${EVENT_TYPES().map(([v, text]) => html`<button data-add-event=${v} popovertarget="tl-events" popovertargetaction="hide" @click=${() => o.addEvent?.(v)}>${text}</button>`)}
+            ${EVENT_TYPES().map(([v, text]) => html`<button data-add-event=${v} popovertarget="tl-events" popovertargetaction="hide" @click=${() => o.addEvent?.(v)}><span>${text}</span><small>${EVENT_HINTS()[v]}</small></button>`)}
           </div></span>
         <div class="tl-track">${events.map(event)}${refusalNote()}</div>
       </div>

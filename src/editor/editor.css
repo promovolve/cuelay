@@ -43,9 +43,11 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .cuelay-editor button:disabled { color: var(--muted); opacity: .55; cursor: default; }
 .cuelay-editor button.dirty::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 6px; vertical-align: 2px; border-radius: 50%; background: var(--accent); } /* unsaved: a dot, not a second primary */
 .cuelay-editor button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
-.export-direct { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; width: min-content; } /* as wide as the button: the note wraps under it */
-.export-note { font-size: 11px; line-height: 1.25; color: var(--muted); text-align: right; }
-.export-note[data-blocked] { color: var(--text); } /* why the button can't be pressed yet: read, not hovered */
+.export-direct { position: relative; display: flex; }
+/* Under the button, out of flow: the toolbar stays as tall whatever the note says, so the canvas never moves */
+.export-note { position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; width: max-content; max-width: 24em; font-size: 12px; line-height: 1.35; color: var(--muted); text-align: right; white-space: normal; }
+.export-note[data-blocked] { padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); } /* why the button can't be pressed yet: read, not hovered */
+.cuelay-editor button.export-note { cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .cuelay-editor :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cuelay-editor input[type=range] { padding: 0; border: 0; background: none; accent-color: var(--accent); }
 .cuelay-editor input[type=checkbox] { accent-color: var(--accent); }
@@ -78,6 +80,7 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .add-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .cuelay-editor .add-list button { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 10px; text-align: left; }
 .menu-note { margin: 0; color: var(--muted); font-size: 12px; }
+.menu [data-add-event] small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
 
 /* A QR code the player won't draw: a dashed box saying why, on the canvas only. */
 .qr-missing {
