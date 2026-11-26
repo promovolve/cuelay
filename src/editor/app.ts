@@ -846,7 +846,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     return html`
       <header class="toolbar" ?inert=${behind}>
         <input class="name" data-field="name" aria-label=${w('Project name')} .value=${p.name}
-          @change=${(e: Event) => store.commit(q => ({ ...q, name: value(e).trim() || 'Untitled' }))}>
+          @change=${(e: Event) => store.commit(q => ({ ...q, name: value(e).trim() || w('Untitled') }))}>
         <div class="group">
           ${deps.fileMenu === false ? nothing : menu('file', 'File', 'New or open a project', html`
             <button data-action="new" @click=${newProject}>New</button>
