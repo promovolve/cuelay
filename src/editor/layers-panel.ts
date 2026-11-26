@@ -2,7 +2,7 @@
 // template of the project and the Ui; every change goes out through PanelEvents. Names are bound as
 // values and text, never as HTML.
 import { html, type TemplateResult } from 'lit-html';
-import { EYE, EYE_OFF, LOCK } from './icons';
+import { BOX, EYE, EYE_OFF, IMAGE, LOCK, MARQUEE, QR, QUESTION, TEXT } from './icons';
 import { meets, whereOf } from '../creative/orientation';
 import { KIND_NAMES, placeBadge, shapeBadge, viewer as viewing } from './canvas';
 import type { Layer } from '../creative/creative';
@@ -28,7 +28,8 @@ export type PanelEvents = {
   answers?: boolean;
 };
 
-const KIND: Record<Layer['content']['kind'], string> = { text: 'T', box: 'B', image: 'I', card: 'Q', marquee: 'M', qr: 'R' };
+/** A layer's kind, drawn as the Add menu draws it. */
+const KIND: Record<Layer['content']['kind'], TemplateResult> = { text: TEXT, box: BOX, image: IMAGE, card: QUESTION, marquee: MARQUEE, qr: QR };
 
 // Row drag, after Promovolve's wireRowDrag. One drag at a time, so the source lives here from dragstart
 // to dragend, and an aborted drag leaves nothing behind.

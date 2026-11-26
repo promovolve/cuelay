@@ -41,6 +41,7 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .cuelay-editor button { cursor: pointer; white-space: nowrap; }
 .cuelay-editor button:hover:not(:disabled) { border-color: var(--muted); }
 .cuelay-editor button:disabled { color: var(--muted); opacity: .55; cursor: default; }
+.cuelay-editor button.dirty::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 6px; vertical-align: 2px; border-radius: 50%; background: var(--accent); } /* unsaved: a dot, not a second primary */
 .cuelay-editor button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 .export-direct { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; width: min-content; } /* as wide as the button: the note wraps under it */
 .export-note { font-size: 11px; line-height: 1.25; color: var(--muted); text-align: right; }
@@ -60,7 +61,6 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .toolbar .hint { color: var(--guide); }
 .toolbar .group.end { margin-left: auto; }
 .toolbar .build { color: var(--muted); font: 11px ui-monospace, monospace; }
-.toolbar .group-label { color: var(--muted); margin-right: 2px; }
 /* Icon buttons: square, the icon centred; the name is in the tooltip and the aria-label. */
 .toolbar .group.icons { gap: 2px; }
 .toolbar .group.icons button { display: grid; place-items: center; width: 30px; align-self: stretch; padding: 0; }
@@ -74,6 +74,8 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .cuelay-editor .menu:popover-open { display: flex; }
 .menu > button:not(.primary) { text-align: left; }
 .menu .url { width: 100%; box-sizing: border-box; }
+.add-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.cuelay-editor .add-list button { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 10px; text-align: left; }
 .menu-note { margin: 0; color: var(--muted); font-size: 12px; }
 
 /* A QR code the player won't draw: a dashed box saying why, on the canvas only. */
@@ -222,6 +224,7 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
   flex: none; width: 18px; height: 18px; border-radius: 4px; background: var(--raised); color: var(--muted);
   font-size: 11px; font-weight: 700; display: grid; place-items: center;
 }
+.layers-list .row-kind svg { width: 12px; height: 12px; }
 .layers-list .row-name { flex: 1; padding: 2px 4px; text-overflow: ellipsis; }
 .layers-list .row-name[readonly] { background: none; border-color: transparent; pointer-events: none; }
 /* Out of the layout until needed, so a resting row (an indented one most of all) gives its name the full width. */

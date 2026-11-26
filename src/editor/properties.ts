@@ -123,12 +123,20 @@ function shownIn(p: Project, x: Layer | PlayerEvent, on: PanelEvents): TemplateR
     ${select('placement', w('Shown on'), ('placement' in x && x.placement) || '', placements(), pick(setPlacement))}`;
 }
 
-/** Section titles folded shut. Kept by title for the session, so a section stays folded from layer to layer. */
+/** Section titles folded shut, and `shut` ones opened. Kept by title for the session, so a section stays as left from layer to layer. */
 const folded = new Set<string>();
-/** A section folds by its heading. The click comes before the toggle, so `open` is still the old state. */
-export const section = (title: string, body: unknown): TemplateResult => html`
-  <details class="props" ?open=${!folded.has(title)}>
-    <summary @click=${(e: Event) => { if (((e.currentTarget as HTMLElement).parentElement as HTMLDetailsElement).open) folded.add(title); else folded.delete(title); }}>${title}</summary>
+const unfolded = new Set<string>();
+/**
+ * A section folds by its heading. `shut`: it starts folded (the less used ones), until opened.
+ * The click comes before the toggle, so `open` is still the old state.
+ */
+export const section = (title: string, body: unknown, shut = false): TemplateResult => html`
+  <details class="props" ?open=${shut ? unfolded.has(title) : !folded.has(title)}>
+    <summary @click=${(e: Event) => {
+      const closing = ((e.currentTarget as HTMLElement).parentElement as HTMLDetailsElement).open;
+      (closing ? folded : unfolded).add(title);
+      (closing ? unfolded : folded).delete(title);
+    }}>${title}</summary>
     <div class="props-body">${body}</div>
   </details>`;
 
@@ -177,7 +185,7 @@ function memberScan(p: Project, l: Layer, on: PanelEvents): TemplateResult {
         if ('error' in r) return r.error;
         on.commit(() => r);
       })}
-      <p class="props-hint">${w('Time the reply layers “{label}”: they show on a store screen when a member scans this code.', { label: eventLabel(mine) })}</p>` : nothing}`);
+      <p class="props-hint">${w('Time the reply layers “{label}”: they show on a store screen when a member scans this code.', { label: eventLabel(mine) })}</p>` : nothing}`, !mine);
 }
 
 /** The event's own fields (when, how far, which corner, the squeezeback layout): its panel, and its panels' view. */
@@ -263,7 +271,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
     ${section(w('Constraints'), html`
       <p class="props-hint">${w('When the player is another size than the design')}</p>
       ${select('h', w('Horizontal'), l.box.h, PINS_H(), v => box({ h: v as Pin }))}
-      ${select('v', w('Vertical'), l.box.v, PINS_V(), v => box({ v: v as Pin }))}`)}`}
+      ${select('v', w('Vertical'), l.box.v, PINS_V(), v => box({ v: v as Pin }))}`, true)}`}
     ${section(w('Timing'), html`
       ${c.kind === 'marquee' ? nothing : select('timing', w('Shown'), l.inBand ? `band:${l.inBand}` : 'event' in t ? t.event : '',
         [['', w('Timeline')], ...p.creative.events.flatMap(e => [[e.id, eventLabel(e)] as const,
@@ -343,7 +351,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
       <div class="pair">
         ${number('border-width', w('Border'), s.borderWidth ?? 0, { min: 0 }, n => style({ borderWidth: n }))}
         ${color('border-color', w('Colour'), s.borderColor ?? '#ffffff', v => style({ borderColor: v }))}
-      </div>`)}
+      </div>`, c.kind !== 'box')}
     ${c.kind === 'qr' ? section(w('QR code'), html`
       <div class="pair">
         ${color('qr-color', w('Code'), c.color, v => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, color: v } } : x)))}

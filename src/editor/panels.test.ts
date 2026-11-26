@@ -130,16 +130,19 @@ test("each row hides and locks its layer, one undo step each, and says when it i
   expect(store.version).toBe(3);
 });
 
-test('a properties section folds by its heading, and stays folded for the next layer', () => {
+test('a properties section folds by its heading, and stays as left for the next layer', () => {
   mount(three(), ['box-2']);
   const sec = (title: string) => [...root.querySelectorAll<HTMLDetailsElement>('.properties details.props')].find(d => d.querySelector('summary')!.textContent!.trim() === title)!;
-  expect(sec('Constraints').open).toBe(true);
+  // the main ones open, the less used ones folded: a box's own style is open on a box only
+  expect([sec('Position').open, sec('Timing').open, sec('Box').open, sec('Constraints').open]).toEqual([true, true, true, false]);
+  sec('Position').querySelector('summary')!.click();
   sec('Constraints').querySelector('summary')!.click();
-  expect(sec('Constraints').open).toBe(false);
+  expect([sec('Position').open, sec('Constraints').open]).toEqual([false, true]);
   show({ selection: ['image-3'] });
-  expect([sec('Constraints').open, sec('Position').open]).toEqual([false, true]);
+  expect([sec('Position').open, sec('Constraints').open, sec('Box').open]).toEqual([false, true, false]);
+  sec('Position').querySelector('summary')!.click();
   sec('Constraints').querySelector('summary')!.click();
-  expect(sec('Constraints').open).toBe(true);
+  expect([sec('Position').open, sec('Constraints').open]).toEqual([true, false]);
   expect(store.version).toBe(0);
 });
 

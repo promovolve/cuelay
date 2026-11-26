@@ -77,9 +77,12 @@ test('the toolbar: menus for the file, the video and the export; one Add group; 
   expect(menu('export')).toEqual(['base-url', 'export']);
   expect($('[data-action="save"]').closest('[popover]')).toBeNull();
   expect($('[data-menu="video"]').textContent!.trim()).toBe('Video');
-  const add = $('.toolbar [role="group"][aria-label="Add a layer"]');
-  expect([...add.querySelectorAll('button')].map(b => [b.dataset.action, b.getAttribute('aria-label')])).toEqual([
-    ['add-text', 'Add text'], ['add-box', 'Add a box'], ['add-image', 'Add an image'], ['add-card', 'Add a question'], ['add-marquee', 'Add a marquee'], ['add-qr', 'Add a QR code'],
+  // Adding is one named menu: each kind with its icon and its name, a target big enough to hit
+  expect($('[data-menu="add"]').textContent!.trim()).toBe('Add');
+  const add = $('#menu-add [role="group"][aria-label="Add a layer"]');
+  expect([...add.querySelectorAll('button')].map(b => [b.dataset.action, b.getAttribute('aria-label'), b.textContent!.trim(), !!b.querySelector('svg')])).toEqual([
+    ['add-text', 'Add text', 'Text', true], ['add-box', 'Add a box', 'Box', true], ['add-image', 'Add an image', 'Image', true],
+    ['add-card', 'Add a question', 'Question', true], ['add-marquee', 'Add a marquee', 'Marquee', true], ['add-qr', 'Add a QR code', 'QR code', true],
   ]);
 });
 
@@ -229,7 +232,7 @@ describe('a file from elsewhere', () => {
     expect($('.review')).toBeNull();
     expect(app.store.state).toBe(before);
     expect(app.store.canUndo).toBe(true);
-    expect($('[data-action="save"]').className).toBe('primary'); // still unsaved
+    expect($('[data-action="save"]').className).toBe('dirty'); // still unsaved
     expect(confirm).not.toHaveBeenCalled();
   });
 
@@ -367,13 +370,13 @@ test('every toolbar control says what it is when hovered; the icon buttons are n
   const controls = [...root.querySelectorAll<HTMLElement>('.toolbar button, .toolbar select, .toolbar label.check')].filter(c => !c.closest('[popover]'));
   expect(controls.length).toBeGreaterThan(10);
   for (const c of controls) expect([c.dataset.action ?? c.dataset.field ?? c.textContent, c.title]).not.toContainEqual('');
-  const icons = ['undo', 'redo', 'add-text', 'add-box', 'add-image', 'add-card', 'add-marquee', 'add-qr', 'preview', 'restart-preview', 'preview-full-screen'].map(a => $(`.toolbar [data-action="${a}"]`));
+  const icons = ['undo', 'redo', 'preview', 'restart-preview', 'preview-full-screen'].map(a => $(`.toolbar [data-action="${a}"]`));
   for (const b of icons) {
     expect(b.querySelector('svg')).not.toBeNull();
     expect(b.textContent!.trim()).toBe(''); // an icon, not a word
     expect(b.getAttribute('aria-label')).toBeTruthy();
   }
-  expect(icons.map(b => b.getAttribute('aria-label'))).toEqual(['Undo', 'Redo', 'Add text', 'Add a box', 'Add an image', 'Add a question', 'Add a marquee', 'Add a QR code', 'Preview', 'Preview from the start', 'Preview full screen']);
+  expect(icons.map(b => b.getAttribute('aria-label'))).toEqual(['Undo', 'Redo', 'Preview', 'Preview from the start', 'Preview full screen']);
   expect($('.toolbar [data-action="add-qr"]').title).toBe('Add a QR code: viewers scan it to open where a click would go');
   expect($('.toolbar [data-action="undo"]').title).toMatch(/^Undo \((⌘|Ctrl\+)Z\)$/);
   expect($('.toolbar [data-action="add-marquee"]').title).toBe('Add a marquee: text that scrolls across');
@@ -694,7 +697,7 @@ test('warns before leaving with unsaved changes', () => {
   // undone back to what was saved: nothing to lose, and Save says so
   click('undo');
   expect(leave()).toBe(false);
-  expect($('[data-action="save"]').classList.contains('primary')).toBe(false);
+  expect($('[data-action="save"]').classList.contains('dirty')).toBe(false);
   click('redo');
   expect(leave()).toBe(true);
 });
@@ -1505,7 +1508,7 @@ describe('tags', () => {
       expect(vast).toContain('{"skipOffset":5,"vars":{"price":"¥980"}}');
       expect(new TextDecoder().decode(files.get('README.txt'))).toContain('Tag 1: https://cdn.example/c/vast/tag-1.xml');
       expect($('[role=alert]')).toBeNull();
-      expect($('[data-action="save"]').className).toBe('primary'); // exporting is not saving
+      expect($('[data-action="save"]').className).toBe('dirty'); // exporting is not saving
     });
 
     test('groups never reach the export', async () => {
@@ -1714,7 +1717,7 @@ describe('tags', () => {
       expect($<HTMLInputElement>('[data-field="name"]').value).toBe('Two');
       expect(layers().length).toBe(2);
       expect(root.querySelector('[data-action="review-cancel"]')).toBeNull();
-      expect($('[data-action="save"]').className).not.toContain('primary'); // clean
+      expect($('[data-action="save"]').className).not.toContain('dirty'); // clean
     });
 
     test('project that does not parse shows the error and starts empty', () => {
@@ -1727,11 +1730,23 @@ describe('tags', () => {
       const save = vi.fn(async () => {});
       mount({ project: hosted(), save });
       change('[data-field="name"]', 'Spring');
-      expect($('[data-action="save"]').className).toContain('primary');
+      expect($('[data-action="save"]').className).toContain('dirty');
       click('save');
-      await vi.waitFor(() => expect($('[data-action="save"]').className).not.toContain('primary'));
+      await vi.waitFor(() => expect($('[data-action="save"]').className).not.toContain('dirty'));
       expect(save).toHaveBeenCalledWith('Spring.cuelay', serializeProject(app.store.state), expect.any(Function));
       expect(downloads).toEqual([]);
+    });
+
+    test('⌘S saves, also from a field, with what was typed in it; Save stays a secondary button', async () => {
+      const save = vi.fn(async () => {});
+      mount({ project: hosted(), save });
+      const name = $<HTMLInputElement>('[data-field="name"]');
+      name.focus();
+      name.value = 'Typed';
+      name.addEventListener('blur', () => name.dispatchEvent(new Event('change', { bubbles: true })), { once: true }); // as a browser does
+      expect(key('s', { metaKey: true }, name)).toBe(false); // prevented: not the browser's Save Page
+      await vi.waitFor(() => expect(save).toHaveBeenCalledWith('Typed.cuelay', expect.any(String), expect.any(Function)));
+      expect($('[data-action="save"]').classList.contains('primary')).toBe(false);
     });
 
     test('save hook can build the files the export would make, from the project it saves', async () => {
@@ -1750,7 +1765,7 @@ describe('tags', () => {
       change('[data-field="name"]', 'Spring');
       click('save');
       await vi.waitFor(() => expect(alert()).toBe('offline'));
-      expect($('[data-action="save"]').className).toContain('primary');
+      expect($('[data-action="save"]').className).toContain('dirty');
     });
 
     test('fileMenu false hides New and Open', () => {

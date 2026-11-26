@@ -685,6 +685,13 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       if (e.key === 'Escape') cancelReview();
       return;
     }
+    // ⌘S saves, from anywhere (a field first commits what is typed in it), instead of the browser's Save Page.
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      if (!rendering) run(save)();
+      return;
+    }
     if (ui.preview) return; // nothing is edited while previewing
     // A field keeps its keys. A layer row's name is read-only until it is being renamed.
     if (e.target instanceof Element && e.target.closest('input:not([readonly]), select, textarea')) return;
@@ -842,20 +849,22 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
           ${deps.fileMenu === false ? nothing : menu('file', 'File', 'New or open a project', html`
             <button data-action="new" @click=${newProject}>New</button>
             <button data-action="open" @click=${run(open)}>Open…</button>`)}
-          <button data-action="save" class=${dirty() ? 'primary' : ''} ?disabled=${rendering} title=${dirty() ? w('Save: there are unsaved changes') : w('Save the project file')} @click=${run(save)}>${w('Save')}</button>
+          <button data-action="save" class=${dirty() ? 'dirty' : ''} ?disabled=${rendering} title=${dirty() ? w('Save: there are unsaved changes') : w('Save the project file')} @click=${run(save)}>${w('Save')}</button>
         </div>
         <div class="group icons">
           <button data-action="undo" aria-label=${w('Undo')} title=${w('Undo ({key})', { key: `${MOD}Z` })} ?disabled=${!store.canUndo} @click=${() => store.undo()}>${UNDO}</button>
           <button data-action="redo" aria-label=${w('Redo')} title=${w('Redo ({key})', { key: `⇧${MOD}Z` })} ?disabled=${!store.canRedo} @click=${() => store.redo()}>${REDO}</button>
         </div>
-        <div class="group icons" role="group" aria-label=${w('Add a layer')}>
-          <span class="group-label" aria-hidden="true">${w('Add')}</span>
-          <button data-action="add-text" aria-label=${w('Add text')} title=${w('Add text')} @click=${() => add('text')}>${TEXT}</button>
-          <button data-action="add-box" aria-label=${w('Add a box')} title=${w("Add a box: a shape, a button's background")} @click=${() => add('box')}>${BOX}</button>
-          <button data-action="add-image" aria-label=${w('Add an image')} title=${w('Add an image (or drop one on the canvas)')} @click=${run(addImage)}>${IMAGE}</button>
-          <button data-action="add-card" aria-label=${w('Add a question')} title=${w('Add a question: a brand-lift card the viewer answers')} @click=${() => add('card')}>${QUESTION}</button>
-          <button data-action="add-marquee" aria-label=${w('Add a marquee')} title=${w('Add a marquee: text that scrolls across')} @click=${() => add('marquee')}>${MARQUEE}</button>
-          <button data-action="add-qr" aria-label=${w('Add a QR code')} title=${w('Add a QR code: viewers scan it to open where a click would go')} @click=${() => add('qr')}>${QR}</button>
+        <div class="group">
+          ${menu('add', w('Add'), w('Add a layer'), html`
+            <div class="add-list" role="group" aria-label=${w('Add a layer')}>
+              <button data-action="add-text" aria-label=${w('Add text')} title=${w('Add text')} @click=${() => add('text')}>${TEXT}<span>${w('Text')}</span></button>
+              <button data-action="add-box" aria-label=${w('Add a box')} title=${w("Add a box: a shape, a button's background")} @click=${() => add('box')}>${BOX}<span>${w('Box')}</span></button>
+              <button data-action="add-image" aria-label=${w('Add an image')} title=${w('Add an image (or drop one on the canvas)')} @click=${run(addImage)}>${IMAGE}<span>${w('Image')}</span></button>
+              <button data-action="add-card" aria-label=${w('Add a question')} title=${w('Add a question: a brand-lift card the viewer answers')} @click=${() => add('card')}>${QUESTION}<span>${w('Question')}</span></button>
+              <button data-action="add-marquee" aria-label=${w('Add a marquee')} title=${w('Add a marquee: text that scrolls across')} @click=${() => add('marquee')}>${MARQUEE}<span>${w('Marquee')}</span></button>
+              <button data-action="add-qr" aria-label=${w('Add a QR code')} title=${w('Add a QR code: viewers scan it to open where a click would go')} @click=${() => add('qr')}>${QR}<span>${w('QR code')}</span></button>
+            </div>`)}
         </div>
         <div class="group">
           ${menu('video', r ? w('Video: {name}', { name: r.name }) : w('Video'), w('The reference video: the ad’s video, to place the overlay on and preview with'), html`
