@@ -842,7 +842,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     /** Why export can't run yet (empty when it can): the button's title, and a direct export's note shows it. */
     // A QR code with no URL: the export refuses it, so say so before the press (with tags, each tag gives its own)
     const noUrl = withTags(p).tags.length ? undefined : p.creative.layers.find(l => l.content.kind === 'qr' && !clickUrl(l, p.clickThrough));
-    const why = (!p.reference && !p.slides?.items.length && !withTags(p).tags.length ? (deps.tags === false ? w('Pick a video to export') : 'Pick a video or add a tag to export') : deps.chooseFile && p.reference && !p.reference.url ? w('Pick the video again to export') : withTags(p).tags.length && !deps.exportTo && !p.baseUrl ? 'Set the base URL to export' : '') || (noUrl ? w('QR "{name}" has no URL: give the layer a click URL or the ad a click-through', { name: noUrl.name }) : '');
+    const why = (!p.reference && !p.slides?.items.length && !withTags(p).tags.length ? (deps.tags === false ? w('Pick a video to export') : 'Pick a video or add a tag to export') : deps.chooseFile && p.reference && !p.reference.url ? w('Pick the video again to export') : withTags(p).tags.length && !deps.exportTo && !p.baseUrl ? 'Set the base URL to export' : '') || (noUrl ? w('QR "{name}" needs a URL', { name: noUrl.name }) : '');
     const exportButton = html`
       <button data-action="export" class="primary" ?disabled=${rendering || (!p.reference && !p.slides?.items.length && !withTags(p).tags.length) || (!!deps.chooseFile && !!p.reference && !p.reference.url) || (withTags(p).tags.length > 0 && !deps.exportTo && !p.baseUrl) || !!noUrl || exporting}
         title=${why} @click=${exportZip}>${exporting ? w('Exporting…') : label}</button>`;
@@ -907,7 +907,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             @click=${() => preview?.scan()}>${w('Simulate a scan')}</button>` : nothing}
         </div>
         <div class="group end">
-          ${deps.exportTo?.direct ? html`${hiddenNote(p, true)}<span class="export-direct">${exportButton}${noUrl && why.startsWith('QR') ? html`<button class="export-note" data-field="export-note" data-blocked @click=${() => { setUi({ selection: [noUrl.id] }); root.querySelector<HTMLInputElement>('[data-field="click-url"]')?.focus(); }}>${why}</button>`
+          ${deps.exportTo?.direct ? html`${hiddenNote(p, true)}<span class="export-direct">${exportButton}${noUrl && why === w('QR "{name}" needs a URL', { name: noUrl.name }) ? html`<button class="export-note" data-field="export-note" data-blocked @click=${() => { setUi({ selection: [noUrl.id] }); root.querySelector<HTMLInputElement>('[data-field="click-url"]')?.focus(); }}>${why}</button>`
               : why || deps.exportTo.note ? html`<small class="export-note" data-field="export-note" ?data-blocked=${!!why}>${why || deps.exportTo.note}</small>` : nothing}</span>` : menu('export', exporting ? 'Exporting…' : label, 'Export the ad: ad.json for <cuelay-video>, and with tags the overlay and a VAST tag for each place it runs', html`
             ${deps.exportTo ? nothing : html`<label class="field stack"><span>Hosted at: the URL the exported files will be served from</span>
               <input class="url" type="url" data-field="base-url" aria-label="Base URL"

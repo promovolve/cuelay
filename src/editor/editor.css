@@ -47,7 +47,9 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 /* Under the button, out of flow: the toolbar stays as tall whatever the note says, so the canvas never moves */
 .export-note { position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; width: max-content; max-width: 24em; font-size: 12px; line-height: 1.35; color: var(--muted); text-align: right; white-space: normal; }
 .export-note[data-blocked] { padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); } /* why the button can't be pressed yet: read, not hovered */
-.cuelay-editor button.export-note { cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.cuelay-editor button.export-note { cursor: pointer; white-space: normal; text-decoration: underline; text-underline-offset: 2px; } /* not every button's nowrap: it wraps in its box */
+/* The note hangs under the toolbar's right end: the properties panel starts below it, so it covers nothing */
+.cuelay-editor:has(.export-note) .panel.properties { padding-top: 30px; }
 .cuelay-editor :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cuelay-editor input[type=range] { padding: 0; border: 0; background: none; accent-color: var(--accent); }
 .cuelay-editor input[type=checkbox] { accent-color: var(--accent); }

@@ -1853,7 +1853,7 @@ describe('tags', () => {
       app.store.commit(p => addLayer(p, 'qr').project);
       const button = $<HTMLButtonElement>('.toolbar [data-action="export"]');
       expect(button.disabled).toBe(true);
-      expect($('[data-field="export-note"]').textContent).toMatch(/^QR ".+" has no URL/);
+      expect($('[data-field="export-note"]').textContent).toMatch(/^QR ".+" needs a URL$/);
       const qr = app.store.state.creative.layers.at(-1)!;
       app.store.commit(p => ({ ...p })); // nothing selected yet: the note takes you there
       $<HTMLButtonElement>('button[data-field="export-note"]').click();
