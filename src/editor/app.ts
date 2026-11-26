@@ -940,7 +940,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       </main>
       ${timelineEdge()}
       <footer class="timeline-row" aria-label=${w('Timeline')} ?inert=${behind} ?data-previewing=${!!ui.preview}
-        style=${timelineHeight === undefined ? '' : `height:${timelineHeight}px;max-height:none`}></footer>
+        style=${timelineHeight === undefined ? '' : `height:${timelineHeight}px;min-height:0;max-height:none`}></footer>
       ${pendingReview ? review(pendingReview, { open: openReviewed, cancel: cancelReview }) : nothing}`;
   }
   let canvas: ReturnType<typeof mountCanvas> | undefined;

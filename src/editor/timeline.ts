@@ -131,17 +131,18 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
           @keydown=${seekKey}>${Array.from({ length: Math.floor(duration) + 1 }, (_, s) => html`<i style="left:${px(s)}">${s % 5 ? nothing : s}</i>`)}</div>
       </div>
       <div class="tl-row" data-row="player" style="--lanes:${Math.max(1, ends.length)}" ?inert=${!!ui.preview}>
-        <span class="tl-label">${w('Player')}
-          <select class="tl-add" data-field="add-event" aria-label=${w('Add a Player event at the playhead')} title=${w('Add a Player event at the playhead')}
-            @change=${(e: Event) => {
-              const select = e.target as HTMLSelectElement;
-              const type = select.value as ReturnType<typeof EVENT_TYPES>[number][0];
-              select.value = '';
-              if (type) o.addEvent?.(type);
+        <span class="tl-label">
+          <button class="tl-add" data-menu="add-event" popovertarget="tl-events" aria-haspopup="true" title=${w('Add a Player event at the playhead')}>＋ ${w('Player event')}</button>
+          <div class="menu" id="tl-events" popover
+            @toggle=${(e: Event) => {
+              // over its button: the timeline is the bottom of the window
+              if ((e as Event & { newState?: string }).newState !== 'open') return;
+              const at = el.querySelector('[popovertarget="tl-events"]')!.getBoundingClientRect();
+              const pop = e.target as HTMLElement;
+              Object.assign(pop.style, { top: `${Math.max(8, at.top - pop.offsetHeight - 4)}px`, left: `${at.left}px` });
             }}>
-            <option value="">+</option>
-            ${EVENT_TYPES().map(([v, text]) => html`<option value=${v}>${text}</option>`)}
-          </select></span>
+            ${EVENT_TYPES().map(([v, text]) => html`<button data-add-event=${v} popovertarget="tl-events" popovertargetaction="hide" @click=${() => o.addEvent?.(v)}>${text}</button>`)}
+          </div></span>
         <div class="tl-track">${events.map(event)}${refusalNote()}</div>
       </div>
       ${[...layers].reverse().map((l, i, top) => {

@@ -1,4 +1,4 @@
-// The Ad panel: shown when nothing is selected. The ad's own click-through, text variables and answer link,
+// The Ad panel: shown when nothing is selected, and folded atop a layer's panel (a QR code shows the ad's click-through). The ad's own click-through, text variables and answer link,
 // which every tag uses unless it sets its own (tags.ts); for the click-through a tag's own overrides, else the agency's. Same controls and wording as the tag panel.
 import { html, nothing, type TemplateResult } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
@@ -13,6 +13,13 @@ type Control = HTMLInputElement | HTMLTextAreaElement;
 const control = (e: Event) => e.target as Control;
 
 export function adPanel(p: Project, on: PanelEvents): TemplateResult {
+  return html`<div class="ad-panel"><h2 class="props-title"><span>${w('Ad')}</span></h2><div class="props">${adFields(p, on)}</div></div>`;
+}
+
+/** The ad's settings, folded, on a layer's panel: they are the ad's, whichever layer is selected. */
+export const adSettings = (p: Project, on: PanelEvents): TemplateResult => section(w('Ad settings'), adFields(p, on), true);
+
+function adFields(p: Project, on: PanelEvents): TemplateResult {
   /** Commits the change, or says on the field why not. A one-line field goes back to `old`; the list keeps what was typed. */
   const set = (e: Event, change: Parameters<typeof setAd>[1], old?: string): void => {
     const el = control(e);
@@ -36,9 +43,6 @@ export function adPanel(p: Project, on: PanelEvents): TemplateResult {
     } else set(e, { variables: vars });
   };
   return html`
-    <div class="ad-panel">
-      <h2 class="props-title"><span>${w('Ad')}</span></h2>
-      ${section(w('Ad'), html`
         <label class="field stack"><span>${w('Click-through')}</span>
           <input type="url" data-field="ad-click" placeholder="https://…" .value=${live(p.clickThrough ?? '')}
             @change=${(e: Event) => set(e, { clickThrough: text(e) }, p.clickThrough ?? '')}></label>
@@ -49,6 +53,5 @@ export function adPanel(p: Project, on: PanelEvents): TemplateResult {
         <label class="field stack"><span>${w('Answer link')}</span>
           <input type="url" data-field="ad-answers" spellcheck="false" placeholder="https://…?card={card}&choice={choice}"
             .value=${live(p.answers ?? '')} @change=${(e: Event) => set(e, { answers: text(e) }, p.answers ?? '')}></label>
-        <p class="props-hint" data-field="ad-answers-hint">${w("When a viewer answers a question card, the ad loads this link once: {choice} becomes the choice's number (or skip), {card} the card. It sends the card and the choice, nothing about the viewer.")}</p>`}`)}
-    </div>`;
+        <p class="props-hint" data-field="ad-answers-hint">${w("When a viewer answers a question card, the ad loads this link once: {choice} becomes the choice's number (or skip), {card} the card. It sends the card and the choice, nothing about the viewer.")}</p>`}`;
 }

@@ -18,7 +18,7 @@ import { clickUrl as qrClickUrl, type QrProblem } from '../runtime/qr';
 import { qrFor } from '../qr/draw';
 import { tagClickThrough } from '../vast/tag';
 import { tagInView } from './tags';
-import { adPanel } from './ad-panel';
+import { adPanel, adSettings } from './ad-panel';
 import { w } from './words';
 
 type Options = readonly (readonly [value: string, label: string])[];
@@ -258,6 +258,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
 
   return html`
     <h2 class="props-title"><span>${l.name}</span><small>${KIND_NAMES[c.kind]}</small></h2>
+    ${adSettings(p, on)}
     ${l.band ? html`<p class="props-hint">${l.band === 'corner' && placer?.type === 'shrink' && placer.layout !== 'corner'
       ? w("Not shown with {event}'s layout: choose Three pieces to give it the corner", { event: eventName(placer) })
       : w('Placed by {event}: it fills the space the video leaves', { event: placer ? eventName(placer) : w('its shrink') })}</p>` : html`
@@ -292,9 +293,10 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
           ${number('in', w('In (s)'), t.in, { min: 0, step: 0.1 }, n => (n >= t.out ? w('In must be before Out') : set(x => ({ ...x, timing: { in: n, out: t.out } }))))}
           ${number('out', w('Out (s)'), t.out, { min: 0, max: p.creative.duration, step: 0.1 }, n => (n <= t.in ? w('Out must be after In') : set(x => ({ ...x, timing: { in: t.in, out: n } }))))}
         </div>`}
-      ${shownIn(p, l, on)}
+      ${shownIn(p, l, on)}`)}
+    ${section(w('Enter and exit'), html`
       ${select('enter', w('Enter'), l.enter, SAME(), v => set(x => ({ ...x, enter: v as Layer['enter'] })))}
-      ${select('exit', w('Exit'), l.exit, SAME(), v => set(x => ({ ...x, exit: v as Layer['exit'] })))}`)}
+      ${select('exit', w('Exit'), l.exit, SAME(), v => set(x => ({ ...x, exit: v as Layer['exit'] })))}`, true)}
     ${c.kind === 'text' || c.kind === 'marquee' ? section(c.kind === 'text' ? w('Text') : w('Marquee'), html`
       <label class="field stack"><span>${w('Text')}</span>
         <textarea data-field="text" rows="3" .value=${live(c.text)}
@@ -307,8 +309,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
       ${section(w('Question'), html`
         <label class="field stack"><span>${w('Question')}</span>
           <textarea data-field="question" rows="3" .value=${live(c.question)}
-            @change=${(e: Event) => { const v = control(e).value; card(k => ({ ...k, question: v })); }}></textarea></label>
-        ${textControls(c.text, text, true)}`)}
+            @change=${(e: Event) => { const v = control(e).value; card(k => ({ ...k, question: v })); }}></textarea></label>`)}
       ${section(w('Choices'), html`
         ${c.choices.map((choice, i) => html`
           <div class="choice">
@@ -318,11 +319,6 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
           </div>`)}
         <button data-action="add-choice" ?disabled=${c.choices.length >= 6}
           @click=${() => card(k => ({ ...k, choices: [...k.choices, w('Choice {n}', { n: k.choices.length + 1 })] }))}>${w('Add choice')}</button>
-        <div class="pair">
-          ${color('choice-fill', w('Fill'), c.choice.fill, v => card(k => ({ ...k, choice: { ...k.choice, fill: v } })))}
-          ${color('choice-color', w('Text'), c.choice.color, v => card(k => ({ ...k, choice: { ...k.choice, color: v } })))}
-        </div>
-        ${number('choice-radius', w('Radius'), c.choice.radius, { min: 0 }, n => card(k => ({ ...k, choice: { ...k.choice, radius: n } })))}
         <label class="field check"><input type="checkbox" data-field="skip-on" .checked=${live(c.skip !== undefined)}
           @change=${(e: Event) => {
             const skip = (control(e) as HTMLInputElement).checked;
@@ -338,7 +334,14 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         ${c.thanks === undefined ? nothing : html`
           ${label('thanks', w('Message'), c.thanks, w('The thank-you needs a message'), v => card(k => ({ ...k, thanks: v })))}
           <label class="field check"><input type="checkbox" data-field="thanks-show" .checked=${live(!!ui.thanks)}
-            @change=${(e: Event) => on.showThanks?.((control(e) as HTMLInputElement).checked)}><span>${w('Show it on the canvas')}</span></label>`}`)}` : nothing}
+            @change=${(e: Event) => on.showThanks?.((control(e) as HTMLInputElement).checked)}><span>${w('Show it on the canvas')}</span></label>`}`)}
+      ${section(w('Look'), html`
+        ${textControls(c.text, text, true)}
+        <div class="pair">
+          ${color('choice-fill', w('Fill'), c.choice.fill, v => card(k => ({ ...k, choice: { ...k.choice, fill: v } })))}
+          ${color('choice-color', w('Text'), c.choice.color, v => card(k => ({ ...k, choice: { ...k.choice, color: v } })))}
+        </div>
+        ${number('choice-radius', w('Radius'), c.choice.radius, { min: 0 }, n => card(k => ({ ...k, choice: { ...k.choice, radius: n } })))}`, true)}` : nothing}
     ${section(w('Box'), html`
       <label class="field check"><input type="checkbox" data-field="fill-on" .checked=${live(s.fill !== undefined)}
         @change=${(e: Event) => {

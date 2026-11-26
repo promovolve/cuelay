@@ -33,6 +33,8 @@ const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
 const click = (action: string) => $(`[data-action="${action}"]`).click();
 const key = (key: string, o: KeyboardEventInit = {}, target: EventTarget = document.body) =>
   target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...o }));
+/** Adds a Player event at the playhead, from the Player row's menu. */
+const addEvent = (type: string) => $<HTMLButtonElement>(`[data-add-event="${type}"]`).click();
 const change = (sel: string, value: string) => { const i = $<HTMLInputElement>(sel); i.value = value; i.dispatchEvent(new Event('change', { bubbles: true })); };
 const fileOf = (text: string, name = 'p.cuelay') => new File([text], name);
 const layers = () => app.store.state.creative.layers;
@@ -851,7 +853,7 @@ test('the timeline is a full-width row under the columns', () => {
 test('selecting an event clears the layer selection and back; Delete removes the event; undo restores it', () => {
   mount();
   click('add-box');
-  change('[data-field="add-event"]', 'pause');
+  addEvent('pause');
   expect(app.ui()).toMatchObject({ selection: [], event: 'pause-1' });
   press('[data-bar="box-1"]');
   expect(app.ui()).toMatchObject({ selection: ['box-1'], event: undefined });
@@ -885,22 +887,20 @@ test('add card, add marquee, add event at the playhead; an overlapping event sho
   expect(app.ui().selection).toEqual(['qr-3']);
   expect(layers().map(l => l.content.kind)).toEqual(['card', 'marquee', 'qr']);
 
-  const add = $<HTMLSelectElement>('[data-field="add-event"]');
-  expect([...add.options].map(o => o.value)).toEqual(['', 'shrink', 'pause', 'mute', 'fullscreen', 'extend', 'squeezeback']);
+  const kinds = () => [...document.querySelectorAll<HTMLElement>('[data-add-event]')].map(b => b.dataset.addEvent);
+  expect(kinds()).toEqual(['shrink', 'pause', 'mute', 'fullscreen', 'extend', 'squeezeback']);
   seek(4);
-  change('[data-field="add-event"]', 'pause');
+  addEvent('pause');
   expect(events()).toEqual([{ id: 'pause-1', type: 'pause', at: 4, duration: 3, fallback: 'showAnyway' }]);
-  expect(add.value).toBe('');
   expect(app.ui().event).toBe('pause-1');
 
   seek(5);
   const before = app.store.state;
-  change('[data-field="add-event"]', 'pause');
+  addEvent('pause');
   expect(app.store.state).toBe(before);
   expect($('[role="alert"]').textContent).toMatch(/Overlaps Pause 1 \(4\.0–7\.0 s\)/);
   expect($('[role="alert"]').parentElement).toBe($('.columns')); // floats over the work: nothing below it moves
-  expect(add.value).toBe('');
-  change('[data-field="add-event"]', 'shrink');
+  addEvent('shrink');
   expect(events().map(e => e.id)).toEqual(['pause-1', 'shrink-2']);
   expect(app.ui().error).toBeUndefined();
 });
@@ -908,12 +908,12 @@ test('add card, add marquee, add event at the playhead; an overlapping event sho
 test('Squeezeback from the Player +: a shrink at the playhead with its three bands, the bands selected; an overlap refused', () => {
   mount();
   seek(4);
-  change('[data-field="add-event"]', 'squeezeback');
+  addEvent('squeezeback');
   expect(events().map(e => [e.id, e.type, 'at' in e && e.at])).toEqual([['shrink-1', 'shrink', 4]]);
   expect(layers().map(l => [l.name, l.timing])).toEqual([['Side band 1', { event: 'shrink-1' }], ['Bottom band 2', { event: 'shrink-1' }], ['Corner band 3', { event: 'shrink-1' }]]);
   expect(app.ui().selection).toEqual(['box-1', 'box-2', 'box-3']);
   const before = app.store.state;
-  change('[data-field="add-event"]', 'squeezeback');
+  addEvent('squeezeback');
   expect(app.store.state).toBe(before);
   expect($('[role="alert"]').textContent).toMatch(/Overlaps Shrink 1/);
 });
@@ -1122,7 +1122,7 @@ test('the refusing-player switch reaches the preview, and the log shows what the
   mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }), debug: true });
   change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
   await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
-  change('[data-field="add-event"]', 'extend'); // asked for as soon as the ad starts
+  addEvent('extend'); // asked for as soon as the ad starts
   const refuse = $<HTMLInputElement>('[data-field="refuse"]');
   refuse.checked = true;
   refuse.dispatchEvent(new Event('change', { bubbles: true }));
@@ -1145,7 +1145,7 @@ test('a QR code turns on the member scan; Simulate a scan shows its reply; delet
   mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }), debug: true });
   change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
   await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
-  expect([...$<HTMLSelectElement>('[data-field="add-event"]').options].map(o => o.value)).not.toContain('scanned');
+  expect([...document.querySelectorAll<HTMLElement>('[data-add-event]')].map(b => b.dataset.addEvent)).not.toContain('scanned');
   expect(document.querySelector('[data-action="simulate-scan"]')).toBeNull(); // no member scan: no button
   click('add-qr'); // selected: its panel shows
   const turn = $<HTMLInputElement>('[data-field="member-scan"]');
@@ -1390,7 +1390,7 @@ describe('tags', () => {
   test('selecting a tag clears the layer and event selection, and the other way round', async () => {
     mount({ snapshot: answering(plainSnapshot()) });
     click('add-box');
-    change('[data-field="add-event"]', 'pause');
+    addEvent('pause');
     await addFromUrl();
     expect(app.ui()).toMatchObject({ selection: [], event: undefined, tag: 'tag-1' });
     expect($('.properties [data-field="tag-name"]')).not.toBeNull();

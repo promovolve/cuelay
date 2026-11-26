@@ -135,6 +135,7 @@ test('a properties section folds by its heading, and stays as left for the next 
   const sec = (title: string) => [...root.querySelectorAll<HTMLDetailsElement>('.properties details.props')].find(d => d.querySelector('summary')!.textContent!.trim() === title)!;
   // the main ones open, the less used ones folded: a box's own style is open on a box only
   expect([sec('Position').open, sec('Timing').open, sec('Box').open, sec('Constraints').open]).toEqual([true, true, true, false]);
+  expect(sec('Enter and exit').open).toBe(false); // the animations: less used, folded
   sec('Position').querySelector('summary')!.click();
   sec('Constraints').querySelector('summary')!.click();
   expect([sec('Position').open, sec('Constraints').open]).toEqual([false, true]);
@@ -144,6 +145,13 @@ test('a properties section folds by its heading, and stays as left for the next 
   sec('Constraints').querySelector('summary')!.click();
   expect([sec('Position').open, sec('Constraints').open]).toEqual([true, false]);
   expect(store.version).toBe(0);
+});
+
+test("a question card opens on what it asks: its look is folded", () => {
+  mount(addLayer(three(), 'card').project, ['card-4']);
+  const open = [...root.querySelectorAll<HTMLDetailsElement>('.properties details.props')].map(d => `${d.querySelector('summary')!.textContent!.trim()}${d.open ? '' : ' (folded)'}`);
+  expect(open).toEqual(expect.arrayContaining(['Question', 'Choices', 'After an answer', 'Look (folded)', 'Enter and exit (folded)']));
+  expect(root.querySelector('details.props:not([open]) [data-field="choice-fill"]')).not.toBeNull();
 });
 
 test('an empty project says so', () => {
@@ -1240,6 +1248,17 @@ describe('member scans, one per shape (final review)', () => {
     expect(errorOf('timing')).toMatch(/already replies to member scans$/);
     expect(store.version).toBe(0);
   });
+});
+
+test("a layer's panel keeps the ad's settings, folded, one heading each", () => {
+  mount(three(), ['box-2']);
+  const ad = root.querySelector<HTMLDetailsElement>('.properties details.props')!;
+  expect([ad.querySelector('summary')!.textContent!.trim(), ad.open]).toEqual(['Ad settings', false]);
+  change('ad-click', 'https://shop.example/x');
+  expect(store.state.clickThrough).toBe('https://shop.example/x');
+  expect(store.state.creative.layers.length).toBe(3);
+  show({ selection: [] });
+  expect([...root.querySelectorAll('.properties h2, .properties summary')].map(e => e.textContent!.trim())).toEqual(['Ad']); // no second 'Ad'
 });
 
 test('the Ad panel edits the ad', () => {
