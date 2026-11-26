@@ -1845,6 +1845,20 @@ describe('tags', () => {
       await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
     });
 
+    test('exportTo direct: a QR code with no URL holds the button, and says why', async () => {
+      const run = vi.fn(async (_: Map<string, string | Uint8Array>) => {});
+      const project = serializeProject({ ...emptyProject(), reference: { name: 'v.mp4', url: 'https://cdn.example/v.mp4', width: 1280, height: 720, duration: 20 } });
+      mount({ tags: false, project, exportTo: { label: 'Make it bookable', baseUrl: 'https://cdn.example/c/', direct: true, note: 'Fixes this design', run } });
+      expect($<HTMLButtonElement>('.toolbar [data-action="export"]').disabled).toBe(false);
+      app.store.commit(p => addLayer(p, 'qr').project);
+      const button = $<HTMLButtonElement>('.toolbar [data-action="export"]');
+      expect(button.disabled).toBe(true);
+      expect($('[data-field="export-note"]').textContent).toMatch(/^QR ".+" has no URL/);
+      app.store.commit(p => ({ ...p, clickThrough: 'https://shop.example/' })); // the ad's click-through serves it
+      expect($<HTMLButtonElement>('.toolbar [data-action="export"]').disabled).toBe(false);
+      expect($('[data-field="export-note"]').textContent).toBe('Fixes this design');
+    });
+
     test('exportTo: a rejected run shows "Export failed: <message>"', async () => {
       mount({ snapshot: answering(plainSnapshot()), exportTo: { label: 'Ready to book', baseUrl: 'https://cdn.example/c/', run: async () => { throw new Error('no video'); } } });
       await addFromUrl();

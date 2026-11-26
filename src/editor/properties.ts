@@ -256,47 +256,10 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
     set(x => ({ ...x, click: url ? { url } : {} }));
   };
 
+  // The layer's own content (text, question, image, QR) comes first: the most common edit; then where and when.
   return html`
     <h2 class="props-title"><span>${l.name}</span><small>${KIND_NAMES[c.kind]}</small></h2>
     ${adSettings(p, on)}
-    ${l.band ? html`<p class="props-hint">${l.band === 'corner' && placer?.type === 'shrink' && placer.layout !== 'corner'
-      ? w("Not shown with {event}'s layout: choose Three pieces to give it the corner", { event: eventName(placer) })
-      : w('Placed by {event}: it fills the space the video leaves', { event: placer ? eventName(placer) : w('its shrink') })}</p>` : html`
-    ${section(w('Position'), html`
-      <div class="pair">
-        ${number('x', 'X', l.box.x, {}, n => box({ x: n }))}
-        ${number('y', 'Y', l.box.y, {}, n => box({ y: n }))}
-        ${number('width', w('W'), l.box.width, {}, n => box({ width: n }))}
-        ${number('height', w('H'), l.box.height, {}, n => box({ height: n }))}
-      </div>`)}
-    ${section(w('Constraints'), html`
-      <p class="props-hint">${w('When the player is another size than the design')}</p>
-      ${select('h', w('Horizontal'), l.box.h, PINS_H(), v => box({ h: v as Pin }))}
-      ${select('v', w('Vertical'), l.box.v, PINS_V(), v => box({ v: v as Pin }))}`, true)}`}
-    ${section(w('Timing'), html`
-      ${c.kind === 'marquee' ? nothing : select('timing', w('Shown'), l.inBand ? `band:${l.inBand}` : 'event' in t ? t.event : '',
-        [['', w('Timeline')], ...p.creative.events.flatMap(e => [[e.id, eventLabel(e)] as const,
-          // a band cannot be in a band
-          // (one the layout leaves out is offered only to the layer already in it, so the select shows it)
-          ...(l.band ? [] : bandsOf(p.creative, e.id).filter(b => hasPlace(p.creative, b) || b.id === l.inBand).map(b => [`band:${b.id}`, w('In {band}', { band: b.name })] as const))])],
-        v => {
-          const q = v.startsWith('band:') ? placeInBand(p, l.id, v.slice(5)) : bindLayer(p, l.id, v || null);
-          const clash = scanClash(q); // a QR code with a member scan, now in a shape another scan's QR shows in
-          if (clash) return clash;
-          on.commit(() => q);
-        })}
-      ${inBand ? html`<p class="props-hint">${hasPlace(p.creative, inBand)
-        ? w('Shown with {band}: revealed and clipped with it', { band: inBand.name })
-        : w("In {band}, which {event}'s layout leaves out: choose Three pieces to show it", { band: inBand.name, event: eventName(p.creative.events.find(e => 'event' in inBand.timing && e.id === inBand.timing.event)!) })}</p>` : nothing}
-      ${'event' in t ? nothing : html`
-        <div class="pair">
-          ${number('in', w('In (s)'), t.in, { min: 0, step: 0.1 }, n => (n >= t.out ? w('In must be before Out') : set(x => ({ ...x, timing: { in: n, out: t.out } }))))}
-          ${number('out', w('Out (s)'), t.out, { min: 0, max: p.creative.duration, step: 0.1 }, n => (n <= t.in ? w('Out must be after In') : set(x => ({ ...x, timing: { in: t.in, out: n } }))))}
-        </div>`}
-      ${shownIn(p, l, on)}`)}
-    ${section(w('Enter and exit'), html`
-      ${select('enter', w('Enter'), l.enter, SAME(), v => set(x => ({ ...x, enter: v as Layer['enter'] })))}
-      ${select('exit', w('Exit'), l.exit, SAME(), v => set(x => ({ ...x, exit: v as Layer['exit'] })))}`, true)}
     ${c.kind === 'text' || c.kind === 'marquee' ? section(c.kind === 'text' ? w('Text') : w('Marquee'), html`
       <label class="field stack"><span>${w('Text')}</span>
         <textarea data-field="text" rows="3" .value=${live(c.text)}
@@ -342,6 +305,51 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
           ${color('choice-color', w('Text'), c.choice.color, v => card(k => ({ ...k, choice: { ...k.choice, color: v } })))}
         </div>
         ${number('choice-radius', w('Radius'), c.choice.radius, { min: 0 }, n => card(k => ({ ...k, choice: { ...k.choice, radius: n } })))}`, true)}` : nothing}
+    ${c.kind === 'qr' ? section(w('QR code'), html`
+      <div class="pair">
+        ${color('qr-color', w('Code'), c.color, v => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, color: v } } : x)))}
+        ${color('qr-background', w('Background'), c.background, v => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, background: v } } : x)))}
+      </div>
+      ${qrNote(p, l, ui)}`) : nothing}
+    ${c.kind === 'qr' ? memberScan(p, l, on) : nothing}
+    ${l.band ? html`<p class="props-hint">${l.band === 'corner' && placer?.type === 'shrink' && placer.layout !== 'corner'
+      ? w("Not shown with {event}'s layout: choose Three pieces to give it the corner", { event: eventName(placer) })
+      : w('Placed by {event}: it fills the space the video leaves', { event: placer ? eventName(placer) : w('its shrink') })}</p>` : html`
+    ${section(w('Position'), html`
+      <div class="pair">
+        ${number('x', 'X', l.box.x, {}, n => box({ x: n }))}
+        ${number('y', 'Y', l.box.y, {}, n => box({ y: n }))}
+        ${number('width', w('W'), l.box.width, {}, n => box({ width: n }))}
+        ${number('height', w('H'), l.box.height, {}, n => box({ height: n }))}
+      </div>`)}
+    ${section(w('Constraints'), html`
+      <p class="props-hint">${w('When the player is another size than the design')}</p>
+      ${select('h', w('Horizontal'), l.box.h, PINS_H(), v => box({ h: v as Pin }))}
+      ${select('v', w('Vertical'), l.box.v, PINS_V(), v => box({ v: v as Pin }))}`, true)}`}
+    ${section(w('Timing'), html`
+      ${c.kind === 'marquee' ? nothing : select('timing', w('Shown'), l.inBand ? `band:${l.inBand}` : 'event' in t ? t.event : '',
+        [['', w('Timeline')], ...p.creative.events.flatMap(e => [[e.id, eventLabel(e)] as const,
+          // a band cannot be in a band
+          // (one the layout leaves out is offered only to the layer already in it, so the select shows it)
+          ...(l.band ? [] : bandsOf(p.creative, e.id).filter(b => hasPlace(p.creative, b) || b.id === l.inBand).map(b => [`band:${b.id}`, w('In {band}', { band: b.name })] as const))])],
+        v => {
+          const q = v.startsWith('band:') ? placeInBand(p, l.id, v.slice(5)) : bindLayer(p, l.id, v || null);
+          const clash = scanClash(q); // a QR code with a member scan, now in a shape another scan's QR shows in
+          if (clash) return clash;
+          on.commit(() => q);
+        })}
+      ${inBand ? html`<p class="props-hint">${hasPlace(p.creative, inBand)
+        ? w('Shown with {band}: revealed and clipped with it', { band: inBand.name })
+        : w("In {band}, which {event}'s layout leaves out: choose Three pieces to show it", { band: inBand.name, event: eventName(p.creative.events.find(e => 'event' in inBand.timing && e.id === inBand.timing.event)!) })}</p>` : nothing}
+      ${'event' in t ? nothing : html`
+        <div class="pair">
+          ${number('in', w('In (s)'), t.in, { min: 0, step: 0.1 }, n => (n >= t.out ? w('In must be before Out') : set(x => ({ ...x, timing: { in: n, out: t.out } }))))}
+          ${number('out', w('Out (s)'), t.out, { min: 0, max: p.creative.duration, step: 0.1 }, n => (n <= t.in ? w('Out must be after In') : set(x => ({ ...x, timing: { in: t.in, out: n } }))))}
+        </div>`}
+      ${shownIn(p, l, on)}`)}
+    ${section(w('Enter and exit'), html`
+      ${select('enter', w('Enter'), l.enter, SAME(), v => set(x => ({ ...x, enter: v as Layer['enter'] })))}
+      ${select('exit', w('Exit'), l.exit, SAME(), v => set(x => ({ ...x, exit: v as Layer['exit'] })))}`, true)}
     ${section(w('Box'), html`
       <label class="field check"><input type="checkbox" data-field="fill-on" .checked=${live(s.fill !== undefined)}
         @change=${(e: Event) => {
@@ -355,13 +363,6 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         ${number('border-width', w('Border'), s.borderWidth ?? 0, { min: 0 }, n => style({ borderWidth: n }))}
         ${color('border-color', w('Colour'), s.borderColor ?? '#ffffff', v => style({ borderColor: v }))}
       </div>`, c.kind !== 'box')}
-    ${c.kind === 'qr' ? section(w('QR code'), html`
-      <div class="pair">
-        ${color('qr-color', w('Code'), c.color, v => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, color: v } } : x)))}
-        ${color('qr-background', w('Background'), c.background, v => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, background: v } } : x)))}
-      </div>
-      ${qrNote(p, l, ui)}`) : nothing}
-    ${c.kind === 'qr' ? memberScan(p, l, on) : nothing}
     ${c.kind === 'card' ? nothing : section(w('Click'), html`
       ${c.kind === 'qr' ? nothing : html`<label class="field check"><input type="checkbox" data-field="click" .checked=${live(l.click !== undefined)}
         @change=${(e: Event) => {

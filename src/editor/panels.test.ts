@@ -152,6 +152,7 @@ test("a question card opens on what it asks: its look is folded", () => {
   const open = [...root.querySelectorAll<HTMLDetailsElement>('.properties details.props')].map(d => `${d.querySelector('summary')!.textContent!.trim()}${d.open ? '' : ' (folded)'}`);
   expect(open).toEqual(expect.arrayContaining(['Question', 'Choices', 'After an answer', 'Look (folded)', 'Enter and exit (folded)']));
   expect(root.querySelector('details.props:not([open]) [data-field="choice-fill"]')).not.toBeNull();
+  expect(open.slice(1, 4).map(x => x.replace(' (folded)', ''))).toEqual(['Question', 'Choices', 'After an answer']); // what it asks first, under the ad's settings
 });
 
 test('an empty project says so', () => {

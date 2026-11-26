@@ -9,6 +9,7 @@ import wasmUrl from 'harfbuzzjs/dist/harfbuzz-subset.wasm?url';
 import { prepareFonts, usedFonts, type ExportFont } from '../fonts/export-fonts';
 import { createSubset, type Subset } from '../fonts/subset';
 import { isHttpUrl } from '../protocol/messages';
+import { clickUrl } from '../runtime/qr';
 import { assetProblem, cleanProject, cleanSvg } from '../project/assets';
 import { emptyProject, MAX_SLIDES, parseProject, serializeProject, SLIDE_FRAMES, type Project, type ReferenceVideo, type Slides } from '../project/project';
 import { trustReport, type TrustReport } from '../project/trust';
@@ -839,9 +840,11 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     const label = deps.exportTo?.label ?? 'Export';
     const behind = !!pendingReview; // the review is modal: everything else is inert
     /** Why export can't run yet (empty when it can): the button's title, and a direct export's note shows it. */
-    const why = !p.reference && !p.slides?.items.length && !withTags(p).tags.length ? (deps.tags === false ? w('Pick a video to export') : 'Pick a video or add a tag to export') : deps.chooseFile && p.reference && !p.reference.url ? w('Pick the video again to export') : withTags(p).tags.length && !deps.exportTo && !p.baseUrl ? 'Set the base URL to export' : '';
+    // A QR code with no URL: the export refuses it, so say so before the press (with tags, each tag gives its own)
+    const noUrl = withTags(p).tags.length ? undefined : p.creative.layers.find(l => l.content.kind === 'qr' && !clickUrl(l, p.clickThrough));
+    const why = (!p.reference && !p.slides?.items.length && !withTags(p).tags.length ? (deps.tags === false ? w('Pick a video to export') : 'Pick a video or add a tag to export') : deps.chooseFile && p.reference && !p.reference.url ? w('Pick the video again to export') : withTags(p).tags.length && !deps.exportTo && !p.baseUrl ? 'Set the base URL to export' : '') || (noUrl ? w('QR "{name}" has no URL: give the layer a click URL or the ad a click-through', { name: noUrl.name }) : '');
     const exportButton = html`
-      <button data-action="export" class="primary" ?disabled=${rendering || (!p.reference && !p.slides?.items.length && !withTags(p).tags.length) || (!!deps.chooseFile && !!p.reference && !p.reference.url) || (withTags(p).tags.length > 0 && !deps.exportTo && !p.baseUrl) || exporting}
+      <button data-action="export" class="primary" ?disabled=${rendering || (!p.reference && !p.slides?.items.length && !withTags(p).tags.length) || (!!deps.chooseFile && !!p.reference && !p.reference.url) || (withTags(p).tags.length > 0 && !deps.exportTo && !p.baseUrl) || !!noUrl || exporting}
         title=${why} @click=${exportZip}>${exporting ? w('Exporting…') : label}</button>`;
     return html`
       <header class="toolbar" ?inert=${behind}>
