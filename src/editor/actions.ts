@@ -49,8 +49,9 @@ function newContent(kind: Content['kind'], src: string): Content {
 }
 
 /**
- * A new layer on top, centred in the frame, shown for the whole video. A marquee is a band along the
- * bottom that crosses in the first 10 s.
+ * A new layer on top, shown for the whole video, where that kind usually goes: a QR code in the
+ * bottom-right corner, text in the upper part, the rest centred, so the first few don't pile up.
+ * A marquee is a band along the bottom that crosses in the first 10 s.
  */
 export function addLayer(p: Project, kind: Content['kind'], o: { src?: string; width?: number; height?: number } = {}): { project: Project; id: string } {
   const { frame, duration, layers } = p.creative;
@@ -59,9 +60,13 @@ export function addLayer(p: Project, kind: Content['kind'], o: { src?: string; w
   const marquee = kind === 'marquee';
   const width = Math.max(MIN_SIZE, Math.round(o.width ?? (marquee ? frame.width : d.width)));
   const height = Math.max(MIN_SIZE, Math.round(o.height ?? d.height));
-  // Centred; 16 px down and right of any layer already there, while it still fits the frame.
-  let x = Math.round((frame.width - width) / 2);
-  let y = Math.round((frame.height - height) / 2);
+  // Its usual spot; 16 px down and right of any layer already there, while it still fits the frame.
+  const margin = Math.round(Math.min(frame.width, frame.height) * 0.05);
+  let x = kind === 'qr' ? frame.width - width - margin : Math.round((frame.width - width) / 2);
+  let y = kind === 'qr' ? frame.height - height - margin
+    : kind === 'text' ? Math.round(frame.height * 0.15) : Math.round((frame.height - height) / 2);
+  x = Math.max(0, x);
+  y = Math.max(0, y);
   while (!marquee && layers.some(l => l.box.x === x && l.box.y === y) && x + 16 + width <= frame.width && y + 16 + height <= frame.height) {
     x += 16;
     y += 16;
@@ -70,7 +75,7 @@ export function addLayer(p: Project, kind: Content['kind'], o: { src?: string; w
     id: `${kind}-${n}`, name: layerName(kind, n),
     box: marquee
       ? { x: 0, y: frame.height - height, width, height, h: 'both', v: 'end' }
-      : { x, y, width, height, h: 'start', v: 'start' },
+      : { x, y, width, height, ...(kind === 'qr' ? { h: 'end', v: 'end' } : { h: 'start', v: 'start' }) }, // a QR keeps to its corner
     timing: { in: 0, out: marquee ? Math.min(duration, 10) : duration },
     enter: marquee ? 'none' : 'fade', exit: marquee ? 'none' : 'fade',
     style: { box: { fill: '#2563eb', radius: 8 }, card: { fill: '#ffffff', radius: 12 }, marquee: { fill: '#111827' }, text: {}, image: {}, qr: {} }[kind],

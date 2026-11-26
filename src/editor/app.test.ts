@@ -66,6 +66,21 @@ test('renders the shell', () => {
   expect(app.ui()).toEqual({ selection: [], time: 0, frame: 'design' });
 });
 
+test('? lists the keyboard shortcuts, from its button or the ? key; a field keeps its ?', () => {
+  mount();
+  expect($('[data-menu="keys"]').getAttribute('aria-label')).toBe('Keyboard shortcuts');
+  const keys = [...root.querySelectorAll('#menu-keys .keys dt')].map(d => d.textContent);
+  expect(keys).toContain('?');
+  expect(keys.length).toBe(root.querySelectorAll('#menu-keys .keys dd').length);
+  const pop = $('#menu-keys');
+  let opened = 0;
+  pop.togglePopover = () => { opened++; return true; };
+  key('?');
+  expect(opened).toBe(1);
+  key('?', {}, $('[data-field="name"]')); // typing in the name
+  expect(opened).toBe(1);
+});
+
 test('the toolbar: menus for the file, the video and the export; one Add group; Save stays out, to show what is unsaved', () => {
   mount();
   /** The popover a menu button opens, and the actions and fields in it. */

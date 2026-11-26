@@ -213,9 +213,28 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     const text = names.length === 1 ? w('1 hidden layer won’t be in the ad: {names}', { names: list }) : w('{n} hidden layers won’t be in the ad: {names}', { n: names.length, names: list });
     return inline ? html`<span class="hint hidden-note">${text}</span>` : html`<p class="menu-note hidden-note">${text}</p>`;
   };
+  /** What the keys do, for the ? list: each pair is the keys, then what they do. */
+  const shortcuts = (): [string, string][] => {
+    const alt = MOD === '⌘' ? '⌥' : 'Alt+';
+    return [
+      [`${MOD}S`, w('Save')],
+      [`${MOD}Z`, w('Undo')],
+      [`⇧${MOD}Z`, w('Redo')],
+      [`${MOD}D`, w('Duplicate the selected layers')],
+      [`${MOD}G`, w('Group the selected layers')],
+      [`⇧${MOD}G`, w('Ungroup')],
+      ['Delete', w('Delete the selected layers')],
+      ['← ↑ → ↓', w('Move 1 px (with ⇧, 10 px)')],
+      [`${alt}↑ ↓`, w('Move up or down in the layer list')],
+      [`${MOD}+  ${MOD}−`, w('Zoom in, zoom out')],
+      [`${MOD}1  ${MOD}0`, w('Zoom to 100%, to fit')],
+      ['Esc', w('Deselect')],
+      ['?', w('Show this list')],
+    ];
+  };
   /** A toolbar button and the popover it opens under itself (light-dismissed). A button pressed inside closes it. */
-  const menu = (name: string, label: string, title: string, body: TemplateResult) => html`
-    <button data-menu=${name} popovertarget="menu-${name}" aria-haspopup="true" title=${title}>${label}</button>
+  const menu = (name: string, label: string, title: string, body: TemplateResult, aria?: string) => html`
+    <button data-menu=${name} popovertarget="menu-${name}" aria-haspopup="true" aria-label=${aria ?? nothing} title=${title}>${label}</button>
     <div class="menu" id="menu-${name}" popover
       @toggle=${(e: Event) => {
         if ((e as Event & { newState?: string }).newState !== 'open') return;
@@ -698,6 +717,11 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     if (e.target instanceof Element && e.target.closest('input:not([readonly]), select, textarea')) return;
     const mod = e.metaKey || e.ctrlKey;
     const k = e.key.toLowerCase();
+    if (e.key === '?' && !mod) {
+      e.preventDefault();
+      root.querySelector<HTMLElement & { togglePopover?: () => void }>('#menu-keys')?.togglePopover?.();
+      return;
+    }
     if (mod && k === 'z') {
       e.preventDefault();
       if (e.shiftKey) store.redo(); else store.undo();
@@ -845,7 +869,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     const why = (!p.reference && !p.slides?.items.length && !withTags(p).tags.length ? (deps.tags === false ? w('Pick a video to export') : 'Pick a video or add a tag to export') : deps.chooseFile && p.reference && !p.reference.url ? w('Pick the video again to export') : withTags(p).tags.length && !deps.exportTo && !p.baseUrl ? 'Set the base URL to export' : '') || (noUrl ? w('QR "{name}" needs a URL', { name: noUrl.name }) : '');
     const exportButton = html`
       <button data-action="export" class="primary" ?disabled=${rendering || (!p.reference && !p.slides?.items.length && !withTags(p).tags.length) || (!!deps.chooseFile && !!p.reference && !p.reference.url) || (withTags(p).tags.length > 0 && !deps.exportTo && !p.baseUrl) || !!noUrl || exporting}
-        title=${why} @click=${exportZip}>${exporting ? w('Exporting…') : label}</button>`;
+        title=${why} aria-describedby=${why || deps.exportTo?.note ? 'export-note' : nothing} @click=${exportZip}>${exporting ? w('Exporting…') : label}</button>`;
     return html`
       <header class="toolbar" ?inert=${behind}>
         <input class="name" data-field="name" aria-label=${w('Project name')} .value=${p.name}
@@ -859,6 +883,11 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
         <div class="group icons">
           <button data-action="undo" aria-label=${w('Undo')} title=${w('Undo ({key})', { key: `${MOD}Z` })} ?disabled=${!store.canUndo} @click=${() => store.undo()}>${UNDO}</button>
           <button data-action="redo" aria-label=${w('Redo')} title=${w('Redo ({key})', { key: `⇧${MOD}Z` })} ?disabled=${!store.canRedo} @click=${() => store.redo()}>${REDO}</button>
+        </div>
+        <div class="group">
+          ${menu('keys', '?', w('Keyboard shortcuts ({key})', { key: '?' }), html`
+            <p class="menu-note">${w('Keyboard shortcuts')}</p>
+            <dl class="keys">${shortcuts().map(([key, does]) => html`<dt><kbd>${key}</kbd></dt><dd>${does}</dd>`)}</dl>`, w('Keyboard shortcuts'))}
         </div>
         <div class="group">
           ${menu('add', w('Add'), w('Add a layer'), html`
@@ -907,8 +936,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             @click=${() => preview?.scan()}>${w('Simulate a scan')}</button>` : nothing}
         </div>
         <div class="group end">
-          ${deps.exportTo?.direct ? html`${hiddenNote(p, true)}<span class="export-direct">${exportButton}${noUrl && why === w('QR "{name}" needs a URL', { name: noUrl.name }) ? html`<button class="export-note" data-field="export-note" data-blocked @click=${() => { setUi({ selection: [noUrl.id] }); root.querySelector<HTMLInputElement>('[data-field="click-url"]')?.focus(); }}>${why}</button>`
-              : why || deps.exportTo.note ? html`<small class="export-note" data-field="export-note" ?data-blocked=${!!why}>${why || deps.exportTo.note}</small>` : nothing}</span>` : menu('export', exporting ? 'Exporting…' : label, 'Export the ad: ad.json for <cuelay-video>, and with tags the overlay and a VAST tag for each place it runs', html`
+          ${deps.exportTo?.direct ? html`${hiddenNote(p, true)}<span class="export-direct">${exportButton}${noUrl && why === w('QR "{name}" needs a URL', { name: noUrl.name }) ? html`<button class="export-note" id="export-note" data-field="export-note" data-blocked @click=${() => { setUi({ selection: [noUrl.id] }); root.querySelector<HTMLInputElement>('[data-field="click-url"]')?.focus(); }}>${why}</button>`
+              : why || deps.exportTo.note ? html`<small class="export-note" id="export-note" data-field="export-note" ?data-blocked=${!!why}>${why || deps.exportTo.note}</small>` : nothing}</span>` : menu('export', exporting ? 'Exporting…' : label, 'Export the ad: ad.json for <cuelay-video>, and with tags the overlay and a VAST tag for each place it runs', html`
             ${deps.exportTo ? nothing : html`<label class="field stack"><span>Hosted at: the URL the exported files will be served from</span>
               <input class="url" type="url" data-field="base-url" aria-label="Base URL"
                 placeholder="https://cdn.example/campaign/" .value=${live(p.baseUrl)} @change=${changeBaseUrl}></label>`}

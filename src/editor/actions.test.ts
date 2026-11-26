@@ -103,7 +103,7 @@ function three(): Project {
 const ids = (p: Project) => p.creative.layers.map(l => l.id);
 const box = (p: Project, id: string) => p.creative.layers.find(l => l.id === id)!.box;
 
-test('addLayer centres and numbers ids', () => {
+test('addLayer centres and numbers ids; text goes in the upper part', () => {
   const a = addLayer(emptyProject(), 'text');
   const b = addLayer(a.project, 'box');
   const c = addLayer(b.project, 'image', { src: 'assets/a.png', width: 100, height: 50 });
@@ -111,9 +111,10 @@ test('addLayer centres and numbers ids', () => {
   expect(ids(c.project)).toEqual(['text-1', 'box-2', 'image-3']);
   for (const l of c.project.creative.layers) {
     expect(l.box.x + l.box.width / 2).toBe(320);
-    expect(l.box.y + l.box.height / 2).toBe(180);
+    if (l.id !== 'text-1') expect(l.box.y + l.box.height / 2).toBe(180);
     expect(l).toMatchObject({ timing: { in: 0, out: 30 }, enter: 'fade', exit: 'fade' });
   }
+  expect(box(c.project, 'text-1').y).toBe(54); // 15% down
   expect(box(c.project, 'image-3')).toMatchObject({ width: 100, height: 50 });
   expect(c.project.creative.layers[2].content).toEqual({ kind: 'image', src: 'assets/a.png', fit: 'contain' });
   expect(() => parseCreative(c.project.creative)).not.toThrow();
@@ -325,11 +326,11 @@ test('addLayer card and marquee defaults', () => {
   expect(layer(addLayer(short, 'marquee').project, 'marquee-1').timing).toEqual({ in: 0, out: 6 });
 });
 
-test('addLayer qr: 200 x 200, centred, black on white, no click of its own', () => {
+test('addLayer qr: 200 x 200, in the bottom-right corner and kept there, black on white, no click of its own', () => {
   const { project, id } = addLayer(emptyProject(), 'qr');
   expect(id).toBe('qr-1');
   expect(layer(project, id)).toEqual({
-    id: 'qr-1', name: 'QR code 1', box: { x: 220, y: 80, width: 200, height: 200, h: 'start', v: 'start' },
+    id: 'qr-1', name: 'QR code 1', box: { x: 422, y: 142, width: 200, height: 200, h: 'end', v: 'end' },
     timing: { in: 0, out: 30 }, enter: 'fade', exit: 'fade', style: {},
     content: { kind: 'qr', color: '#000000', background: '#ffffff' },
   });
