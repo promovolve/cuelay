@@ -838,9 +838,11 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     const r = p.reference;
     const label = deps.exportTo?.label ?? 'Export';
     const behind = !!pendingReview; // the review is modal: everything else is inert
+    /** Why export can't run yet (empty when it can): the button's title, and a direct export's note shows it. */
+    const why = !p.reference && !p.slides?.items.length && !withTags(p).tags.length ? (deps.tags === false ? w('Pick a video to export') : 'Pick a video or add a tag to export') : deps.chooseFile && p.reference && !p.reference.url ? w('Pick the video again to export') : withTags(p).tags.length && !deps.exportTo && !p.baseUrl ? 'Set the base URL to export' : '';
     const exportButton = html`
       <button data-action="export" class="primary" ?disabled=${rendering || (!p.reference && !p.slides?.items.length && !withTags(p).tags.length) || (!!deps.chooseFile && !!p.reference && !p.reference.url) || (withTags(p).tags.length > 0 && !deps.exportTo && !p.baseUrl) || exporting}
-        title=${!p.reference && !p.slides?.items.length && !withTags(p).tags.length ? (deps.tags === false ? w('Pick a video to export') : 'Pick a video or add a tag to export') : deps.chooseFile && p.reference && !p.reference.url ? w('Pick the video again to export') : withTags(p).tags.length && !deps.exportTo && !p.baseUrl ? 'Set the base URL to export' : ''} @click=${exportZip}>${exporting ? w('Exporting…') : label}</button>`;
+        title=${why} @click=${exportZip}>${exporting ? w('Exporting…') : label}</button>`;
     return html`
       <header class="toolbar" ?inert=${behind}>
         <input class="name" data-field="name" aria-label=${w('Project name')} .value=${p.name}
@@ -902,7 +904,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             @click=${() => preview?.scan()}>${w('Simulate a scan')}</button>` : nothing}
         </div>
         <div class="group end">
-          ${deps.exportTo?.direct ? html`${hiddenNote(p, true)}<span class="export-direct">${exportButton}${deps.exportTo.note ? html`<small class="export-note" data-field="export-note">${deps.exportTo.note}</small>` : nothing}</span>` : menu('export', exporting ? 'Exporting…' : label, 'Export the ad: ad.json for <cuelay-video>, and with tags the overlay and a VAST tag for each place it runs', html`
+          ${deps.exportTo?.direct ? html`${hiddenNote(p, true)}<span class="export-direct">${exportButton}${why || deps.exportTo.note ? html`<small class="export-note" data-field="export-note" ?data-blocked=${!!why}>${why || deps.exportTo.note}</small>` : nothing}</span>` : menu('export', exporting ? 'Exporting…' : label, 'Export the ad: ad.json for <cuelay-video>, and with tags the overlay and a VAST tag for each place it runs', html`
             ${deps.exportTo ? nothing : html`<label class="field stack"><span>Hosted at: the URL the exported files will be served from</span>
               <input class="url" type="url" data-field="base-url" aria-label="Base URL"
                 placeholder="https://cdn.example/campaign/" .value=${live(p.baseUrl)} @change=${changeBaseUrl}></label>`}

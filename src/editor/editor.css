@@ -45,6 +45,7 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .cuelay-editor button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 .export-direct { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; width: min-content; } /* as wide as the button: the note wraps under it */
 .export-note { font-size: 11px; line-height: 1.25; color: var(--muted); text-align: right; }
+.export-note[data-blocked] { color: var(--text); } /* why the button can't be pressed yet: read, not hovered */
 .cuelay-editor :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cuelay-editor input[type=range] { padding: 0; border: 0; background: none; accent-color: var(--accent); }
 .cuelay-editor input[type=checkbox] { accent-color: var(--accent); }

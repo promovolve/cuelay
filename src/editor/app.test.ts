@@ -1831,6 +1831,8 @@ describe('tags', () => {
     test('exportTo direct: one primary button, no menu; a hidden layer is named beside it', async () => {
       const run = vi.fn(async (_: Map<string, string | Uint8Array>) => {});
       mount({ snapshot: answering(plainSnapshot()), exportTo: { label: 'Make it bookable', baseUrl: 'https://cdn.example/c/', direct: true, note: 'Fixes this design', run } });
+      expect($('[data-field="export-note"]').textContent).toBe('Pick a video or add a tag to export'); // disabled: why, in words, not only on hover
+      expect($('[data-field="export-note"]').hasAttribute('data-blocked')).toBe(true);
       await addFromUrl();
       expect(root.querySelector('.canvas-need')).toBeNull(); // the video is there
       expect(root.querySelector('[data-menu="export"]')).toBeNull();
