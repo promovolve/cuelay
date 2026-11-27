@@ -1831,14 +1831,14 @@ describe('tags', () => {
       expect(xml).toContain('"answers":"https://a.example/{choice}"');
     });
 
-    test('exportTo: the button is disabled and reads Exporting… while run is pending', async () => {
+    test('exportTo: the button is disabled, its label kept, while run is pending (the host says what is happening)', async () => {
       let done!: () => void;
       const run = () => new Promise<void>(r => { done = r; });
       mount({ snapshot: answering(plainSnapshot()), exportTo: { label: 'Ready to book', baseUrl: 'https://cdn.example/c/', run } });
       await addFromUrl();
       click('export');
-      await vi.waitFor(() => expect($('[data-action="export"]').textContent).toBe('Exporting…'));
-      expect($<HTMLButtonElement>('[data-action="export"]').disabled).toBe(true);
+      await vi.waitFor(() => expect($<HTMLButtonElement>('[data-action="export"]').disabled).toBe(true));
+      expect($('[data-action="export"]').textContent).toBe('Ready to book');
       done();
       await vi.waitFor(() => expect($('[data-action="export"]').textContent).toBe('Ready to book'));
     });

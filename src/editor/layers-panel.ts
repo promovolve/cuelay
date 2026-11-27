@@ -148,7 +148,7 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
     const name = shrink ? w('{event} panels', { event: eventName(shrink) }) : l.name;
     const r = row(ids, name, w('Layer name'), html`<span class="row-kind" title=${KIND_NAMES[l.content.kind]}>${KIND[l.content.kind]}</span>`,
       name => on.commit(q => updateLayer(q, l.id, x => ({ ...x, name }))), html`
-        ${shrink ? '' : button(w('Duplicate {name}', { name }), 'duplicate', w('Duplicate'), '⊕', false, () => {
+        ${shrink ? '' : button(w('Duplicate {name}', { name }), 'duplicate', w('Duplicate'), '⧉', false, () => {
           let made: string[] = [];
           on.commit(q => { const d = duplicateLayers(q, [l.id]); made = d.ids; return d.project; });
           on.select(made);

@@ -85,7 +85,7 @@ test('eventName: the type and its number, or the type and an id from elsewhere',
   expect(eventName({ id: 's', type: 'shrink', at: 1, duration: 3, scale: 0.6, corner: 'top-left', fallback: 'skip' })).toBe('Shrink s');
   expect(eventName({ id: 'shrink-2', type: 'mute', at: 1, duration: 3, fallback: 'skip' })).toBe('Mute shrink-2');
 });
-import type { PlayerEvent } from '../creative/creative';
+import type { PlayerEvent, TextStyle } from '../creative/creative';
 import { emptyProject, parseProject, serializeProject, type Project } from '../project/project';
 import { plainSnapshot } from '../vast/fixtures';
 import { parseCreative } from '../creative/creative';
@@ -257,6 +257,29 @@ test('setReference clamps timings', () => {
   expect(late.out).toBe(20);
   expect(late.in).toBeLessThan(20);
   expect(() => parseCreative(p.creative)).not.toThrow();
+});
+
+test('a new frame refits the layers: they look as they did, a QR stays square', () => {
+  let p = emptyProject();
+  for (const kind of ['qr', 'text', 'card'] as const) p = addLayer(p, kind).project;
+  const before = p.creative; // 640×360
+  const q = setReference(deepFreeze(p), { name: 'v', width: 1920, height: 1080, duration: 30 });
+  q.creative.layers.forEach((l, i) => {
+    const b = before.layers[i].box;
+    expect(l.box).toMatchObject({ x: b.x * 3, y: b.y * 3, width: b.width * 3, height: b.height * 3 });
+  });
+  const [qr, text, card] = q.creative.layers;
+  expect(qr.box.width).toBe(qr.box.height);
+  expect(text.content.kind === 'text' && text.content.style.size).toBe((before.layers[1].content as { style: TextStyle }).style.size * 3);
+  expect(card.content.kind === 'card' && card.content.text.size).toBe((before.layers[2].content as { text: TextStyle }).text.size * 3);
+  // Portrait: sizes by the smaller ratio, the centre where it was.
+  const v = setReference(p, { name: 'v', width: 360, height: 640, duration: 30 }).creative.layers[0].box;
+  const b = before.layers[0].box, k = 360 / 640;
+  expect(v.width).toBe(Math.round(b.width * k));
+  expect(v.x + v.width / 2).toBeCloseTo((b.x + b.width / 2) * k, 0);
+  expect(v.y + v.height / 2).toBeCloseTo((b.y + b.height / 2) * 640 / 360, 0);
+  // The same frame again changes nothing.
+  expect(setReference(q, { name: 'w', width: 1920, height: 1080, duration: 30 }).creative.layers).toEqual(q.creative.layers);
 });
 
 test('addAsset', () => {

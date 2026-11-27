@@ -246,9 +246,32 @@ export function reorder(p: Project, id: string, to: 'up' | 'down' | 'top' | 'bot
   return withLayers(p, [...rest.slice(0, target), layers[from], ...rest.slice(target)]);
 }
 
-/** The creative is designed against this video: it takes its frame and duration, and no layer outlasts it. */
+/**
+ * The layers of a creative, placed on another frame as they looked on its own: sizes, type, corners and borders scale
+ * by the smaller ratio (a QR stays square), and each centre keeps its place. Without this, layers added before the
+ * video stay at the size they had on the default frame.
+ */
+export function refit(c: Creative, to: { width: number; height: number }): Layer[] {
+  const sx = to.width / c.frame.width, sy = to.height / c.frame.height, k = Math.min(sx, sy);
+  if (sx === 1 && sy === 1) return c.layers;
+  const px = (n: number) => Math.round(n * k), size = (n: number) => Math.max(1, Math.round(n * k));
+  const text = (t: TextStyle): TextStyle => ({ ...t, size: size(t.size) });
+  const content = (c: Content): Content =>
+    c.kind === 'text' || c.kind === 'marquee' ? { ...c, style: text(c.style) }
+      : c.kind === 'card' ? { ...c, text: text(c.text), choice: { ...c.choice, radius: px(c.choice.radius) } }
+        : c;
+  return c.layers.map(l => {
+    const width = Math.max(MIN_SIZE, px(l.box.width)), height = Math.max(MIN_SIZE, px(l.box.height));
+    const x = Math.round((l.box.x + l.box.width / 2) * sx - width / 2), y = Math.round((l.box.y + l.box.height / 2) * sy - height / 2);
+    const style = { ...l.style, ...(l.style.radius !== undefined && { radius: px(l.style.radius) }), ...(l.style.borderWidth !== undefined && { borderWidth: px(l.style.borderWidth) }) };
+    return { ...l, box: { ...l.box, x, y, width, height }, style, content: content(l.content) };
+  });
+}
+
+/** The creative is designed against this video: it takes its frame and duration, its layers are refitted to the
+ *  frame, and no layer outlasts it. */
 export function setReference(p: Project, r: ReferenceVideo): Project {
-  const layers = p.creative.layers.map(l => {
+  const layers = refit(p.creative, r).map(l => {
     if (!('out' in l.timing) || l.timing.out <= r.duration) return l;
     // A layer that started after the new end keeps a last 0.1 s rather than an empty window.
     return { ...l, timing: { in: Math.max(0, Math.min(l.timing.in, r.duration - 0.1)), out: r.duration } };

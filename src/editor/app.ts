@@ -17,7 +17,7 @@ import type { Content, Creative, Placement, PlayerEvent } from '../creative/crea
 import { FetchError, snapshot as takeSnapshot, type Snapshot } from '../vast/snapshot';
 import { tagAdParameters } from '../vast/write';
 import { adParameters } from '../project/ad';
-import { addAsset, addEvent, addLayer, addSqueezeback, addTag, deleteEvent, deleteLayers, duplicateLayers, moveLayers, setBaseUrl, setBox, setReference, shippedCreative, updateLayer, updateTag } from './actions';
+import { addAsset, addEvent, addLayer, addSqueezeback, addTag, deleteEvent, deleteLayers, duplicateLayers, moveLayers, refit, setBaseUrl, setBox, setReference, shippedCreative, updateLayer, updateTag } from './actions';
 import { FRAME_SIZES, MOD, mountCanvas, shownCreative } from './canvas';
 import { BOX, FULL_SCREEN, IMAGE, MARQUEE, QR, PLAY, QUESTION, REDO, RESTART, STOP, TEXT, UNDO } from './icons';
 import { mountDrop } from './drop';
@@ -358,7 +358,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   }
   /** The slide show's frame, and the creative's with it: layers are placed on the frame the video will have. */
   const slideFrame = (frame: { width: number; height: number }): void =>
-    store.commit(p => ({ ...setSlidesFrame(p, frame), creative: { ...p.creative, frame: { ...frame } } }));
+    store.commit(p => ({ ...setSlidesFrame(p, frame), creative: { ...p.creative, frame: { ...frame }, layers: refit(p.creative, frame) } }));
   /**
    * Slide `i`'s background picture, from the host's chooser. The project may change while the chooser is open
    * (an undo, a slide removed or moved): the picture goes to the slide that was clicked, wherever it is now, and
@@ -738,7 +738,9 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       canvas?.zoom(zoomTo);
       return;
     }
-    if (e.key === 'Escape' && (ui.selection.length || ui.event !== undefined)) {
+    // Escape in an open menu closes the menu only (the browser does that after this listener), not the selection too.
+    const menuOpen = (): boolean => { try { return !!root.querySelector(':popover-open'); } catch { return false; } };
+    if (e.key === 'Escape' && (ui.selection.length || ui.event !== undefined) && !menuOpen()) {
       setUi({ selection: [], event: undefined });
       return;
     }
@@ -873,7 +875,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     const why = (!p.reference && !p.slides?.items.length && !withTags(p).tags.length ? (deps.tags === false ? w('Pick a video to export') : 'Pick a video or add a tag to export') : deps.chooseFile && p.reference && !p.reference.url ? w('Pick the video again to export') : withTags(p).tags.length && !deps.exportTo && !p.baseUrl ? 'Set the base URL to export' : '') || (noUrl ? w('QR "{name}" needs a URL', { name: noUrl.name }) : '');
     const exportButton = html`
       <button data-action="export" class="primary" ?disabled=${rendering || (!p.reference && !p.slides?.items.length && !withTags(p).tags.length) || (!!deps.chooseFile && !!p.reference && !p.reference.url) || (withTags(p).tags.length > 0 && !deps.exportTo && !p.baseUrl) || !!noUrl || exporting}
-        title=${why} aria-describedby=${why || deps.exportTo?.note ? 'export-note' : nothing} @click=${exportZip}>${exporting ? w('Exporting…') : label}</button>`;
+        title=${why} aria-describedby=${why || deps.exportTo?.note ? 'export-note' : nothing} @click=${exportZip}>${exporting && !deps.exportTo ? w('Exporting…') : label}</button>`; // the host's run says its own progress, and may first ask
     return html`
       <header class="toolbar" ?inert=${behind}>
         <input class="name" data-field="name" aria-label=${w('Project name')} .value=${p.name}

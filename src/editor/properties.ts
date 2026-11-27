@@ -101,8 +101,8 @@ function color(name: string, label: string, value: string, apply: (v: string) =>
 }
 
 // Built on use: canvas.ts, where the names live, is still loading when this module first runs.
-const placements = (): Options => [['', w('Both')], ['screen', PLACE_NAMES.screen], ['web', PLACE_NAMES.web]];
-const SHAPES = (): Options => [['', w('Both')], ['landscape', SHAPE_NAMES.landscape], ['portrait', SHAPE_NAMES.portrait]];
+const placements = (): Options => [['', w('Screens and web pages')], ['screen', PLACE_NAMES.screen], ['web', PLACE_NAMES.web]];
+const SHAPES = (): Options => [['', w('Landscape and portrait')], ['landscape', SHAPE_NAMES.landscape], ['portrait', SHAPE_NAMES.portrait]];
 /**
  * Which players a layer or event is for, or, for what follows something (a bound layer, a band's content,
  * a member scan), what it follows and so which shape it shows in.
@@ -383,16 +383,23 @@ const QR_PROBLEMS = (): Record<QrProblem, string> => ({
   'too-long': w('Too long for a QR code: use a shorter URL'),
   'no-encoder': w('The QR encoder is not loaded'),
 });
-/** What the code encodes and how scannable it is. The URL is the layer's, else the click-through of the tag in view. */
+/** A module under this share of the frame's shorter side (4 px of a 1080 px screen) is too small to scan from a
+ *  step or two away; the frame is what fills the screen, whatever its pixel size. */
+const QR_MIN_MODULE = 4 / 1080;
+/** What the code encodes and whether it can be scanned, in words, with the numbers after. The URL is the layer's,
+ *  else the click-through of the tag in view. */
 function qrNote(p: Project, l: Layer, ui: Ui): TemplateResult {
   const tag = tagInView(p, ui);
   const ct = tag ? tagClickThrough(tag) : p.clickThrough;
   const r = qrFor(qrClickUrl(l, ct));
   const px = 'modules' in r ? Math.min(l.box.width, l.box.height) / (r.modules.length + 8) : 0;
+  const small = px / Math.min(p.creative.frame.width, p.creative.frame.height) < QR_MIN_MODULE;
   return html`
     ${l.click?.url === undefined && tag && ct ? html`<p class="props-hint">The code shows ${tag.name}'s click-through</p>` : nothing}
-    <p class="note" data-field="qr-status">${'modules' in r ? w('{n} modules wide · {px} px each', { n: r.modules.length, px: px.toFixed(1) }) : r.problem === 'no-url' && !tag ? w("No URL yet: set a click URL, or the ad's click-through") : QR_PROBLEMS()[r.problem]}</p>
-    ${'modules' in r && px < 4 ? html`<p class="note">${w('Small modules are hard to scan from a sofa: make the layer bigger or the URL shorter')}</p>` : nothing}`;
+    <p class="note" data-field="qr-status">${'modules' in r
+      ? (small ? w('Too small to scan from a step away: make the layer bigger or the URL shorter') : w('Big enough to scan on a screen'))
+      : r.problem === 'no-url' && !tag ? w("No URL yet: set a click URL, or the ad's click-through") : QR_PROBLEMS()[r.problem]}</p>
+    ${'modules' in r ? html`<p class="props-hint" data-field="qr-size">${w('{n} modules wide · {px} px each', { n: r.modules.length, px: px.toFixed(1) })}</p>` : nothing}`;
 }
 
 export function properties(p: Project, ui: Ui, events: PanelEvents): TemplateResult {

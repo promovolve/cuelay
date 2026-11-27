@@ -824,7 +824,7 @@ describe('qr layer panel', () => {
   test('no URL: the hint names the tag in view, else the status says to set one', () => {
     mount(addTag(addLayer(emptyProject(), 'qr').project, plainSnapshot()).project, ['qr-1']);
     expect($('.properties').textContent).toContain("The code shows Tag 1's click-through");
-    expect(status()).toMatch(/^\d+ modules wide/); // the tag's click-through is encoded
+    expect(field<HTMLElement>('qr-size').textContent).toMatch(/^\d+ modules wide/); // the tag's click-through is encoded
     document.body.innerHTML = '';
     mount(addLayer(emptyProject(), 'qr').project, ['qr-1']);
     expect(status()).toBe("No URL yet: set a click URL, or the ad's click-through");
@@ -840,14 +840,15 @@ describe('qr layer panel', () => {
     expect($('.properties').textContent).not.toContain('The code shows');
   });
 
-  test('module count and size; small modules warn', () => {
+  test('says whether it scans, relative to the frame, with the module count and size after', () => {
     const url = 'https://shop.example/x';
     const n = (qrFor(url) as { modules: boolean[][] }).modules.length;
-    mount(withUrl(url), ['qr-1']);
-    expect(status()).toBe(`${n} modules wide · ${(200 / (n + 8)).toFixed(1)} px each`);
+    mount(withUrl(url, 100), ['qr-1']); // 3 px modules on a 360 px tall frame: big on a screen
+    expect(status()).toBe('Big enough to scan on a screen');
+    expect(field<HTMLElement>('qr-size').textContent).toBe(`${n} modules wide · ${(100 / (n + 8)).toFixed(1)} px each`);
     document.body.innerHTML = '';
-    mount(withUrl(url, 100), ['qr-1']);
-    expect($('.properties').textContent).toContain('Small modules are hard to scan from a sofa: make the layer bigger or the URL shorter');
+    mount(withUrl(url, 40), ['qr-1']);
+    expect(status()).toBe('Too small to scan from a step away: make the layer bigger or the URL shorter');
   });
 
   test('problems', () => {
@@ -1148,7 +1149,7 @@ describe('Shown in', () => {
 
   test('a free layer can be for one shape, one undo step; Both takes the mark off', () => {
     mount(three(), ['text-1']);
-    expect([...field<HTMLSelectElement>('orientation').options].map(o => [o.value, o.textContent])).toEqual([['', 'Both'], ['landscape', 'Landscape only'], ['portrait', 'Portrait only']]);
+    expect([...field<HTMLSelectElement>('orientation').options].map(o => [o.value, o.textContent])).toEqual([['', 'Landscape and portrait'], ['landscape', 'Landscape only'], ['portrait', 'Portrait only']]);
     change('orientation', 'portrait');
     expect(layer('text-1').orientation).toBe('portrait');
     expect(store.version).toBe(1);
@@ -1195,7 +1196,7 @@ describe('Shown in', () => {
 describe('Shown on', () => {
   test('a free layer can be for screens or the web only; the hint of what follows names the placement', () => {
     mount(three(), ['text-1']);
-    expect([...field<HTMLSelectElement>('placement').options].map(o => [o.value, o.textContent])).toEqual([['', 'Both'], ['screen', 'Screens only'], ['web', 'Web only']]);
+    expect([...field<HTMLSelectElement>('placement').options].map(o => [o.value, o.textContent])).toEqual([['', 'Screens and web pages'], ['screen', 'Screens only'], ['web', 'Web only']]);
     change('placement', 'screen');
     expect(layer('text-1').placement).toBe('screen');
     change('placement', '');
