@@ -422,8 +422,11 @@ test('click url must be http(s)', () => {
   expect(layer('box-2').click).toEqual({});
   expect(store.version).toBe(v);
   expect(errorOf('click-url')).toMatch(/http/);
-  change('click-url', 'brand.example');
+  change('click-url', 'not a url');
   expect(store.version).toBe(v);
+  expect(field('click-url').value).toBe('not a url'); // kept as typed, to fix
+  change('click-url', 'brand.example'); // a bare domain: https:// is meant
+  expect(layer('box-2').click).toEqual({ url: 'https://brand.example' });
   change('click-url', ' https://brand.example/landing ');
   expect(layer('box-2').click).toEqual({ url: 'https://brand.example/landing' });
   expect(errorOf('click-url')).toBeUndefined();
@@ -1289,5 +1292,8 @@ test('the Ad panel edits the ad', () => {
   expect(store.state.variables).toEqual({ price: '¥980', store: 'Shibuya' });
   change('ad-click', 'nope');
   expect(errorOf('ad-click')).toMatch(/http/);
-  expect(field('ad-click').value).toBe('https://shop.example/x');
+  expect(field('ad-click').value).toBe('nope'); // kept as typed, to fix
+  expect(store.state.clickThrough).toBe('https://shop.example/x');
+  change('ad-click', 'shop.example/y');
+  expect(store.state.clickThrough).toBe('https://shop.example/y');
 });

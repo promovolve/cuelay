@@ -109,9 +109,11 @@ test('addLayer centres and numbers ids; text goes in the upper part', () => {
   const c = addLayer(b.project, 'image', { src: 'assets/a.png', width: 100, height: 50 });
   expect([a.id, b.id, c.id]).toEqual(['text-1', 'box-2', 'image-3']);
   expect(ids(c.project)).toEqual(['text-1', 'box-2', 'image-3']);
-  for (const l of c.project.creative.layers) {
+  // Each on an empty frame: where its kind goes
+  for (const kind of ['text', 'box', 'image'] as const) {
+    const l = addLayer(emptyProject(), kind, kind === 'image' ? { src: 'assets/a.png', width: 100, height: 50 } : {}).project.creative.layers[0];
     expect(l.box.x + l.box.width / 2).toBe(320);
-    if (l.id !== 'text-1') expect(l.box.y + l.box.height / 2).toBe(180);
+    if (kind !== 'text') expect(l.box.y + l.box.height / 2).toBe(180);
     expect(l).toMatchObject({ timing: { in: 0, out: 30 }, enter: 'fade', exit: 'fade' });
   }
   expect(box(c.project, 'text-1').y).toBe(54); // 15% down
@@ -120,15 +122,18 @@ test('addLayer centres and numbers ids; text goes in the upper part', () => {
   expect(() => parseCreative(c.project.creative)).not.toThrow();
 });
 
-test('a new layer steps 16 px down and right off one already where it would go, so it is not hidden under it', () => {
+test('a new layer goes to the nearest free place, so the first few never cover each other; with none free it steps 16 px off', () => {
   let p = emptyProject();
-  for (const kind of ['box', 'box', 'text', 'box'] as const) p = addLayer(p, kind).project;
-  const at = (id: string) => { const { x, y } = p.creative.layers.find(l => l.id === id)!.box; return [x, y]; };
-  expect(at('box-1')).toEqual([220, 120]);
-  expect(at('box-2')).toEqual([236, 136]);
-  expect(at('box-4')).toEqual([252, 152]);
-  const text = at('text-3'); // another size, another centre: nothing there yet
-  expect(addLayer(p, 'text').project.creative.layers.at(-1)!.box).toMatchObject({ x: text[0] + 16, y: text[1] + 16 });
+  for (const kind of ['qr', 'text', 'card'] as const) p = addLayer(p, kind).project; // the usual first three
+  const boxes = p.creative.layers.map(l => l.box);
+  for (const [i, a] of boxes.entries()) {
+    for (const b of boxes.slice(i + 1)) expect(a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height).toBe(false);
+    expect(a.x >= 0 && a.y >= 0 && a.x + a.width <= 640 && a.y + a.height <= 360).toBe(true);
+  }
+  expect(boxes[0]).toMatchObject({ x: 640 - 18 - boxes[0].width, y: 360 - 18 - boxes[0].height }); // the first of each kind where it goes
+  // A frame with no room left: 16 px down and right, not hidden under it
+  const big = addLayer(emptyProject(), 'image', { src: 'assets/a.png', width: 400, height: 200 }).project;
+  expect(addLayer(big, 'image', { src: 'assets/a.png', width: 400, height: 200 }).project.creative.layers[1].box).toMatchObject({ x: 136, y: 96 });
 });
 
 test('addLayer does not reuse the id of a deleted layer that is still the highest', () => {
@@ -348,7 +353,7 @@ test('addLayer card and marquee defaults', () => {
   const text = { family: 'system-ui, sans-serif', weight: 600, align: 'left' };
   expect(layer(b.project, 'card-1')).toEqual({
     id: 'card-1', name: 'Question 1', box: { x: 180, y: 80, width: 280, height: 200, h: 'start', v: 'start' },
-    timing: { in: 0, out: 30 }, enter: 'fade', exit: 'fade', style: { fill: '#ffffff', radius: 12 },
+    timing: { in: 20, out: 30 }, /* asks in the last 10 s: over the whole video it would hide it */ enter: 'fade', exit: 'fade', style: { fill: '#ffffff', radius: 12 },
     content: {
       kind: 'card', question: 'Have you heard of this brand?', choices: ['Yes', 'No'], skip: 'Skip',
       text: { ...text, size: 18, color: '#111827', lineHeight: 1.3 }, choice: { fill: '#2563eb', color: '#ffffff', radius: 6 },

@@ -52,9 +52,10 @@ function newContent(kind: Content['kind'], src: string): Content {
 }
 
 /**
- * A new layer on top, shown for the whole video, where that kind usually goes: a QR code in the
- * bottom-right corner, text in the upper part, the rest centred, so the first few don't pile up.
- * A marquee is a band along the bottom that crosses in the first 10 s.
+ * A new layer on top, where that kind usually goes: a QR code in the bottom-right corner, text in the
+ * upper part, the rest centred; taken, the nearest free place, so the first few don't pile up.
+ * Shown for the whole video, but a question asks in the last 10 s (over the whole video it hides it)
+ * and a marquee is a band along the bottom that crosses in the first 10 s.
  */
 export function addLayer(p: Project, kind: Content['kind'], o: { src?: string; width?: number; height?: number } = {}): { project: Project; id: string } {
   const { frame, duration, layers } = p.creative;
@@ -64,13 +65,27 @@ export function addLayer(p: Project, kind: Content['kind'], o: { src?: string; w
   const marquee = kind === 'marquee';
   const width = Math.max(MIN_SIZE, Math.round(o.width ?? (marquee ? frame.width : d.width * k)));
   const height = Math.max(MIN_SIZE, Math.round(o.height ?? d.height * k));
-  // Its usual spot; 16 px down and right of any layer already there, while it still fits the frame.
+  // Its usual spot; taken, the nearest spot (on a grid of margins) that overlaps no layer and keeps the margin;
+  // none, 16 px down and right of any layer already there, while it still fits the frame.
   const margin = Math.round(Math.min(frame.width, frame.height) * 0.05);
   let x = kind === 'qr' ? frame.width - width - margin : Math.round((frame.width - width) / 2);
   let y = kind === 'qr' ? frame.height - height - margin
     : kind === 'text' ? Math.round(frame.height * 0.15) : Math.round((frame.height - height) / 2);
   x = Math.max(0, x);
   y = Math.max(0, y);
+  const free = (fx: number, fy: number): boolean =>
+    !layers.some(({ box: b }) => fx < b.x + b.width && b.x < fx + width && fy < b.y + b.height && b.y < fy + height);
+  if (!marquee && !free(x, y)) {
+    const step = Math.max(8, margin);
+    let best: { x: number; y: number; d: number } | undefined;
+    for (let gy = margin; gy + height <= frame.height - margin; gy += step) {
+      for (let gx = margin; gx + width <= frame.width - margin; gx += step) {
+        const d = (gx - x) ** 2 + (gy - y) ** 2;
+        if (free(gx, gy) && (!best || d < best.d)) best = { x: gx, y: gy, d };
+      }
+    }
+    if (best) ({ x, y } = best);
+  }
   while (!marquee && layers.some(l => l.box.x === x && l.box.y === y) && x + 16 + width <= frame.width && y + 16 + height <= frame.height) {
     x += 16;
     y += 16;
@@ -80,7 +95,7 @@ export function addLayer(p: Project, kind: Content['kind'], o: { src?: string; w
     box: marquee
       ? { x: 0, y: frame.height - height, width, height, h: 'both', v: 'end' }
       : { x, y, width, height, ...(kind === 'qr' ? { h: 'end', v: 'end' } : { h: 'start', v: 'start' }) }, // a QR keeps to its corner
-    timing: { in: 0, out: marquee ? Math.min(duration, 10) : duration },
+    timing: { in: kind === 'card' ? Math.max(0, duration - 10) : 0, out: marquee ? Math.min(duration, 10) : duration },
     enter: marquee ? 'none' : 'fade', exit: marquee ? 'none' : 'fade',
     style: { box: { fill: '#2563eb', radius: 8 }, card: { fill: '#ffffff', radius: 12 }, marquee: { fill: '#111827' }, text: {}, image: {}, qr: {} }[kind],
     content: newContent(kind, o.src ?? ''),
@@ -89,6 +104,9 @@ export function addLayer(p: Project, kind: Content['kind'], o: { src?: string; w
   const { box: _, ...rest } = scaled(layer, k);
   return { project: withLayers(p, [...layers, { ...layer, ...rest }]), id: layer.id };
 }
+
+/** A web address as typed: a bare domain (shop.example/spring) gets https://, anything else is left as it is. */
+export const withScheme = (s: string): string => (/^[\w-]+(\.[\w-]+)+(:\d+)?([/?#]\S*)?$/.test(s) ? `https://${s}` : s);
 
 export function updateLayer(p: Project, id: string, f: (l: Layer) => Layer): Project {
   return withLayers(p, p.creative.layers.map(l => (l.id === id ? f(l) : l)));

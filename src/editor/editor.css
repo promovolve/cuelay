@@ -295,6 +295,7 @@ details.props[open] { padding-bottom: 12px; }
 .field textarea { resize: vertical; }
 .field [aria-invalid=true] { border-color: var(--danger); }
 .field[data-error]::after { content: attr(data-error); grid-column: 1 / -1; color: var(--danger); font-size: 12px; }
+.field[data-error] + [data-field="qr-status"] { display: none; } /* one message at a time: why the URL isn't taken, then the code's state */
 
 /* A slide show's slides, above the layers. */
 .slides { border-bottom: 1px solid var(--line); padding-bottom: 8px; }

@@ -8,7 +8,7 @@ import { CURATED } from '../fonts/catalogue';
 import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
 import { bandsOf, hasPlace } from '../creative/bands';
-import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, placeInBand, scanClash, setBox, setLayout, setMemberScan, setOrientation, setPlacement, updateEvent, updateLayer } from './actions';
+import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, placeInBand, scanClash, setBox, setLayout, setMemberScan, setOrientation, setPlacement, updateEvent, updateLayer, withScheme } from './actions';
 import { follows, whereOf } from '../creative/orientation';
 import { KIND_NAMES, PLACE_NAMES, SHAPE_NAMES } from './canvas';
 import type { Ui } from './app';
@@ -253,8 +253,9 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
   const clickUrl = (e: Event): void => {
     const el = control(e);
     accept(el);
-    const url = el.value.trim();
-    if (url && !isHttpUrl(url)) return refuse(el, l.click?.url ?? '', w('Enter an http(s) URL, or leave it empty'));
+    const url = withScheme(el.value.trim());
+    // Kept as typed, with why it isn't taken: the brand fixes what they wrote rather than typing it again.
+    if (url && !isHttpUrl(url)) return refuse(el, el.value, w('Enter an http(s) URL, or leave it empty'));
     set(x => ({ ...x, click: url ? { url } : {} }));
   };
 

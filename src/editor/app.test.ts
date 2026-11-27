@@ -432,14 +432,14 @@ test('shortcuts', () => {
   click('undo'); click('redo');
   expect(layers().length).toBe(1);
 
-  click('add-box'); // box-2, selected
-  const steps = app.store.version;
+  click('add-box'); // box-2, selected, clear of box-1
+  const steps = app.store.version, added = { ...layers()[1].box };
   key('ArrowRight');
   key('ArrowDown', { shiftKey: true });
-  expect(layers()[1].box).toMatchObject({ x: x + 16 + 1, y: layers()[0].box.y + 16 + 10 }); // added 16 px off box-1
+  expect(layers()[1].box).toMatchObject({ x: added.x + 1, y: added.y + 10 });
   expect(app.store.version).toBe(steps + 2);
   key('z', { ctrlKey: true });
-  expect(layers()[1].box).toMatchObject({ x: x + 16 + 1, y: layers()[0].box.y + 16 }); // each press is its own step
+  expect(layers()[1].box).toMatchObject({ x: added.x + 1, y: added.y }); // each press is its own step
 
   key('d', { metaKey: true });
   expect(layers().map(l => l.id)).toEqual(['box-1', 'box-2', 'box-3']);

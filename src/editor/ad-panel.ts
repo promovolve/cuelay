@@ -3,7 +3,7 @@
 import { html, nothing, type TemplateResult } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import type { Project } from '../project/project';
-import { setAd } from './actions';
+import { setAd, withScheme } from './actions';
 import type { PanelEvents } from './layers-panel';
 import { section } from './properties';
 import { parseVariableLines } from './tags';
@@ -45,7 +45,7 @@ function adFields(p: Project, on: PanelEvents): TemplateResult {
   return html`
         <label class="field stack"><span>${w('Click-through')}</span>
           <input type="url" data-field="ad-click" placeholder="https://…" .value=${live(p.clickThrough ?? '')}
-            @change=${(e: Event) => set(e, { clickThrough: text(e) }, p.clickThrough ?? '')}></label>
+            @change=${(e: Event) => set(e, { clickThrough: withScheme(text(e)) })}></label>
         <label class="field stack"><span>${w('Text variables')}</span>
           <small class="props-hint">${w('One per line, as name = value; a name in braces in a text shows its value')}</small>
           <textarea data-field="ad-variables" rows="3" spellcheck="false" placeholder=${w('e.g. price = ¥980')}
