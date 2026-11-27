@@ -1889,6 +1889,23 @@ describe('tags', () => {
       expect(document.activeElement).toBe($('.toolbar [data-field="name"]'));
     });
 
+    test('exportTo direct: a blocker with checks names the blocker and lists it first, the checks after it', () => {
+      const project = serializeProject({ ...emptyProject(), reference: { name: 'v.mp4', url: 'https://cdn.example/v.mp4', width: 1280, height: 720, duration: 20 } });
+      const note = () => ({ text: 'To check: 1', items: [{ text: 'Name it' }] });
+      mount({ tags: false, project, exportTo: { label: 'Make it bookable', baseUrl: 'https://cdn.example/c/', direct: true, note, run: async () => {} } });
+      app.store.commit(p => addLayer(p, 'qr').project);
+      const qr = app.store.state.creative.layers.at(-1)!;
+      app.store.commit(p => ({ ...p })); // nothing selected
+      const button = $<HTMLButtonElement>('button[data-field="export-note"]');
+      expect([button.textContent, button.getAttribute('popovertarget'), button.hasAttribute('data-blocked')]).toEqual([`QR "${qr.name}" needs a URL`, 'menu-checks', true]);
+      expect([...root.querySelectorAll('#menu-checks button')].map(b => b.textContent)).toEqual([`QR "${qr.name}" needs a URL`, 'Name it']);
+      $<HTMLButtonElement>('#menu-checks [data-check="blocked"]').click();
+      expect(app.ui().selection).toEqual([qr.id]);
+      expect(document.activeElement).toBe($('.properties [data-field="click-url"]'));
+      app.store.commit(p => ({ ...p, clickThrough: 'https://shop.example/' })); // cleared: the count, as before
+      expect($('button[data-field="export-note"]').textContent).toBe('To check: 1');
+    });
+
     test('exportTo direct: a QR code with no URL holds the button, and says why', async () => {
       const run = vi.fn(async (_: Map<string, string | Uint8Array>) => {});
       const project = serializeProject({ ...emptyProject(), reference: { name: 'v.mp4', url: 'https://cdn.example/v.mp4', width: 1280, height: 720, duration: 20 } });

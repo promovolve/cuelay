@@ -891,6 +891,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     const noted = typeof deps.exportTo?.note === 'function' ? deps.exportTo.note({ name: p.name, creative: shippedCreative(p) }) : deps.exportTo?.note;
     const note = typeof noted === 'string' ? noted : noted?.text;
     const checks = typeof noted === 'string' ? undefined : noted?.items;
+    const blocked = !!noUrl && why === w('QR "{name}" needs a URL', { name: noUrl.name });
+    const toBlocker = (): void => { setUi({ selection: [noUrl!.id] }); root.querySelector<HTMLInputElement>('[data-field="click-url"]')?.focus(); };
     const exportButton = html`
       <button data-action="export" class="primary" ?disabled=${rendering || (!p.reference && !p.slides?.items.length && !withTags(p).tags.length) || (!!deps.chooseFile && !!p.reference && !p.reference.url) || (withTags(p).tags.length > 0 && !deps.exportTo && !p.baseUrl) || !!noUrl || exporting}
         title=${why} aria-describedby=${why || note ? 'export-note' : nothing} @click=${exportZip}>${exporting && !deps.exportTo ? w('Exporting…') : label}</button>`; // the host's run says its own progress, and may first ask
@@ -962,9 +964,10 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             @click=${() => preview?.scan()}>${w('Simulate a scan')}</button>` : nothing}
         </div>
         <div class="group end">
-          ${deps.exportTo?.direct ? html`${hiddenNote(p, true)}<span class="export-direct">${exportButton}${noUrl && why === w('QR "{name}" needs a URL', { name: noUrl.name }) ? html`<button class="export-note" id="export-note" data-field="export-note" title=${why} data-blocked @click=${() => { setUi({ selection: [noUrl.id] }); root.querySelector<HTMLInputElement>('[data-field="click-url"]')?.focus(); }}>${why}</button>`
-              : !why && checks?.length ? html`<button class="export-note" id="export-note" data-field="export-note" popovertarget="menu-checks" aria-haspopup="true">${note}</button>${menuBody('checks', html`
-                ${checks.map(c => html`<button data-check=${c.layer ?? 'name'} @click=${() => { if (c.layer) setUi({ selection: [c.layer] }); else root.querySelector<HTMLInputElement>('.toolbar [data-field="name"]')?.focus(); }}>${c.text}</button>`)}`)}`
+          ${deps.exportTo?.direct ? html`${hiddenNote(p, true)}<span class="export-direct">${exportButton}${blocked && !checks?.length ? html`<button class="export-note" id="export-note" data-field="export-note" title=${why} data-blocked @click=${toBlocker}>${why}</button>`
+              // The checks go on being listed under a blocker, it first, so clearing it brings no surprise.
+              : (blocked || !why) && checks?.length ? html`<button class="export-note" id="export-note" data-field="export-note" popovertarget="menu-checks" aria-haspopup="true" ?data-blocked=${blocked} title=${blocked ? `${why}\n${note}` : nothing}>${blocked ? why : note}</button>${menuBody('checks', html`
+                ${blocked ? html`<button data-check="blocked" data-blocked @click=${toBlocker}>${why}</button>` : nothing}${checks.map(c => html`<button data-check=${c.layer ?? 'name'} @click=${() => { if (c.layer) setUi({ selection: [c.layer] }); else root.querySelector<HTMLInputElement>('.toolbar [data-field="name"]')?.focus(); }}>${c.text}</button>`)}`)}`
               : why || note ? html`<small class="export-note" id="export-note" data-field="export-note" title=${why || note} ?data-blocked=${!!why}>${why || note}</small>` : nothing}</span>` : menu('export', exporting ? 'Exporting…' : label, 'Export the ad: ad.json for <cuelay-video>, and with tags the overlay and a VAST tag for each place it runs', html`
             ${deps.exportTo ? nothing : html`<label class="field stack"><span>Hosted at: the URL the exported files will be served from</span>
               <input class="url" type="url" data-field="base-url" aria-label="Base URL"
