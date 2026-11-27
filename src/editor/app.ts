@@ -1032,7 +1032,9 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   let autosaveFailed: string | undefined;
   const autosave = (): void => {
     clearTimeout(autosaving);
-    if (!(deps.save && deps.autosave && alive && dirty() && !stale() && !rendering && !exporting && !ui.preview)) return;
+    if (!(deps.save && deps.autosave && alive && dirty())) return;
+    // Busy (a preview, a render, an export) or slides waiting: try again in a moment, so it isn't left unsaved.
+    if (stale() || rendering || exporting || ui.preview) { autosaving = setTimeout(autosave, deps.autosave); return; }
     save().then(
       () => { if (autosaveFailed !== undefined && ui.error === autosaveFailed) setUi({ error: undefined }); autosaveFailed = undefined; },
       e => { report(e); autosaveFailed = ui.error; autosaving = setTimeout(autosave, AUTOSAVE_RETRY_MS); },

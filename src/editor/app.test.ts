@@ -2552,3 +2552,26 @@ test('a failed autosave says why, tries again when the connection is back or in 
     vi.useRealTimers();
   }
 });
+
+test('an autosave due while the editor is busy (here an export) runs once it is done, not at the next edit', async () => {
+  vi.useFakeTimers();
+  try {
+    const project = serializeProject({ ...emptyProject(), reference: { name: 'v.mp4', url: 'https://cdn.example/v.mp4', width: 1280, height: 720, duration: 20 } });
+    let finish = (): void => {};
+    const saved: number[] = [];
+    mount({
+      tags: false, project, autosave: 1000,
+      save: async (_, text) => { saved.push(JSON.parse(text).creative.layers.length); },
+      exportTo: { label: 'Make it bookable', baseUrl: 'https://cdn.example/c/', direct: true, run: () => new Promise<void>(r => { finish = r; }) },
+    });
+    click('add-box');
+    click('export'); // within the wait: the export runs past it
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(saved).toEqual([]);
+    finish();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(saved).toEqual([1]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
