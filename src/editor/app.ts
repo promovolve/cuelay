@@ -68,6 +68,9 @@ export type AppDeps = {
    * `build` makes the files the export would, from the project being saved (for a host that publishes on save).
    */
   save?: (name: string, text: string, build: () => Promise<Map<string, string | Uint8Array>>) => Promise<void>;
+  /** Save on its own this many ms after the last edit, and when the page is hidden (needs `save`). Off by default:
+   *  Save stays a choice. Not while slides wait to be made (that is Save's to start) or a preview, render or export runs. */
+  autosave?: number;
   /** `false` hides New and Open… (default `true`). */
   fileMenu?: boolean;
   /**
@@ -1019,6 +1022,15 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     };
     draw();
   });
+  // Autosave: a moment after the last edit, and at once when the page is hidden (a closed lid, another tab).
+  let autosaving: ReturnType<typeof setTimeout> | undefined;
+  const autosave = (): void => {
+    clearTimeout(autosaving);
+    if (deps.save && deps.autosave && alive && dirty() && !stale() && !rendering && !exporting && !ui.preview) run(save)();
+  };
+  const offAutosave = deps.save && deps.autosave ? store.subscribe(() => { clearTimeout(autosaving); autosaving = setTimeout(autosave, deps.autosave); }) : () => {};
+  const onHidden = (): void => { if (document.visibilityState === 'hidden') autosave(); };
+  if (deps.autosave) document.addEventListener('visibilitychange', onHidden);
   document.addEventListener('keydown', onKey);
   window.addEventListener('beforeunload', onLeave);
   root.classList.add('cuelay-editor');
@@ -1033,6 +1045,9 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     destroy() {
       alive = false;
       off();
+      offAutosave();
+      clearTimeout(autosaving);
+      document.removeEventListener('visibilitychange', onHidden);
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('beforeunload', onLeave);
       stopPreview();

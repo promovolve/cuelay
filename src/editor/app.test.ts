@@ -2497,3 +2497,36 @@ test('the preview menus sit with the preview, after a visible word; Group shows 
   expect($('[data-action="group"]').hasAttribute('disabled')).toBe(true);
   expect($('[data-field="group-hint"]').textContent).toBe('Shift-click to pick two or more');
 });
+
+test('autosave: a moment after the last edit, once for a burst, and at once when the page is hidden; off unless asked', async () => {
+  vi.useFakeTimers();
+  try {
+    const saved: number[] = [];
+    mount({ save: async (_, text) => { saved.push(JSON.parse(text).creative.layers.length); }, autosave: 1000 });
+    click('add-box');
+    await vi.advanceTimersByTimeAsync(500);
+    click('add-box'); // a burst: the wait starts again
+    await vi.advanceTimersByTimeAsync(999);
+    expect(saved).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(saved).toEqual([2]);
+    expect($('[data-action="save"]').classList.contains('dirty')).toBe(false); // saved: the dot goes
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(saved).toEqual([2]); // nothing new, nothing sent
+    click('add-box');
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(saved).toEqual([2, 3]); // hidden: saved without waiting
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    app.destroy();
+    root.remove();
+    const asked: string[] = [];
+    mount({ save: async (_, text) => { asked.push(text); } }); // no autosave: Save stays a choice
+    click('add-box');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(asked).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
