@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import '../qr/main';
-import { mountApp, type AppDeps } from './app';
+import { AUTOSAVE_RETRY_MS, mountApp, type AppDeps } from './app';
 import { addLayer, addTag, setPlacement } from './actions';
 import { tagClickThrough } from '../vast/tag';
 import { readZip } from '../export/zip-fixture';
@@ -2526,6 +2526,28 @@ test('autosave: a moment after the last edit, once for a burst, and at once when
     click('add-box');
     await vi.advanceTimersByTimeAsync(10_000);
     expect(asked).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('a failed autosave says why, tries again when the connection is back or in a while, and its message goes once one succeeds', async () => {
+  vi.useFakeTimers();
+  try {
+    let down = true;
+    const sent: number[] = [];
+    mount({ save: async () => { if (down) throw new Error('No connection'); sent.push(1); }, autosave: 1000 });
+    click('add-box');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect($('.error').textContent).toContain('No connection');
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_RETRY_MS); // in a while: again, still down
+    expect([sent.length, !!root.querySelector('.error')]).toEqual([0, true]);
+    down = false;
+    window.dispatchEvent(new Event('online')); // back: at once
+    await vi.advanceTimersByTimeAsync(0);
+    expect([sent.length, root.querySelector('.error')]).toEqual([1, null]);
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_RETRY_MS * 2);
+    expect(sent.length).toBe(1); // saved: no more tries
   } finally {
     vi.useRealTimers();
   }

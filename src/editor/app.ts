@@ -46,6 +46,9 @@ export type Ui = { selection: string[]; time: number; frame: FrameSize; place?: 
 /** A host's note under a direct export: a line, or a count with what it counts, each taking you to its layer
  *  (no layer: the ad's name). */
 export type ExportNote = { text: string; items?: { text: string; layer?: string }[] };
+/** How long a failed autosave waits before trying again (sooner when the browser says it is back online). */
+export const AUTOSAVE_RETRY_MS = 30_000;
+
 export type AppDeps = {
   download?: (name: string, data: string | Uint8Array, type?: string) => void;
   pickFile?: (accept: string) => Promise<File | null>;
@@ -1023,14 +1026,21 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     draw();
   });
   // Autosave: a moment after the last edit, and at once when the page is hidden (a closed lid, another tab).
+  // A failed one says so (the host's words) and tries again when the connection is back, or in a while; the
+  // next edit tries too. Its message goes once one succeeds.
   let autosaving: ReturnType<typeof setTimeout> | undefined;
+  let autosaveFailed: string | undefined;
   const autosave = (): void => {
     clearTimeout(autosaving);
-    if (deps.save && deps.autosave && alive && dirty() && !stale() && !rendering && !exporting && !ui.preview) run(save)();
+    if (!(deps.save && deps.autosave && alive && dirty() && !stale() && !rendering && !exporting && !ui.preview)) return;
+    save().then(
+      () => { if (autosaveFailed !== undefined && ui.error === autosaveFailed) setUi({ error: undefined }); autosaveFailed = undefined; },
+      e => { report(e); autosaveFailed = ui.error; autosaving = setTimeout(autosave, AUTOSAVE_RETRY_MS); },
+    );
   };
   const offAutosave = deps.save && deps.autosave ? store.subscribe(() => { clearTimeout(autosaving); autosaving = setTimeout(autosave, deps.autosave); }) : () => {};
   const onHidden = (): void => { if (document.visibilityState === 'hidden') autosave(); };
-  if (deps.autosave) document.addEventListener('visibilitychange', onHidden);
+  if (deps.autosave) { document.addEventListener('visibilitychange', onHidden); window.addEventListener('online', autosave); }
   document.addEventListener('keydown', onKey);
   window.addEventListener('beforeunload', onLeave);
   root.classList.add('cuelay-editor');
@@ -1048,6 +1058,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       offAutosave();
       clearTimeout(autosaving);
       document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('online', autosave);
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('beforeunload', onLeave);
       stopPreview();
