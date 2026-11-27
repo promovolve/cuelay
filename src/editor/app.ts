@@ -915,15 +915,6 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
               .value=${r?.url ?? ''} @change=${(e: Event) => run(() => referenceUrl(value(e).trim()))()}>`}`)}
           ${r && videoUrl() === null ? html`<span class="hint">${w('Pick {name} again to see it', { name: r.name })}</span>` : nothing}
           ${rendering ? html`<span class="hint" data-field="rendering" role="status">${w('Making the video…')}</span>` : nothing}
-          <select data-field="frame" aria-label=${w('Frame size')} title=${w('See the design in a player of another size')} @change=${(e: Event) => { setUi({ frame: value(e) as FrameSize }); seekPreview(true); }}>
-            <option value="design" ?selected=${ui.frame === 'design'} .selected=${ui.frame === 'design'}>${w('Design {size}', { size: `${p.creative.frame.width}×${p.creative.frame.height}` })}</option>
-            ${Object.entries(FRAME_SIZES).map(([k, s]) => html`<option value=${k} ?selected=${ui.frame === k} .selected=${ui.frame === k}>${s.label} ${s.width}×${s.height}</option>`)}
-          </select>
-          <select data-field="place" aria-label=${w('Preview as')} title=${w('See the ad on a store screen or on the web; Preview plays as the web unless Screen is chosen')} @change=${(e: Event) => { setUi({ place: value(e) as Placement || undefined }); seekPreview(true); }}>
-            <option value="" ?selected=${!ui.place} .selected=${!ui.place}>${w('Screens and web')}</option>
-            <option value="screen" ?selected=${ui.place === 'screen'} .selected=${ui.place === 'screen'}>${w('Screen')}</option>
-            <option value="web" ?selected=${ui.place === 'web'} .selected=${ui.place === 'web'}>${w('Web')}</option>
-          </select>
         </div>
         <div class="group">
           <button data-action="preview" class=${ui.preview ? 'primary' : ''} aria-label=${ui.preview ? w('Stop preview') : w('Preview')} ?disabled=${noVideo || rendering}
@@ -935,6 +926,17 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
           <button data-action="preview-full-screen" aria-label=${w('Preview full screen')} ?disabled=${noVideo || rendering}
             title=${noVideo ? w('Set a reference video to preview') : w('Preview on the whole screen (Esc to leave)')}
             @click=${fresh(fullScreenPreview)}>${FULL_SCREEN}</button>
+          <!-- What the preview shows, not the ad: said by a visible lead word, beside the preview it changes -->
+          <span class="lead" id="preview-as">${w('Preview:')}</span>
+          <select data-field="frame" aria-label=${w('Frame size')} aria-describedby="preview-as" title=${w('See the design in a player of another size')} @change=${(e: Event) => { setUi({ frame: value(e) as FrameSize }); seekPreview(true); }}>
+            <option value="design" ?selected=${ui.frame === 'design'} .selected=${ui.frame === 'design'}>${w('Design {size}', { size: `${p.creative.frame.width}×${p.creative.frame.height}` })}</option>
+            ${Object.entries(FRAME_SIZES).map(([k, s]) => html`<option value=${k} ?selected=${ui.frame === k} .selected=${ui.frame === k}>${s.label} ${s.width}×${s.height}</option>`)}
+          </select>
+          <select data-field="place" aria-label=${w('Preview as')} aria-describedby="preview-as" title=${w('See the ad on a store screen or on the web; Preview plays as the web unless Screen is chosen')} @change=${(e: Event) => { setUi({ place: value(e) as Placement || undefined }); seekPreview(true); }}>
+            <option value="" ?selected=${!ui.place} .selected=${!ui.place}>${w('Screens and web')}</option>
+            <option value="screen" ?selected=${ui.place === 'screen'} .selected=${ui.place === 'screen'}>${w('Screen')}</option>
+            <option value="web" ?selected=${ui.place === 'web'} .selected=${ui.place === 'web'}>${w('Web')}</option>
+          </select>
           ${deps.devTools === false ? nothing : html`<label class="check" title=${w("Preview with a player that refuses every request (pause, shrink, …), to check each event's fallback")}><input type="checkbox" data-field="refuse" .checked=${refusing}
             @change=${(e: Event) => { refusing = (e.target as HTMLInputElement).checked; preview?.refuse(refusing); }}>${w('Refusing player')}</label>`}
           ${p.creative.events.some(e => e.type === 'scanned') ? html`<button data-action="simulate-scan" ?disabled=${!ui.preview}

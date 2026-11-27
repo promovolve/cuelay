@@ -1,7 +1,7 @@
 // The layers panel (§6.1): the top layer first, and a group as a row with its layers under it. A
 // template of the project and the Ui; every change goes out through PanelEvents. Names are bound as
 // values and text, never as HTML.
-import { html, type TemplateResult } from 'lit-html';
+import { html, nothing, type TemplateResult } from 'lit-html';
 import { BOX, EYE, EYE_OFF, IMAGE, LOCK, MARQUEE, QR, QUESTION, TEXT } from './icons';
 import { meets, whereOf } from '../creative/orientation';
 import { KIND_NAMES, placeBadge, shapeBadge, viewer as viewing } from './canvas';
@@ -214,9 +214,10 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
   // A group's layers are next to each other, so its row goes above the first of them.
   let open: Group | undefined;
   return html`
-    <div class="layers-bar">
+    ${layers.length < 2 ? nothing : html`<div class="layers-bar">
       <button data-action="group" title=${w('Group the selected layers ({key})', { key: 'Ctrl/⌘+G' })} ?disabled=${ui.selection.length < 2} @click=${group}>${w('Group')}</button>
-    </div>
+      ${ui.selection.length < 2 ? html`<span class="hint" data-field="group-hint">${w('Shift-click to pick two or more')}</span>` : nothing}
+    </div>`}
     <ul class="layers-list" role="listbox" aria-multiselectable="true" aria-label=${w('Layers')}
       @pointerdown=${drag.pointerdown} @dragstart=${drag.dragstart} @dragover=${drag.dragover} @drop=${drag.drop} @dragend=${drag.dragend}>
       ${layers.map((l, i) => {

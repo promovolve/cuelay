@@ -2456,3 +2456,16 @@ test("a host's words replace the editor's English, and a mount without them is E
   mount();
   expect($('[data-action="save"]').textContent).toBe('Save');
 });
+
+test('the preview menus sit with the preview, after a visible word; Group shows once there are two layers, saying how to pick them', () => {
+  mount();
+  const group = $('.toolbar [data-action="preview"]').closest('.group')!;
+  expect(group.querySelector('.lead')!.textContent).toBe('Preview:');
+  expect([...group.querySelectorAll('select')].map(s => s.dataset.field)).toEqual(['frame', 'place']);
+  expect(root.querySelector('[data-action="group"]')).toBeNull(); // nothing to group yet
+  click('add-box');
+  expect(root.querySelector('[data-action="group"]')).toBeNull();
+  click('add-box');
+  expect($('[data-action="group"]').hasAttribute('disabled')).toBe(true);
+  expect($('[data-field="group-hint"]').textContent).toBe('Shift-click to pick two or more');
+});
