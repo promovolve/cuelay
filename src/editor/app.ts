@@ -928,7 +928,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
         <div class="group">
           <button data-action="preview" class=${ui.preview ? 'primary' : ''} aria-label=${ui.preview ? w('Stop preview') : w('Preview')} ?disabled=${noVideo || rendering}
             title=${noVideo ? w('Set a reference video to preview') : ui.preview ? w('Stop the preview') : w('Play the ad as a player would, from the playhead')}
-            @click=${fresh(togglePreview)}>${ui.preview ? STOP : PLAY}</button>
+            @click=${fresh(togglePreview)}>${ui.preview ? STOP : PLAY}<span class="label">${ui.preview ? w('Stop preview') : w('Preview')}</span></button>
           <button data-action="restart-preview" aria-label=${w('Preview from the start')} ?disabled=${noVideo || rendering}
             title=${noVideo ? w('Set a reference video to preview') : w('Preview from the start of the video')}
             @click=${fresh(restartPreview)}>${RESTART}</button>

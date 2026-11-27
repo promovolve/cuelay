@@ -5,11 +5,11 @@ import { properties } from './properties';
 import '../qr/main'; // the encoder the editor installs in app.ts, for the QR panel
 import { qrFor } from '../qr/draw';
 import { plainSnapshot } from '../vast/fixtures';
-import { addEvent, addLayer, addSqueezeback, addTag, eventName, bindLayer, placeInBand, setLayout, setMemberScan, setOrientation, setPlacement, updateLayer } from './actions';
+import { addEvent, addLayer, addSqueezeback, addTag, eventName, bindLayer, placeInBand, setLayout, setMemberScan, setOrientation, setPlacement, setReference, updateLayer } from './actions';
 import { mountApp } from './app';
 import { Store } from './store';
 import type { Ui } from './app';
-import { parseCreative, type Layer, type PlayerEvent } from '../creative/creative';
+import { parseCreative, type Layer, type PlayerEvent, type TextStyle } from '../creative/creative';
 import { CURATED } from '../fonts/catalogue';
 import { emptyProject, serializeProject, type Project } from '../project/project';
 
@@ -800,6 +800,18 @@ test('marquee: text and style, no timing select', () => {
   expect([has('align'), has('timing')]).toEqual([false, false]);
   expect([field('in').value, field('out').value]).toEqual(['0', '10']);
   expect(() => parseCreative(store.state.creative)).not.toThrow();
+});
+
+test('type too small for a store screen says so; a web-only layer is read up close', () => {
+  const p = setReference(emptyProject(), { name: 'v', width: 1920, height: 1080, duration: 30 });
+  const { project } = addLayer(p, 'text');
+  mount(project, ['text-1']);
+  expect(root.querySelector('[data-field="type-small"]')).toBeNull(); // the default, drawn for the frame
+  change('size', '20');
+  expect(root.querySelector('[data-field="type-small"]')!.textContent).toMatch(/^Small for a store screen/);
+  document.body.innerHTML = '';
+  mount(updateLayer(project, 'text-1', l => ({ ...l, placement: 'web', content: { ...l.content, style: { ...(l.content as { style: TextStyle }).style, size: 20 } } as Layer['content'] })), ['text-1']);
+  expect(root.querySelector('[data-field="type-small"]')).toBeNull();
 });
 
 describe('qr layer panel', () => {

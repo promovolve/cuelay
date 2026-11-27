@@ -390,7 +390,8 @@ test('every toolbar control says what it is when hovered; the icon buttons are n
   const icons = ['undo', 'redo', 'preview', 'restart-preview', 'preview-full-screen'].map(a => $(`.toolbar [data-action="${a}"]`));
   for (const b of icons) {
     expect(b.querySelector('svg')).not.toBeNull();
-    expect(b.textContent!.trim()).toBe(''); // an icon, not a word
+    // an icon, not a word; Preview, the one a first-timer looks for, says its word too
+    expect(b.textContent!.trim()).toBe(b.dataset.action === 'preview' ? 'Preview' : '');
     expect(b.getAttribute('aria-label')).toBeTruthy();
   }
   expect(icons.map(b => b.getAttribute('aria-label'))).toEqual(['Undo', 'Redo', 'Preview', 'Preview from the start', 'Preview full screen']);

@@ -50,7 +50,7 @@ const unmark = (e: Event): void =>
 export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult {
   const layers = [...p.creative.layers].reverse();
   const viewer = viewing(ui); // a frame size or place showing one viewer's ad greys what is for the other
-  if (!layers.length) return html`<p class="empty">${w('No layers yet. Add text, a QR code, a question, a box or an image.')}</p>`;
+  if (!layers.length) return html`<p class="empty">${w('No layers yet. Add text, a QR code, a question, a box, an image or a marquee with Add.')}</p>`;
 
   const select = (e: MouseEvent | KeyboardEvent, ids: string[]): void =>
     on.select(e.shiftKey ? toggleSelection(ui.selection, ids) : ids);

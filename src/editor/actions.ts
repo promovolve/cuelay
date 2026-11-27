@@ -23,6 +23,9 @@ export const nextNumber = (items: { id: string }[]): number =>
 /** Timeline times are tenths of a second. */
 export const tenth = (s: number): number => Math.round(s * 10) / 10;
 
+/** The frame the defaults below are drawn for; a new layer is scaled from it to the creative's frame, so it reads
+ *  the same on a 1920×1080 screen as on this one. */
+const DEFAULT_FRAME = { width: 640, height: 360 };
 const DEFAULTS = {
   text: { width: 240, height: 60 },
   box: { width: 200, height: 120 },
@@ -56,10 +59,11 @@ function newContent(kind: Content['kind'], src: string): Content {
 export function addLayer(p: Project, kind: Content['kind'], o: { src?: string; width?: number; height?: number } = {}): { project: Project; id: string } {
   const { frame, duration, layers } = p.creative;
   const n = nextNumber(layers);
+  const k = Math.min(frame.width / DEFAULT_FRAME.width, frame.height / DEFAULT_FRAME.height);
   const d = DEFAULTS[kind];
   const marquee = kind === 'marquee';
-  const width = Math.max(MIN_SIZE, Math.round(o.width ?? (marquee ? frame.width : d.width)));
-  const height = Math.max(MIN_SIZE, Math.round(o.height ?? d.height));
+  const width = Math.max(MIN_SIZE, Math.round(o.width ?? (marquee ? frame.width : d.width * k)));
+  const height = Math.max(MIN_SIZE, Math.round(o.height ?? d.height * k));
   // Its usual spot; 16 px down and right of any layer already there, while it still fits the frame.
   const margin = Math.round(Math.min(frame.width, frame.height) * 0.05);
   let x = kind === 'qr' ? frame.width - width - margin : Math.round((frame.width - width) / 2);
@@ -81,7 +85,9 @@ export function addLayer(p: Project, kind: Content['kind'], o: { src?: string; w
     style: { box: { fill: '#2563eb', radius: 8 }, card: { fill: '#ffffff', radius: 12 }, marquee: { fill: '#111827' }, text: {}, image: {}, qr: {} }[kind],
     content: newContent(kind, o.src ?? ''),
   };
-  return { project: withLayers(p, [...layers, layer]), id: layer.id };
+  // Type, corners and borders as the box: drawn for DEFAULT_FRAME (the box is already sized).
+  const { box: _, ...rest } = scaled(layer, k);
+  return { project: withLayers(p, [...layers, { ...layer, ...rest }]), id: layer.id };
 }
 
 export function updateLayer(p: Project, id: string, f: (l: Layer) => Layer): Project {
@@ -254,18 +260,24 @@ export function reorder(p: Project, id: string, to: 'up' | 'down' | 'top' | 'bot
 export function refit(c: Creative, to: { width: number; height: number }): Layer[] {
   const sx = to.width / c.frame.width, sy = to.height / c.frame.height, k = Math.min(sx, sy);
   if (sx === 1 && sy === 1) return c.layers;
+  return c.layers.map(l => {
+    const s = scaled(l, k);
+    const x = Math.round((l.box.x + l.box.width / 2) * sx - s.box.width / 2), y = Math.round((l.box.y + l.box.height / 2) * sy - s.box.height / 2);
+    return { ...s, box: { ...s.box, x, y } };
+  });
+}
+
+/** A layer `k` times the size: its box (not where it is), type, corners and borders. */
+function scaled(l: Layer, k: number): Layer {
+  if (k === 1) return l;
   const px = (n: number) => Math.round(n * k), size = (n: number) => Math.max(1, Math.round(n * k));
   const text = (t: TextStyle): TextStyle => ({ ...t, size: size(t.size) });
-  const content = (c: Content): Content =>
-    c.kind === 'text' || c.kind === 'marquee' ? { ...c, style: text(c.style) }
-      : c.kind === 'card' ? { ...c, text: text(c.text), choice: { ...c.choice, radius: px(c.choice.radius) } }
-        : c;
-  return c.layers.map(l => {
-    const width = Math.max(MIN_SIZE, px(l.box.width)), height = Math.max(MIN_SIZE, px(l.box.height));
-    const x = Math.round((l.box.x + l.box.width / 2) * sx - width / 2), y = Math.round((l.box.y + l.box.height / 2) * sy - height / 2);
-    const style = { ...l.style, ...(l.style.radius !== undefined && { radius: px(l.style.radius) }), ...(l.style.borderWidth !== undefined && { borderWidth: px(l.style.borderWidth) }) };
-    return { ...l, box: { ...l.box, x, y, width, height }, style, content: content(l.content) };
-  });
+  const c = l.content;
+  const content: Content = c.kind === 'text' || c.kind === 'marquee' ? { ...c, style: text(c.style) }
+    : c.kind === 'card' ? { ...c, text: text(c.text), choice: { ...c.choice, radius: px(c.choice.radius) } }
+      : c;
+  const style = { ...l.style, ...(l.style.radius !== undefined && { radius: px(l.style.radius) }), ...(l.style.borderWidth !== undefined && { borderWidth: px(l.style.borderWidth) }) };
+  return { ...l, box: { ...l.box, width: Math.max(MIN_SIZE, px(l.box.width)), height: Math.max(MIN_SIZE, px(l.box.height)) }, style, content };
 }
 
 /** The creative is designed against this video: it takes its frame and duration, its layers are refitted to the

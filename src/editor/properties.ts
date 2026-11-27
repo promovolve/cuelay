@@ -69,14 +69,14 @@ function number(name: string, label: string, value: number, o: { min?: number; m
 }
 
 /** `selected` twice: the attribute for the first render, the property so the select follows later changes (undo). */
-function select(name: string, label: string, value: string, options: Options, apply: (v: string) => string | void): TemplateResult {
+function select(name: string, label: string, value: string, options: Options, apply: (v: string) => string | void, stack = false): TemplateResult {
   const change = (e: Event): void => {
     const el = control(e);
     accept(el);
     const problem = apply(el.value);
     if (problem) refuse(el, value, problem);
   };
-  return html`<label class="field"><span>${label}</span>
+  return html`<label class=${stack ? 'field stack' : 'field'}><span>${label}</span>
     <select data-field=${name} @change=${change}>
       ${options.map(([v, text]) => html`<option value=${v} ?selected=${v === value} .selected=${v === value}>${text}</option>`)}
     </select></label>`;
@@ -119,8 +119,9 @@ function shownIn(p: Project, x: Layer | PlayerEvent, on: PanelEvents): TemplateR
     if ('error' in r) return r.error;
     on.commit(() => r);
   };
-  return html`${select('orientation', w('Shown in'), ('orientation' in x && x.orientation) || '', SHAPES(), pick(setOrientation))}
-    ${select('placement', w('Shown on'), ('placement' in x && x.placement) || '', placements(), pick(setPlacement))}`;
+  // Label over the select: the options are whole phrases (店内スクリーンとWebページの両方), given the width, not cut.
+  return html`${select('orientation', w('Shown in'), ('orientation' in x && x.orientation) || '', SHAPES(), pick(setOrientation), true)}
+    ${select('placement', w('Shown on'), ('placement' in x && x.placement) || '', placements(), pick(setPlacement), true)}`;
 }
 
 /** Section titles folded shut, and `shut` ones opened. Kept by title for the session, so a section stays as left from layer to layer. */
@@ -265,7 +266,8 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
       <label class="field stack"><span>${w('Text')}</span>
         <textarea data-field="text" rows="3" .value=${live(c.text)}
           @change=${(e: Event) => { const v = control(e).value; set(x => (x.content.kind === 'text' || x.content.kind === 'marquee' ? { ...x, content: { ...x.content, text: v } } : x)); }}></textarea></label>
-      ${textControls(c.style, text, c.kind === 'text')}`) : nothing}
+      ${textControls(c.style, text, c.kind === 'text')}
+      ${smallType(p, l, c.style.size)}`) : nothing}
     ${c.kind === 'image' ? section(w('Image'), html`
       ${select('fit', w('Fit'), c.fit, FIT(), v => set(x => (x.content.kind === 'image' ? { ...x, content: { ...x.content, fit: v as typeof c.fit } } : x)))}
       <button data-action="replace-image" @click=${() => on.replaceImage?.(l.id)}>${w('Replace image')}</button>`) : nothing}
@@ -273,7 +275,8 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
       ${section(w('Question'), html`
         <label class="field stack"><span>${w('Question')}</span>
           <textarea data-field="question" rows="3" .value=${live(c.question)}
-            @change=${(e: Event) => { const v = control(e).value; card(k => ({ ...k, question: v })); }}></textarea></label>`)}
+            @change=${(e: Event) => { const v = control(e).value; card(k => ({ ...k, question: v })); }}></textarea></label>
+        ${smallType(p, l, c.text.size)}`)}
       ${section(w('Choices'), html`
         ${c.choices.map((choice, i) => html`
           <div class="choice">
@@ -348,8 +351,8 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         <div class="pair">
           ${number('in', w('In (s)'), Math.round(t.in * 10) / 10, { min: 0, step: 0.1 }, n => (n >= t.out ? w('In must be before Out') : set(x => ({ ...x, timing: { in: n, out: t.out } }))))}
           ${number('out', w('Out (s)'), Math.floor(t.out * 10) / 10, { min: 0, max: p.creative.duration, step: 0.1 }, n => (n <= t.in ? w('Out must be after In') : set(x => ({ ...x, timing: { in: t.in, out: n } }))))}
-        </div>`}
-      ${shownIn(p, l, on)}`)}
+        </div>`}`)}
+    ${section(w('Where it shows'), shownIn(p, l, on))}
     ${section(w('Enter and exit'), html`
       ${select('enter', w('Enter'), l.enter, SAME(), v => set(x => ({ ...x, enter: v as Layer['enter'] })))}
       ${select('exit', w('Exit'), l.exit, SAME(), v => set(x => ({ ...x, exit: v as Layer['exit'] })))}`, true)}
@@ -384,6 +387,14 @@ const QR_PROBLEMS = (): Record<QrProblem, string> => ({
   'too-long': w('Too long for a QR code: use a shorter URL'),
   'no-encoder': w('The QR encoder is not loaded'),
 });
+/** Type under this share of the frame's shorter side (27 px of a 1080 px screen, about 1.3 cm on a 43-inch one)
+ *  is hard to read from a few steps away; a layer only on the web is read up close. */
+const MIN_TYPE = 27 / 1080;
+const smallType = (p: Project, l: Layer, size: number) =>
+  whereOf(p.creative, l).placement !== 'web' && size / Math.min(p.creative.frame.width, p.creative.frame.height) < MIN_TYPE
+    ? html`<p class="note" data-field="type-small">${w('Small for a store screen: shoppers a few steps away may not read it. Make the type bigger.')}</p>`
+    : nothing;
+
 /** A module under this share of the frame's shorter side (4 px of a 1080 px screen) is too small to scan from a
  *  step or two away; the frame is what fills the screen, whatever its pixel size. */
 const QR_MIN_MODULE = 4 / 1080;

@@ -47,7 +47,7 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 /* Under the button, out of flow: the toolbar stays as tall whatever the note says, so the canvas never moves */
 .export-note { position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; width: max-content; max-width: 24em; font-size: 12px; line-height: 1.35; color: var(--muted); text-align: right; white-space: normal; }
 .export-note[data-blocked] { padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); } /* why the button can't be pressed yet: read, not hovered */
-.cuelay-editor .export-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* one line, so it fits the room kept for it */
+.cuelay-editor .export-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; } /* one line within the properties column (264px), so it fits the room kept for it and never hangs over the canvas */
 .cuelay-editor button.export-note { cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 /* The note hangs under the toolbar's right end, over the top of the properties panel: a border keeps that room
    (padding would scroll away with the panel's rows and leave them under the note) */
@@ -57,8 +57,13 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .cuelay-editor input[type=checkbox] { accent-color: var(--accent); }
 .cuelay-editor input[type=color] { padding: 0; width: 28px; height: 26px; }
 
+/* The toolbar's groups (file, edit, add, view, preview, export) read as groups: a rule between them, and one
+   height for every control in it */
+.toolbar > .group + .group { padding-left: 8px; border-left: 1px solid var(--line); }
+.toolbar :is(button:not(.export-note), select) { min-height: 32px; }
+.toolbar [data-action="preview"] { display: inline-flex; align-items: center; gap: 4px; }
 .toolbar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 12px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px;
   background: var(--panel); border-bottom: 1px solid var(--line);
 }
 /* A field at rest too (a dashed underline), so the name reads as something to type into, not a title. */

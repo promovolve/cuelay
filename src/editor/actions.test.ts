@@ -259,6 +259,20 @@ test('setReference clamps timings', () => {
   expect(() => parseCreative(p.creative)).not.toThrow();
 });
 
+test('a new layer is drawn for the frame: on 1920×1080 it is three times its 640×360 size, type included', () => {
+  const small = emptyProject();
+  const big = setReference(emptyProject(), { name: 'v', width: 1920, height: 1080, duration: 30 });
+  for (const kind of ['text', 'card', 'qr'] as const) {
+    const a = addLayer(small, kind), b = addLayer(big, kind);
+    const la = a.project.creative.layers[0], lb = b.project.creative.layers[0];
+    expect([lb.box.width, lb.box.height]).toEqual([la.box.width * 3, la.box.height * 3]);
+    if (la.content.kind === 'text' && lb.content.kind === 'text') expect(lb.content.style.size).toBe(la.content.style.size * 3);
+    if (la.content.kind === 'card' && lb.content.kind === 'card') expect(lb.content.text.size).toBe(la.content.text.size * 3);
+    expect(lb.box.x + lb.box.width).toBeLessThanOrEqual(1920); // still in the frame
+  }
+  expect(addLayer(big, 'image', { width: 50, height: 40 }).project.creative.layers[0].box).toMatchObject({ width: 50, height: 40 }); // a given size is kept
+});
+
 test('a new frame refits the layers: they look as they did, a QR stays square', () => {
   let p = emptyProject();
   for (const kind of ['qr', 'text', 'card'] as const) p = addLayer(p, kind).project;
