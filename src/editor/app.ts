@@ -158,13 +158,17 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   /** A file from elsewhere, parsed and cleaned, waiting for the designer to open it or not. */
   let pendingReview: { file: string; project: Project; report: TrustReport; cleaned: { asset: string; removed: string[] }[] } | undefined;
 
+  /** What the properties panel shows: when it changes, the panel starts at its top (the new thing's title). */
+  const inPanel = (): string => [ui.selection.join(), ui.event, ui.tag].join('|');
   const setUi = (u: Partial<Ui>): void => {
+    const was = inPanel();
     ui = { ...ui, ...u };
     if (u.selection && u.thanks === undefined) ui.thanks = undefined;
     if (u.selection?.length) ui.event = ui.tag = undefined;
     else if (u.event !== undefined) { ui.selection = []; ui.tag = undefined; }
     else if (u.tag !== undefined) { ui.selection = []; ui.event = undefined; }
     draw();
+    if (inPanel() !== was) root.querySelector('.panel.properties')?.scrollTo?.(0, 0);
   };
   const report = (e: unknown): void => setUi({ error: e instanceof Error ? e.message : String(e) });
   /** Runs a toolbar action that waits on the user or the network; a failure is shown, never thrown away. */
@@ -936,8 +940,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             @click=${() => preview?.scan()}>${w('Simulate a scan')}</button>` : nothing}
         </div>
         <div class="group end">
-          ${deps.exportTo?.direct ? html`${hiddenNote(p, true)}<span class="export-direct">${exportButton}${noUrl && why === w('QR "{name}" needs a URL', { name: noUrl.name }) ? html`<button class="export-note" id="export-note" data-field="export-note" data-blocked @click=${() => { setUi({ selection: [noUrl.id] }); root.querySelector<HTMLInputElement>('[data-field="click-url"]')?.focus(); }}>${why}</button>`
-              : why || deps.exportTo.note ? html`<small class="export-note" id="export-note" data-field="export-note" ?data-blocked=${!!why}>${why || deps.exportTo.note}</small>` : nothing}</span>` : menu('export', exporting ? 'Exporting…' : label, 'Export the ad: ad.json for <cuelay-video>, and with tags the overlay and a VAST tag for each place it runs', html`
+          ${deps.exportTo?.direct ? html`${hiddenNote(p, true)}<span class="export-direct">${exportButton}${noUrl && why === w('QR "{name}" needs a URL', { name: noUrl.name }) ? html`<button class="export-note" id="export-note" data-field="export-note" title=${why} data-blocked @click=${() => { setUi({ selection: [noUrl.id] }); root.querySelector<HTMLInputElement>('[data-field="click-url"]')?.focus(); }}>${why}</button>`
+              : why || deps.exportTo.note ? html`<small class="export-note" id="export-note" data-field="export-note" title=${why || deps.exportTo.note} ?data-blocked=${!!why}>${why || deps.exportTo.note}</small>` : nothing}</span>` : menu('export', exporting ? 'Exporting…' : label, 'Export the ad: ad.json for <cuelay-video>, and with tags the overlay and a VAST tag for each place it runs', html`
             ${deps.exportTo ? nothing : html`<label class="field stack"><span>Hosted at: the URL the exported files will be served from</span>
               <input class="url" type="url" data-field="base-url" aria-label="Base URL"
                 placeholder="https://cdn.example/campaign/" .value=${live(p.baseUrl)} @change=${changeBaseUrl}></label>`}

@@ -54,13 +54,14 @@ const fieldValue = (e: Event, name: string): string =>
   (e.currentTarget as HTMLElement).closest('.tag-panel')!.querySelector<Control>(`[data-field="${name}"]`)!.value;
 const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-/** One `name = value` per line. A value can't hold a line break. */
-export function parseVariableLines(text: string): Record<string, string> | { error: string } {
+/** One `name = value` per line. A value can't hold a line break. On a bad line, its number too (for a panel that
+ * says it in its own words). */
+export function parseVariableLines(text: string): Record<string, string> | { error: string; line: number } {
   const pairs: [string, string][] = [];
   for (const [i, line] of text.split('\n').entries()) {
     if (!line.trim()) continue;
     const at = line.indexOf('=');
-    if (at < 0) return { error: `Line ${i + 1}: write name = value` };
+    if (at < 0) return { error: `Line ${i + 1}: write name = value`, line: i + 1 };
     pairs.push([line.slice(0, at).trim(), line.slice(at + 1).trim()]);
   }
   // fromEntries defines own properties, so "__proto__" is a name like any other.

@@ -47,9 +47,11 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 /* Under the button, out of flow: the toolbar stays as tall whatever the note says, so the canvas never moves */
 .export-note { position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; width: max-content; max-width: 24em; font-size: 12px; line-height: 1.35; color: var(--muted); text-align: right; white-space: normal; }
 .export-note[data-blocked] { padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); } /* why the button can't be pressed yet: read, not hovered */
-.cuelay-editor button.export-note { cursor: pointer; white-space: normal; text-decoration: underline; text-underline-offset: 2px; } /* not every button's nowrap: it wraps in its box */
-/* The note hangs under the toolbar's right end: the properties panel starts below it, so it covers nothing */
-.cuelay-editor:has(.export-note) .panel.properties { padding-top: 30px; }
+.cuelay-editor .export-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* one line, so it fits the room kept for it */
+.cuelay-editor button.export-note { cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+/* The note hangs under the toolbar's right end, over the top of the properties panel: a border keeps that room
+   (padding would scroll away with the panel's rows and leave them under the note) */
+.cuelay-editor:has(.export-note) .panel.properties { border-top: 30px solid var(--panel); }
 .cuelay-editor :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cuelay-editor input[type=range] { padding: 0; border: 0; background: none; accent-color: var(--accent); }
 .cuelay-editor input[type=checkbox] { accent-color: var(--accent); }
@@ -68,7 +70,7 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .toolbar .build { color: var(--muted); font: 11px ui-monospace, monospace; }
 /* Icon buttons: square, the icon centred; the name is in the tooltip and the aria-label. */
 .toolbar .group.icons { gap: 2px; }
-.toolbar .group.icons button { display: grid; place-items: center; width: 30px; min-height: 28px; align-self: stretch; padding: 0; }
+.toolbar .group.icons button { display: grid; place-items: center; width: 32px; min-height: 32px; align-self: stretch; padding: 0; }
 /* The ? list: keys on the left, what they do on the right; its button is a square like the icons */
 [data-menu="keys"] { width: 30px; padding: 0; font-weight: 700; }
 [data-menu="keys"]::after { content: none; }
@@ -268,7 +270,7 @@ details.props[open] { padding-bottom: 12px; }
 /* The heading folds its section; the chevron says so. */
 .props summary {
   list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; border-radius: 4px;
-  font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+  font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--muted);
 }
 .props summary::-webkit-details-marker { display: none; }
 .props summary::after { content: ''; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) translate(-2px, -2px); margin-right: 4px; }

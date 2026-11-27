@@ -178,6 +178,7 @@ function memberScan(p: Project, l: Layer, on: PanelEvents): TemplateResult {
   return section(w('Member scan'), html`
     <label class="field check"><input type="checkbox" data-field="member-scan" .checked=${live(!!mine)} @change=${turn}>
       <span>${w('Show a reply when a member scans')}</span></label>
+    ${mine ? nothing : html`<p class="props-hint">${w('A member is a shopper signed in on the store\'s own site: when one scans this code on a store screen, a reply can show on that screen.')}</p>`}
     ${whereOf(p.creative, l).placement === 'web' ? html`<p class="props-hint">${w('Member scans come from store screens; this QR code is Web only, so no scan reaches it.')}</p>` : nothing}
     ${mine ? html`
       ${number('scan-duration', w('Shows for (s)'), mine.duration, { min: 0.1, step: 0.1 }, n => {

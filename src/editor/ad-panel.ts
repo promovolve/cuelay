@@ -38,7 +38,7 @@ function adFields(p: Project, on: PanelEvents): TemplateResult {
     const vars = parseVariableLines(control(e).value);
     if ('error' in vars) {
       const label = control(e).closest('label')!;
-      label.dataset.error = vars.error;
+      label.dataset.error = w('Line {n}: write name = value', { n: vars.line });
       control(e).setAttribute('aria-invalid', 'true');
     } else set(e, { variables: vars });
   };
