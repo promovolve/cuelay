@@ -51,6 +51,8 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .export-note[data-blocked] { padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); } /* why the button can't be pressed yet: read, not hovered */
 .cuelay-editor .export-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; } /* one line within the properties column (264px), so it fits the room kept for it and never hangs over the canvas */
 .cuelay-editor button.export-note { cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+#menu-checks { max-width: 28em; }
+#menu-checks button { display: block; width: 100%; text-align: left; white-space: normal; min-height: 32px; }
 /* The note hangs under the toolbar's right end, over the top of the properties panel: a border keeps that room
    (padding would scroll away with the panel's rows and leave them under the note) */
 .cuelay-editor:has(.export-note) .panel.properties { border-top: 30px solid var(--panel); }

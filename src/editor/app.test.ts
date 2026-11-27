@@ -1873,6 +1873,22 @@ describe('tags', () => {
       expect(root.querySelector('[data-field="export-note"]')).toBeNull();
     });
 
+    test('exportTo direct: a note with items is a menu, each item taking you to its layer or the name', () => {
+      const project = serializeProject({ ...emptyProject(), reference: { name: 'v.mp4', url: 'https://cdn.example/v.mp4', width: 1280, height: 720, duration: 20 } });
+      const note = (ad: { creative: { layers: { id: string }[] } }) => ({ text: 'To check: 2', items: [{ text: 'Name it' }, ...ad.creative.layers.map(l => ({ text: `Write ${l.id}`, layer: l.id }))] });
+      mount({ tags: false, project, exportTo: { label: 'Make it bookable', baseUrl: 'https://cdn.example/c/', direct: true, note, run: async () => {} } });
+      app.store.commit(p => addLayer(p, 'text').project);
+      const id = app.store.state.creative.layers[0].id;
+      app.store.commit(p => ({ ...p })); // nothing selected
+      const button = $<HTMLButtonElement>('button[data-field="export-note"]');
+      expect([button.textContent, button.getAttribute('popovertarget')]).toEqual(['To check: 2', 'menu-checks']);
+      expect([...root.querySelectorAll('#menu-checks button')].map(b => b.textContent)).toEqual(['Name it', `Write ${id}`]);
+      $<HTMLButtonElement>(`#menu-checks [data-check="${id}"]`).click();
+      expect(app.ui().selection).toEqual([id]);
+      $<HTMLButtonElement>('#menu-checks [data-check="name"]').click();
+      expect(document.activeElement).toBe($('.toolbar [data-field="name"]'));
+    });
+
     test('exportTo direct: a QR code with no URL holds the button, and says why', async () => {
       const run = vi.fn(async (_: Map<string, string | Uint8Array>) => {});
       const project = serializeProject({ ...emptyProject(), reference: { name: 'v.mp4', url: 'https://cdn.example/v.mp4', width: 1280, height: 720, duration: 20 } });

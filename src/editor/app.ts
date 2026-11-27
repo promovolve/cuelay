@@ -43,6 +43,9 @@ export type FrameSize = 'design' | 'small' | 'large' | 'fullscreen' | 'vertical'
 /** `thanks`: the selected card shows its thank-you on the canvas (until the selection changes). */
 export type Ui = { selection: string[]; time: number; frame: FrameSize; place?: Placement; event?: string; tag?: string; preview?: boolean; error?: string; thanks?: boolean };
 /** Stand-ins for the browser's dialogs and video element, for tests. */
+/** A host's note under a direct export: a line, or a count with what it counts, each taking you to its layer
+ *  (no layer: the ad's name). */
+export type ExportNote = { text: string; items?: { text: string; layer?: string }[] };
 export type AppDeps = {
   download?: (name: string, data: string | Uint8Array, type?: string) => void;
   pickFile?: (accept: string) => Promise<File | null>;
@@ -71,7 +74,7 @@ export type AppDeps = {
    * Replaces the zip download: the Export menu is titled `label`, has no Base URL field, builds with `baseUrl`, and hands the file map to `run`.
    * `direct`: one primary button instead of the menu (the hidden-layers note shows beside it), with `note` under it.
    */
-  exportTo?: { label: string; baseUrl: string; direct?: boolean; note?: string | ((ad: { name: string; creative: Creative }) => string | undefined); run(files: Map<string, string | Uint8Array>): Promise<void> };
+  exportTo?: { label: string; baseUrl: string; direct?: boolean; note?: string | ((ad: { name: string; creative: Creative }) => string | ExportNote | undefined); run(files: Map<string, string | Uint8Array>): Promise<void> };
   /**
    * The host's own file chooser, instead of the file dialog and the URL fields: `Pick a video file…`, the add-image button and an
    * image layer's Replace call it, and its `url` is the video's or the layer's address (no bytes are kept in the project). Resolves
@@ -237,8 +240,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     ];
   };
   /** A toolbar button and the popover it opens under itself (light-dismissed). A button pressed inside closes it. */
-  const menu = (name: string, label: string, title: string, body: TemplateResult, aria?: string) => html`
-    <button data-menu=${name} popovertarget="menu-${name}" aria-haspopup="true" aria-label=${aria ?? nothing} title=${title}>${label}</button>
+  /** A popover menu's body, opened under its button and shut by a pick. */
+  const menuBody = (name: string, body: TemplateResult) => html`
     <div class="menu" id="menu-${name}" popover
       @toggle=${(e: Event) => {
         if ((e as Event & { newState?: string }).newState !== 'open') return;
@@ -249,6 +252,9 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       @click=${(e: Event) => { if ((e.target as Element).closest('button')) (e.currentTarget as HTMLElement & { hidePopover?: () => void }).hidePopover?.(); }}>
       ${body}
     </div>`;
+  const menu = (name: string, label: string, title: string, body: TemplateResult, aria?: string) => html`
+    <button data-menu=${name} popovertarget="menu-${name}" aria-haspopup="true" aria-label=${aria ?? nothing} title=${title}>${label}</button>
+    ${menuBody(name, body)}`;
   const timelineEdge = () => html`
     <div class="tl-resize" role="separator" aria-orientation="horizontal" aria-label=${w('Timeline height')} tabindex="0"
       aria-valuenow=${timelineHeight ?? nothing}
@@ -874,7 +880,9 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     const noUrl = withTags(p).tags.length ? undefined : p.creative.layers.find(l => l.content.kind === 'qr' && !clickUrl(l, p.clickThrough));
     const why = (!p.reference && !p.slides?.items.length && !withTags(p).tags.length ? (deps.tags === false ? w('Pick a video to export') : 'Pick a video or add a tag to export') : deps.chooseFile && p.reference && !p.reference.url ? w('Pick the video again to export') : withTags(p).tags.length && !deps.exportTo && !p.baseUrl ? 'Set the base URL to export' : '') || (noUrl ? w('QR "{name}" needs a URL', { name: noUrl.name }) : '');
     // The host's note under a direct export: fixed, or worked out from the ad as it would ship (what to check first)
-    const note = typeof deps.exportTo?.note === 'function' ? deps.exportTo.note({ name: p.name, creative: shippedCreative(p) }) : deps.exportTo?.note;
+    const noted = typeof deps.exportTo?.note === 'function' ? deps.exportTo.note({ name: p.name, creative: shippedCreative(p) }) : deps.exportTo?.note;
+    const note = typeof noted === 'string' ? noted : noted?.text;
+    const checks = typeof noted === 'string' ? undefined : noted?.items;
     const exportButton = html`
       <button data-action="export" class="primary" ?disabled=${rendering || (!p.reference && !p.slides?.items.length && !withTags(p).tags.length) || (!!deps.chooseFile && !!p.reference && !p.reference.url) || (withTags(p).tags.length > 0 && !deps.exportTo && !p.baseUrl) || !!noUrl || exporting}
         title=${why} aria-describedby=${why || note ? 'export-note' : nothing} @click=${exportZip}>${exporting && !deps.exportTo ? w('Exporting…') : label}</button>`; // the host's run says its own progress, and may first ask
@@ -947,6 +955,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
         </div>
         <div class="group end">
           ${deps.exportTo?.direct ? html`${hiddenNote(p, true)}<span class="export-direct">${exportButton}${noUrl && why === w('QR "{name}" needs a URL', { name: noUrl.name }) ? html`<button class="export-note" id="export-note" data-field="export-note" title=${why} data-blocked @click=${() => { setUi({ selection: [noUrl.id] }); root.querySelector<HTMLInputElement>('[data-field="click-url"]')?.focus(); }}>${why}</button>`
+              : !why && checks?.length ? html`<button class="export-note" id="export-note" data-field="export-note" popovertarget="menu-checks" aria-haspopup="true">${note}</button>${menuBody('checks', html`
+                ${checks.map(c => html`<button data-check=${c.layer ?? 'name'} @click=${() => { if (c.layer) setUi({ selection: [c.layer] }); else root.querySelector<HTMLInputElement>('.toolbar [data-field="name"]')?.focus(); }}>${c.text}</button>`)}`)}`
               : why || note ? html`<small class="export-note" id="export-note" data-field="export-note" title=${why || note} ?data-blocked=${!!why}>${why || note}</small>` : nothing}</span>` : menu('export', exporting ? 'Exporting…' : label, 'Export the ad: ad.json for <cuelay-video>, and with tags the overlay and a VAST tag for each place it runs', html`
             ${deps.exportTo ? nothing : html`<label class="field stack"><span>Hosted at: the URL the exported files will be served from</span>
               <input class="url" type="url" data-field="base-url" aria-label="Base URL"
