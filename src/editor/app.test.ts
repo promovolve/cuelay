@@ -2575,3 +2575,11 @@ test('an autosave due while the editor is busy (here an export) runs once it is 
     vi.useRealTimers();
   }
 });
+
+test('askBeforeLeaving false: unsaved edits leave without the browser asking', () => {
+  mount({ askBeforeLeaving: false });
+  click('add-text');
+  const e = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(e);
+  expect(e.defaultPrevented).toBe(false);
+});

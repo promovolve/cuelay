@@ -74,6 +74,8 @@ export type AppDeps = {
   /** Save on its own this many ms after the last edit, and when the page is hidden (needs `save`). Off by default:
    *  Save stays a choice. Not while slides wait to be made (that is Save's to start) or a preview, render or export runs. */
   autosave?: number;
+  /** false: leaving with unsaved edits doesn't ask first (the host says they aren't kept, e.g. a read-only view). */
+  askBeforeLeaving?: boolean;
   /** `false` hides New and Open… (default `true`). */
   fileMenu?: boolean;
   /**
@@ -258,7 +260,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       @click=${(e: Event) => { if ((e.target as Element).closest('button')) (e.currentTarget as HTMLElement & { hidePopover?: () => void }).hidePopover?.(); }}>
       ${body}
     </div>`;
-  const menu = (name: string, label: string, title: string, body: TemplateResult, aria?: string) => html`
+  const menu = (name: string, label: string | TemplateResult, title: string, body: TemplateResult, aria?: string) => html`
     <button data-menu=${name} popovertarget="menu-${name}" aria-haspopup="true" aria-label=${aria ?? nothing} title=${title}>${label}</button>
     ${menuBody(name, body)}`;
   const timelineEdge = () => html`
@@ -794,7 +796,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     // A value typed but not yet committed: blurring fires its change, which commits it.
     const active = document.activeElement;
     if (active instanceof HTMLElement && root.contains(active)) active.blur();
-    if (!dirty()) return;
+    if (!dirty() || deps.askBeforeLeaving === false) return;
     e.preventDefault(); // the browser asks before a reload or close
     (e as BeforeUnloadEvent).returnValue = ''; // Chromium before 119 needs this as well
   }
@@ -923,7 +925,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             </div>`)}
         </div>
         <div class="group">
-          ${menu('video', r ? w('Video: {name}', { name: r.name }) : w('Video'), w('The reference video: the ad’s video, to place the overlay on and preview with'), html`
+          ${menu('video', r ? html`<span class="clip">${w('Video: {name}', { name: r.name })}</span>` : w('Video'), (r ? r.name + '\n' : '') + w('The reference video: the ad’s video, to place the overlay on and preview with'), html`
             <p class="menu-note">${w("The ad's video, to place the overlay on and preview with.")}</p>
             ${p.slides ? html`<p class="menu-note">${w('This one is made from the slides.')}</p>` : html`<button data-action="reference-file" @click=${run(referenceFile)}>${w('Pick a video file…')}</button>`}
             ${offerSlides ? makeSlides('make-slides') : nothing}
