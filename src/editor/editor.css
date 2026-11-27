@@ -105,7 +105,8 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 /* A QR code the player won't draw: a dashed box saying why, on the canvas only. */
 .qr-missing {
   position: absolute; inset: 0; display: grid; place-items: center; padding: 4px; box-sizing: border-box; text-align: center;
-  border: 2px dashed var(--danger); background: rgb(0 0 0 / .45); color: #fff; font: 600 14px/1.3 system-ui, sans-serif;
+  border: calc(2px / var(--k, 1)) dashed var(--danger); background: rgb(0 0 0 / .45); color: #fff;
+  font: 600 calc(13px / var(--k, 1)) / 1.3 system-ui, sans-serif; overflow: hidden; /* screen-sized words, at any zoom */
 }
 /* An empty project: a card over the canvas column asking for the reference video. */
 /* Layers but still no video: the same ask, as a strip at the top of the canvas column. */
@@ -254,9 +255,8 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .layers-list .row-name[readonly] { background: none; border-color: transparent; pointer-events: none; }
 /* Out of the layout until needed, so a resting row (an indented one most of all) gives its name the full width. */
 .layers-list .row-actions { display: none; gap: 2px; }
-/* On hover, keyboard focus and the selected row: the selected layer's actions are found without hunting. */
-.layers-list li:hover .row-actions, .layers-list li:focus-visible .row-actions, .layers-list li:has(:focus-visible) .row-actions,
-.layers-list li[aria-selected=true] .row-actions { display: flex; }
+/* Hover or keyboard focus only: the selected row shows its hide and lock (below) and keeps room for its name. */
+.layers-list li:hover .row-actions, .layers-list li:focus-visible .row-actions, .layers-list li:has(:focus-visible) .row-actions { display: flex; }
 .layers-list .row-actions button { padding: 0; width: 24px; height: 24px; line-height: 1; background: none; border-color: transparent; }
 .layers-list .row-actions button:hover:not(:disabled) { background: var(--bg); }
 /* Hide and lock: shown while on, so the state reads at a glance; on hover, focus or selection otherwise. */
@@ -431,3 +431,5 @@ details.props[open] { padding-bottom: 12px; }
 .shape-badge { display: inline-block; margin-right: 4px; color: var(--muted); font-size: 12px; line-height: 1; }
 .layers-list .shape-badge { margin: 0 4px; }
 .tl-row[data-other-shape] .tl-label, .tl-row[data-other-shape] .tl-bar, .tl-event[data-other-shape], .layers-list li[data-other-shape] > :not(.row-toggles) { opacity: .45; }
+/* A way to another field, said as a link: no box, the accent and an underline, 24px tall to hit. */
+.cuelay-editor button.link { justify-self: start; min-height: 24px; padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; }

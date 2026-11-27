@@ -837,6 +837,18 @@ describe('qr layer panel', () => {
     expect(layer('qr-1').click).toEqual({ url: 'https://shop.example/x' });
   });
 
+  test('no URL: a link opens the ad settings at the ad\'s click-through and focuses it; gone once the QR has one', () => {
+    mount(addLayer(emptyProject(), 'qr').project, ['qr-1']);
+    const ad = field('ad-click');
+    expect(ad.closest('details')!.open).toBe(false);
+    $('.properties [data-action="to-ad-click"]').click();
+    expect(ad.closest('details')!.open).toBe(true);
+    expect(document.activeElement).toBe(ad);
+    change('click-url', 'https://shop.example/x');
+    expect(root.querySelector('[data-action="to-ad-click"]')).toBeNull();
+    ad.closest('details')!.querySelector('summary')!.click(); // folded again: the panels remember it
+  });
+
   test('no URL: the hint names the tag in view, else the status says to set one', () => {
     mount(addTag(addLayer(emptyProject(), 'qr').project, plainSnapshot()).project, ['qr-1']);
     expect($('.properties').textContent).toContain("The code shows Tag 1's click-through");

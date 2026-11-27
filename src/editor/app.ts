@@ -71,7 +71,7 @@ export type AppDeps = {
    * Replaces the zip download: the Export menu is titled `label`, has no Base URL field, builds with `baseUrl`, and hands the file map to `run`.
    * `direct`: one primary button instead of the menu (the hidden-layers note shows beside it), with `note` under it.
    */
-  exportTo?: { label: string; baseUrl: string; direct?: boolean; note?: string; run(files: Map<string, string | Uint8Array>): Promise<void> };
+  exportTo?: { label: string; baseUrl: string; direct?: boolean; note?: string | ((ad: { name: string; creative: Creative }) => string | undefined); run(files: Map<string, string | Uint8Array>): Promise<void> };
   /**
    * The host's own file chooser, instead of the file dialog and the URL fields: `Pick a video file…`, the add-image button and an
    * image layer's Replace call it, and its `url` is the video's or the layer's address (no bytes are kept in the project). Resolves
@@ -873,9 +873,11 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     // A QR code with no URL: the export refuses it, so say so before the press (with tags, each tag gives its own)
     const noUrl = withTags(p).tags.length ? undefined : p.creative.layers.find(l => l.content.kind === 'qr' && !clickUrl(l, p.clickThrough));
     const why = (!p.reference && !p.slides?.items.length && !withTags(p).tags.length ? (deps.tags === false ? w('Pick a video to export') : 'Pick a video or add a tag to export') : deps.chooseFile && p.reference && !p.reference.url ? w('Pick the video again to export') : withTags(p).tags.length && !deps.exportTo && !p.baseUrl ? 'Set the base URL to export' : '') || (noUrl ? w('QR "{name}" needs a URL', { name: noUrl.name }) : '');
+    // The host's note under a direct export: fixed, or worked out from the ad as it would ship (what to check first)
+    const note = typeof deps.exportTo?.note === 'function' ? deps.exportTo.note({ name: p.name, creative: shippedCreative(p) }) : deps.exportTo?.note;
     const exportButton = html`
       <button data-action="export" class="primary" ?disabled=${rendering || (!p.reference && !p.slides?.items.length && !withTags(p).tags.length) || (!!deps.chooseFile && !!p.reference && !p.reference.url) || (withTags(p).tags.length > 0 && !deps.exportTo && !p.baseUrl) || !!noUrl || exporting}
-        title=${why} aria-describedby=${why || deps.exportTo?.note ? 'export-note' : nothing} @click=${exportZip}>${exporting && !deps.exportTo ? w('Exporting…') : label}</button>`; // the host's run says its own progress, and may first ask
+        title=${why} aria-describedby=${why || note ? 'export-note' : nothing} @click=${exportZip}>${exporting && !deps.exportTo ? w('Exporting…') : label}</button>`; // the host's run says its own progress, and may first ask
     return html`
       <header class="toolbar" ?inert=${behind}>
         <input class="name" data-field="name" aria-label=${w('Project name')} .value=${p.name}
@@ -945,7 +947,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
         </div>
         <div class="group end">
           ${deps.exportTo?.direct ? html`${hiddenNote(p, true)}<span class="export-direct">${exportButton}${noUrl && why === w('QR "{name}" needs a URL', { name: noUrl.name }) ? html`<button class="export-note" id="export-note" data-field="export-note" title=${why} data-blocked @click=${() => { setUi({ selection: [noUrl.id] }); root.querySelector<HTMLInputElement>('[data-field="click-url"]')?.focus(); }}>${why}</button>`
-              : why || deps.exportTo.note ? html`<small class="export-note" id="export-note" data-field="export-note" title=${why || deps.exportTo.note} ?data-blocked=${!!why}>${why || deps.exportTo.note}</small>` : nothing}</span>` : menu('export', exporting ? 'Exporting…' : label, 'Export the ad: ad.json for <cuelay-video>, and with tags the overlay and a VAST tag for each place it runs', html`
+              : why || note ? html`<small class="export-note" id="export-note" data-field="export-note" title=${why || note} ?data-blocked=${!!why}>${why || note}</small>` : nothing}</span>` : menu('export', exporting ? 'Exporting…' : label, 'Export the ad: ad.json for <cuelay-video>, and with tags the overlay and a VAST tag for each place it runs', html`
             ${deps.exportTo ? nothing : html`<label class="field stack"><span>Hosted at: the URL the exported files will be served from</span>
               <input class="url" type="url" data-field="base-url" aria-label="Base URL"
                 placeholder="https://cdn.example/campaign/" .value=${live(p.baseUrl)} @change=${changeBaseUrl}></label>`}

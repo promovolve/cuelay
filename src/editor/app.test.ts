@@ -1861,6 +1861,18 @@ describe('tags', () => {
       await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
     });
 
+    test('exportTo direct: a note worked out from the ad as it ships, hidden layers left out', () => {
+      const project = serializeProject({ ...emptyProject(), reference: { name: 'v.mp4', url: 'https://cdn.example/v.mp4', width: 1280, height: 720, duration: 20 } });
+      const note = vi.fn((ad: { name: string; creative: { layers: unknown[] } }) => (ad.creative.layers.length ? `${ad.creative.layers.length} to check` : undefined));
+      mount({ tags: false, project, exportTo: { label: 'Make it bookable', baseUrl: 'https://cdn.example/c/', direct: true, note, run: async () => {} } });
+      expect(root.querySelector('[data-field="export-note"]')).toBeNull();
+      app.store.commit(p => addLayer(p, 'text').project);
+      expect($('[data-field="export-note"]').textContent).toBe('1 to check');
+      expect($('.toolbar [data-action="export"]').getAttribute('aria-describedby')).toBe('export-note');
+      app.store.commit(p => ({ ...p, hidden: p.creative.layers.map(l => l.id) }));
+      expect(root.querySelector('[data-field="export-note"]')).toBeNull();
+    });
+
     test('exportTo direct: a QR code with no URL holds the button, and says why', async () => {
       const run = vi.fn(async (_: Map<string, string | Uint8Array>) => {});
       const project = serializeProject({ ...emptyProject(), reference: { name: 'v.mp4', url: 'https://cdn.example/v.mp4', width: 1280, height: 720, duration: 20 } });

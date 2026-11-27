@@ -399,6 +399,14 @@ const smallType = (p: Project, l: Layer, size: number) =>
 /** A module under this share of the frame's shorter side (4 px of a 1080 px screen) is too small to scan from a
  *  step or two away; the frame is what fills the screen, whatever its pixel size. */
 const QR_MIN_MODULE = 4 / 1080;
+/** The ad's own link, at the panel's foot: opened and focused, so the QR note's other way is one click away. */
+const toAdClick = (e: Event): void => {
+  unfolded.add(w('Ad settings'));
+  const field = (e.currentTarget as HTMLElement).closest('.properties')?.querySelector<HTMLInputElement>('[data-field="ad-click"]');
+  if (!field) return;
+  (field.closest('details') as HTMLDetailsElement).open = true;
+  field.focus();
+};
 /** What the code encodes and whether it can be scanned, in words, with the numbers after. The URL is the layer's,
  *  else the click-through of the tag in view. */
 function qrNote(p: Project, l: Layer, ui: Ui): TemplateResult {
@@ -413,6 +421,7 @@ function qrNote(p: Project, l: Layer, ui: Ui): TemplateResult {
     <p class="note" data-field="qr-status">${'modules' in r
       ? (small ? w('Too small to scan from a step away: make the layer bigger or the URL shorter') : w('Big enough to scan on a screen'))
       : r.problem === 'no-url' && !tag ? w("No URL yet: set a click URL, or the ad's click-through") : QR_PROBLEMS()[r.problem]}</p>
+    ${!('modules' in r) && r.problem === 'no-url' && !tag ? html`<button type="button" class="link" data-action="to-ad-click" @click=${toAdClick}>${w("Set the ad's click-through")}</button>` : nothing}
     ${'modules' in r ? html`<p class="props-hint" data-field="qr-size">${w('{n} modules wide · {px} px each', { n: r.modules.length, px: px.toFixed(1) })}</p>` : nothing}`;
 }
 
