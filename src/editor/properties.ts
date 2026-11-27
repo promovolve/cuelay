@@ -257,10 +257,10 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
     set(x => ({ ...x, click: url ? { url } : {} }));
   };
 
-  // The layer's own content (text, question, image, QR) comes first: the most common edit; then where and when.
+  // The layer's own content (text, question, image, QR) comes first: the most common edit; then where and when;
+  // the ad's own settings last, folded: they are the ad's, whichever layer is selected.
   return html`
     <h2 class="props-title"><span>${l.name}</span><small>${KIND_NAMES[c.kind]}</small></h2>
-    ${adSettings(p, on)}
     ${c.kind === 'text' || c.kind === 'marquee' ? section(c.kind === 'text' ? w('Text') : w('Marquee'), html`
       <label class="field stack"><span>${w('Text')}</span>
         <textarea data-field="text" rows="3" .value=${live(c.text)}
@@ -374,7 +374,8 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         }}><span>${w('Opens a page when clicked')}</span></label>`}
       ${l.click === undefined ? nothing : html`
         <label class="field stack"><span>${w('URL')}</span>
-          <input type="url" data-field="click-url" placeholder=${w("The tag's click-through")} .value=${live(l.click?.url ?? '')} @change=${clickUrl}></label>`}`)}`;
+          <input type="url" data-field="click-url" placeholder=${w("The tag's click-through")} .value=${live(l.click?.url ?? '')} @change=${clickUrl}></label>`}`)}
+    ${adSettings(p, on)}`;
 }
 
 const QR_PROBLEMS = (): Record<QrProblem, string> => ({
@@ -396,6 +397,7 @@ function qrNote(p: Project, l: Layer, ui: Ui): TemplateResult {
   const small = px / Math.min(p.creative.frame.width, p.creative.frame.height) < QR_MIN_MODULE;
   return html`
     ${l.click?.url === undefined && tag && ct ? html`<p class="props-hint">The code shows ${tag.name}'s click-through</p>` : nothing}
+    ${!l.click?.url && !tag && p.clickThrough ? html`<p class="props-hint" data-field="qr-fallback">${w("Left empty, it opens the ad's click-through")}</p>` : nothing}
     <p class="note" data-field="qr-status">${'modules' in r
       ? (small ? w('Too small to scan from a step away: make the layer bigger or the URL shorter') : w('Big enough to scan on a screen'))
       : r.problem === 'no-url' && !tag ? w("No URL yet: set a click URL, or the ad's click-through") : QR_PROBLEMS()[r.problem]}</p>

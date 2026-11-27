@@ -61,7 +61,8 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 12px;
   background: var(--panel); border-bottom: 1px solid var(--line);
 }
-.toolbar .name { width: 150px; font-weight: 600; background: transparent; border-color: transparent; }
+/* A field at rest too (a dashed underline), so the name reads as something to type into, not a title. */
+.toolbar .name { width: 150px; font-weight: 600; background: transparent; border-color: transparent; border-bottom: 1px dashed var(--muted); border-radius: 0; }
 .toolbar .name:hover, .toolbar .name:focus { border-color: var(--line); background: var(--raised); }
 .toolbar .group { display: flex; align-items: center; gap: 4px; }
 .toolbar .url { width: 170px; }

@@ -152,7 +152,8 @@ test("a question card opens on what it asks: its look is folded", () => {
   const open = [...root.querySelectorAll<HTMLDetailsElement>('.properties details.props')].map(d => `${d.querySelector('summary')!.textContent!.trim()}${d.open ? '' : ' (folded)'}`);
   expect(open).toEqual(expect.arrayContaining(['Question', 'Choices', 'After an answer', 'Look (folded)', 'Enter and exit (folded)']));
   expect(root.querySelector('details.props:not([open]) [data-field="choice-fill"]')).not.toBeNull();
-  expect(open.slice(1, 4).map(x => x.replace(' (folded)', ''))).toEqual(['Question', 'Choices', 'After an answer']); // what it asks first, under the ad's settings
+  expect(open.slice(0, 3).map(x => x.replace(' (folded)', ''))).toEqual(['Question', 'Choices', 'After an answer']); // what it asks first
+  expect(open.at(-1)).toBe('Ad settings (folded)'); // the ad's own, last
 });
 
 test('an empty project says so', () => {
@@ -1252,9 +1253,9 @@ describe('member scans, one per shape (final review)', () => {
   });
 });
 
-test("a layer's panel keeps the ad's settings, folded, one heading each", () => {
+test("a layer's panel keeps the ad's settings, folded, last, one heading each", () => {
   mount(three(), ['box-2']);
-  const ad = root.querySelector<HTMLDetailsElement>('.properties details.props')!;
+  const ad = [...root.querySelectorAll<HTMLDetailsElement>('.properties details.props')].at(-1)!;
   expect([ad.querySelector('summary')!.textContent!.trim(), ad.open]).toEqual(['Ad settings', false]);
   change('ad-click', 'https://shop.example/x');
   expect(store.state.clickThrough).toBe('https://shop.example/x');

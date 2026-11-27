@@ -46,8 +46,9 @@ function adFields(p: Project, on: PanelEvents): TemplateResult {
         <label class="field stack"><span>${w('Click-through')}</span>
           <input type="url" data-field="ad-click" placeholder="https://…" .value=${live(p.clickThrough ?? '')}
             @change=${(e: Event) => set(e, { clickThrough: text(e) }, p.clickThrough ?? '')}></label>
-        <label class="field stack"><span>${w('Text variables, one name = value per line')}</span>
-          <textarea data-field="ad-variables" rows="3" spellcheck="false" placeholder=${w('price = ¥980')}
+        <label class="field stack"><span>${w('Text variables')}</span>
+          <small class="props-hint">${w('One per line, as name = value; a name in braces in a text shows its value')}</small>
+          <textarea data-field="ad-variables" rows="3" spellcheck="false" placeholder=${w('e.g. price = ¥980')}
             .value=${Object.entries(p.variables ?? {}).map(([k, v]) => `${k} = ${v}`).join('\n')} @change=${variables}></textarea></label>
         ${on.answers === false ? nothing : html`
         <label class="field stack"><span>${w('Answer link')}</span>

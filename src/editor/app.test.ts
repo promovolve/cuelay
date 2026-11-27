@@ -2028,7 +2028,8 @@ describe('tags', () => {
         app.store.commit(p => p);
         $(`[data-layer="${q.id}"]`).click();
         await vi.waitFor(() => expect(root.querySelector('[data-field="qr-status"]')).not.toBeNull());
-        expect($('.properties').textContent).not.toContain('click-through'); // no "The code shows <tag>'s click-through"
+        expect($('.properties').textContent).not.toContain('The code shows'); // no "The code shows <tag>'s click-through"
+        expect($('[data-field="qr-fallback"]').textContent).toBe("Left empty, it opens the ad's click-through"); // the ad's, said
         expect(root.querySelector('.canvas')!.innerHTML).not.toContain('tag.example');
         expect(app.store.state.tags[0].clickThrough).toBe('https://tag.example/');
       });
