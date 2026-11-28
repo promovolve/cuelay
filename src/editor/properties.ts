@@ -3,12 +3,12 @@
 import { html, nothing, type TemplateResult } from 'lit-html';
 import { keyed } from 'lit-html/directives/keyed.js';
 import { live } from 'lit-html/directives/live.js';
-import { PRESETS, type BandLayout, type Box, type BoxStyle, type Content, type Corner, type Fallback, type Layer, type Placement, type Pin, type PlayerEvent, type TextStyle } from '../creative/creative';
+import { PRESETS, type Box, type BoxStyle, type Content, type Corner, type Fallback, type Layer, type Placement, type Pin, type PlayerEvent, type TextStyle } from '../creative/creative';
 import { CURATED } from '../fonts/catalogue';
 import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
-import { bandsOf, hasPlace } from '../creative/bands';
-import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, placeInBand, scanClash, setBox, setLayout, setMemberScan, setOrientation, setPlacement, updateEvent, updateLayer, withScheme } from './actions';
+import { bandsOf } from '../creative/bands';
+import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, updateEvent, updateLayer, withScheme } from './actions';
 import { follows, whereOf } from '../creative/orientation';
 import { KIND_NAMES, PLACE_NAMES, SHAPE_NAMES } from './canvas';
 import type { Ui } from './app';
@@ -32,7 +32,6 @@ const PRESET_NAMES = (): Record<(typeof PRESETS)[number], string> => ({
   none: w('none'), fade: w('fade'), 'slide-up': w('slide-up'), 'slide-down': w('slide-down'), 'slide-left': w('slide-left'), 'slide-right': w('slide-right'), pop: w('pop'),
 });
 const SAME = (): Options => PRESETS.map(x => [x, PRESET_NAMES()[x]] as const);
-const LAYOUTS = (): readonly (readonly [BandLayout, string])[] => [['vertical', w('Side full height')], ['horizontal', w('Bottom full width')], ['corner', w('Three pieces')]];
 const CORNERS = (): readonly (readonly [Corner, string])[] => [['top-left', w('Top left')], ['top-right', w('Top right')], ['bottom-left', w('Bottom left')], ['bottom-right', w('Bottom right')]];
 const FALLBACKS = (): readonly (readonly [Fallback, string])[] => [['showAnyway', w('Show layers anyway over the full video')], ['skip', w('Skip this part')]];
 
@@ -209,7 +208,6 @@ function eventFields(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResul
       ${e.type !== 'shrink' ? nothing : html`
         ${number('scale', w('Scale %'), Math.round(e.scale * 100), { min: 10, max: 90 }, n => set(x => (x.type === 'shrink' ? { ...x, scale: n / 100 } : x)))}
         ${select('corner', w('Corner'), e.corner, CORNERS(), v => set(x => (x.type === 'shrink' ? { ...x, corner: v as Corner } : x)))}
-        ${bound.some(l => l.band) ? select('layout', w('Squeezeback layout'), e.layout ?? 'vertical', LAYOUTS(), v => on.commit(q => setLayout(q, e.id, v as BandLayout))) : nothing}
         ${number('transition', w('Takes (s)'), e.transition ?? 0, { min: 0, max: 2, step: 0.1 }, n => set(x => {
           if (x.type !== 'shrink') return x;
           const { transition: _, ...rest } = x;
@@ -319,9 +317,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         <input type="url" data-field="click-url" placeholder=${p.clickThrough ?? w("The tag's click-through")} .value=${live(l.click?.url ?? '')} @change=${clickUrl}></label>
       ${qrNote(p, l, ui)}`) : nothing}
     ${c.kind === 'qr' ? memberScan(p, l, on) : nothing}
-    ${l.band ? html`<p class="props-hint">${l.band === 'corner' && placer?.type === 'shrink' && placer.layout !== 'corner'
-      ? w("Not shown with {event}'s layout: choose Three pieces to give it the corner", { event: eventName(placer) })
-      : w('Placed by {event}: it fills the space the video leaves', { event: placer ? eventName(placer) : w('its shrink') })}</p>` : html`
+    ${l.band ? html`<p class="props-hint">${w('Placed by {event}: it fills the space the video leaves', { event: placer ? eventName(placer) : w('its shrink') })}</p>` : html`
     ${section(w('Position'), html`
       <div class="pair">
         ${number('x', 'X', l.box.x, {}, n => box({ x: n }))}
@@ -336,18 +332,16 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
     ${section(w('Timing'), html`
       ${c.kind === 'marquee' ? nothing : select('timing', w('Shown'), l.inBand ? `band:${l.inBand}` : 'event' in t ? t.event : '',
         [['', w('Timeline')], ...p.creative.events.flatMap(e => [[e.id, eventLabel(e)] as const,
-          // a band cannot be in a band
-          // (one the layout leaves out is offered only to the layer already in it, so the select shows it)
-          ...(l.band ? [] : bandsOf(p.creative, e.id).filter(b => hasPlace(p.creative, b) || b.id === l.inBand).map(b => [`band:${b.id}`, w('In {band}', { band: b.name })] as const))])],
+          // Not offered: an L is one colour, placed on freely with its shrink. A layer an older ad put in a band
+          // is offered only that band, so the select shows where it is.
+          ...(l.band ? [] : bandsOf(p.creative, e.id).filter(b => b.id === l.inBand).map(b => [`band:${b.id}`, w('In {band}', { band: b.name })] as const))])],
         v => {
           const q = v.startsWith('band:') ? placeInBand(p, l.id, v.slice(5)) : bindLayer(p, l.id, v || null);
           const clash = scanClash(q); // a QR code with a member scan, now in a shape another scan's QR shows in
           if (clash) return clash;
           on.commit(() => q);
         })}
-      ${inBand ? html`<p class="props-hint">${hasPlace(p.creative, inBand)
-        ? w('Shown with {band}: revealed and clipped with it', { band: inBand.name })
-        : w("In {band}, which {event}'s layout leaves out: choose Three pieces to show it", { band: inBand.name, event: eventName(p.creative.events.find(e => 'event' in inBand.timing && e.id === inBand.timing.event)!) })}</p>` : nothing}
+      ${inBand ? html`<p class="props-hint">${w('Shown with {band}: revealed and clipped with it', { band: inBand.name })}</p>` : nothing}
       ${'event' in t ? nothing : html`
         <div class="pair">
           ${number('in', w('In (s)'), Math.round(t.in * 10) / 10, { min: 0, step: 0.1 }, n => (n >= t.out ? w('In must be before Out') : set(x => ({ ...x, timing: { in: n, out: t.out } }))))}

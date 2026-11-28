@@ -403,7 +403,7 @@ test('resize clamps to 8 px', () => {
   expect(box('box-1')).toMatchObject({ x: 20, y: 20, width: 8, height: 8 }); // the far corner stays put
 });
 
-test('preview sizes disable editing', () => {
+test('preview sizes disable editing, and a press there says why', () => {
   mount(project(), { frame: 'vertical', selection: ['box-1'] });
   expect(FRAME_SIZES.vertical).toMatchObject({ width: 360, height: 640 });
   expect([frame().style.width, frame().style.height]).toEqual(['360px', '640px']);
@@ -414,6 +414,7 @@ test('preview sizes disable editing', () => {
   click(310, 210);
   expect(store.version).toBe(0);
   expect(ui.selection).toEqual(['box-1']);
+  expect(ui.error).toBe('This size is for checking only. To move layers, set Preview back to Design.');
   // The stage is laid out by the pins, as the runtime does it.
   expect(host.querySelector<HTMLElement>('[data-layer="box-1"]')!.style.left).toBe('calc(20 * var(--u, 1px))');
   ui = { ...ui, frame: 'design' };
@@ -602,18 +603,23 @@ describe('player events at the playhead', () => {
     expect([ghosted(), label()]).toEqual([true, expect.stringMatching(/^Shown /)]);
   });
 
-  test('while shown, each band with a size is named on the canvas, selected or not', () => {
+  test('selected, the bands are one L outline: the outer edge and the video\'s, no cross between panels', () => {
     const made = addSqueezeback(project(), 5);
     if ('error' in made) throw new Error(made.error);
-    const names = () => [...host.querySelectorAll('.cuelay-band-name')].map(n => n.textContent);
     mount(made.project);
-    at(4);
-    expect(names()).toEqual([]);
+    at(6, { selection: made.layers });
+    expect([host.querySelectorAll('.cuelay-outline').length, host.querySelectorAll('.cuelay-outline[data-l]').length]).toEqual([1, 1]);
+    const { width, height } = made.project.creative.frame;
+    const v = { x: 0, y: 0, w: Math.round(width * 0.6), h: Math.round(height * 0.6) }; // 60%, top left
+    expect(host.querySelector('.cuelay-outline[data-l] path')!.getAttribute('d')).toMatch(new RegExp(`^M0 0h${width}v${height}h-${width}ZM0 0h${v.w}v${v.h}h-${v.w}Z$`));
+  });
+
+  test('the bands are one L: no band is named on the canvas', () => {
+    const made = addSqueezeback(project(), 5);
+    if ('error' in made) throw new Error(made.error);
+    mount(made.project);
     at(6);
-    expect(names()).toEqual(['Side band 3', 'Bottom band 4', 'Corner band 5']); // the fixture has two layers already
-    store.commit(q => setLayout(q, 'shrink-1', 'vertical'));
-    at(6);
-    expect(names()).toEqual(['Side band 3', 'Bottom band 4']);
+    expect(host.querySelectorAll('.cuelay-band-name')).toHaveLength(0);
   });
 
   test('a press inside a band picks the layer in it, and nothing in the corner band shows outside its layout', () => {
@@ -676,16 +682,14 @@ describe('player events at the playhead', () => {
     expect(ui.selection).not.toContain(corner);
   });
 
-  test('band names are drawn only on the design frame', () => {
+  test('the shrunk video\'s edge is drawn only on the design frame', () => {
     const made = addSqueezeback(project(), 5);
     if ('error' in made) throw new Error(made.error);
     mount(made.project);
     at(6);
-    expect(host.querySelectorAll('.cuelay-band-name').length).toBeGreaterThan(0);
     expect(host.querySelector('.cuelay-backdrop[data-shrunk]')).not.toBeNull();
     at(6, { frame: 'large' });
-    expect(host.querySelectorAll('.cuelay-band-name')).toHaveLength(0);
-    expect(host.querySelector('.cuelay-backdrop[data-shrunk]')).toBeNull(); // nor the shrunk video's dashed edge
+    expect(host.querySelector('.cuelay-backdrop[data-shrunk]')).toBeNull();
   });
 
   test('a layer in a hidden band is not on the canvas to press', () => {

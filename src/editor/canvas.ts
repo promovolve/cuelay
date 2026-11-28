@@ -400,15 +400,30 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     const r = eased && shrunk(size, scales.get(eased.id)!, eased.corner);
     for (const el of slide ? [video, slide] : [video]) Object.assign(el.style, r ? { left: `${r.x}px`, top: `${r.y}px`, width: `${r.width}px`, height: `${r.height}px` } : { left: '', top: '', width: '', height: '' });
     video.toggleAttribute('data-shrunk', !!r && editing()); // the edge is editing chrome, as the outlines are
+    // A squeezeback's bands, selected, are one L: one outline round it (its outer edge and the video's), not a cross of panels.
+    const ls = new Map<string, Layer[]>();
+    for (const l of selected) if (l.band && 'event' in l.timing) ls.set(l.timing.event, [...(ls.get(l.timing.event) ?? []), l]);
+    const lOutline = ([id, bands]: [string, Layer[]]) => {
+      const e = p.creative.events.find(x => x.id === id);
+      if (e?.type !== 'shrink') return nothing;
+      const x = Math.min(...bands.map(b => b.box.x)), y = Math.min(...bands.map(b => b.box.y));
+      const o = { x, y, w: Math.max(...bands.map(b => b.box.x + b.box.width)) - x, h: Math.max(...bands.map(b => b.box.y + b.box.height)) - y };
+      const v = shrunk(p.creative.frame, e.scale, e.corner);
+      const rect = (rx: number, ry: number, rw: number, rh: number) => `M${rx - o.x} ${ry - o.y}h${rw}v${rh}h${-rw}Z`;
+      return html`
+        <div class="cuelay-outline" data-l=${id} ?data-ghost=${bands.some(b => ghosts.has(b.id))} style="left:${o.x}px;top:${o.y}px;width:${o.w}px;height:${o.h}px">
+          <svg viewBox="0 0 ${o.w} ${o.h}"><path d=${rect(o.x, o.y, o.w, o.h) + rect(v.x, v.y, v.width, v.height)}></path></svg>
+          ${note(bands[0]) ? html`<span class="cuelay-when">${note(bands[0])}</span>` : nothing}
+        </div>`;
+    };
     render(html`
-      ${selected.map(l => html`
+      ${[...ls].map(lOutline)}
+      ${selected.filter(l => !(l.band && 'event' in l.timing)).map(l => html`
         <div class="cuelay-outline" data-selected=${l.id} ?data-ghost=${ghosts.has(l.id)} ?data-locked=${!!p.locked?.includes(l.id)}
           style="left:${l.box.x}px;top:${l.box.y}px;width:${l.box.width}px;height:${l.box.height}px">
           ${selected.length === 1 && pressable(l) && !l.band ? HANDLES.map(h => html`<i data-handle=${h}></i>`) : nothing}
           ${note(l) ? html`<span class="cuelay-when">${note(l)}</span>` : nothing}
         </div>`)}
-      ${!editing() ? nothing : p.creative.layers.filter(l => l.band && !p.hidden?.includes(l.id) && placed(l) && visible(l)).map(l => html`
-        <span class="cuelay-band-name" style="left:${l.box.x}px;top:${l.box.y}px">${l.name}</span>`)}
       ${guides.map(g => html`<div class="cuelay-guide" data-axis=${g.axis} data-at=${g.at} style="${g.axis === 'x' ? 'left' : 'top'}:${g.at}px"></div>`)}
       ${playing.length ? html`<div class="cuelay-player">${playing.map(e => html`<p>${playerNote(e)}</p>`)}</div>` : nothing}
       ${typed && words ? html`<textarea class="cuelay-text-edit" aria-label=${w('Text')} spellcheck="false" .value=${words.text}
@@ -447,6 +462,8 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
       try { frame.setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
       return;
     }
+    // Another size is for checking only: a press there says so, or the canvas just seems not to work.
+    if (!editing() && !o.ui().preview && e.button === 0) o.setUi({ error: w('This size is for checking only. To move layers, set Preview back to Design.') });
     if (!editing() || e.button !== 0 || gesture) return;
     const p = store.state;
     const ui = o.ui();

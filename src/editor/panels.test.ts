@@ -5,7 +5,7 @@ import { properties } from './properties';
 import '../qr/main'; // the encoder the editor installs in app.ts, for the QR panel
 import { qrFor } from '../qr/draw';
 import { plainSnapshot } from '../vast/fixtures';
-import { addEvent, addLayer, addSqueezeback, addTag, eventName, bindLayer, placeInBand, setLayout, setMemberScan, setOrientation, setPlacement, setReference, updateLayer } from './actions';
+import { addEvent, addLayer, addSqueezeback, addTag, eventName, bindLayer, placeInBand, setMemberScan, setOrientation, setPlacement, setReference, updateLayer } from './actions';
 import { mountApp } from './app';
 import { Store } from './store';
 import type { Ui } from './app';
@@ -245,7 +245,6 @@ test("a shrink's panels show the shrink and one colour for them all; locked-only
   expect(title()).toBe('Shrink 1 panels');
   expect(arrange()).toBe(0);
   expect(field('scale').value).toBe('60'); // the shrink's own fields
-  expect(field('layout').querySelector('[selected]')!.getAttribute('value')).toBe('corner'); // happy-dom's .value lags the property binding
   const colours = [...root.querySelectorAll<HTMLInputElement>('.properties input[type=color]')];
   expect(colours.map(c => [c.closest('label')!.textContent!.trim(), c.dataset.field, c.value])).toEqual([
     ['Colour', 'panels-fill', hex(p.creative.layers.find(l => l.id === 'box-2')!.style.fill)],
@@ -568,58 +567,31 @@ test("a squeezeback's panels are one row: it selects them, and hides and deletes
   expect(store.state.creative.layers.some(l => l.band)).toBe(false);
 });
 
-test('a shrink with bands offers the layout; one band shows the panels as one', () => {
+test('one band shows the panels as one', () => {
   const made = addSqueezeback(three(), 4);
   if ('error' in made) throw new Error(made.error);
   mount(made.project, [], made.id);
-  expect(options('layout')).toEqual(['Side full height', 'Bottom full width', 'Three pieces']);
-  expect(field('layout').querySelector('[selected]')!.getAttribute('value')).toBe('corner'); // happy-dom's .value lags the property binding
-  field('layout').value = 'horizontal';
-  field('layout').dispatchEvent(new Event('change', { bubbles: true }));
-  expect(store.state.creative.events.find(e => e.id === made.id)).toMatchObject({ layout: 'horizontal' });
   mount(made.project, [made.layers[0]]);
   expect($('.properties .props-title').textContent!.trim()).toBe(`${eventName(made.project.creative.events.find(e => e.id === made.id)!)} panels`);
-  expect([has('panels-fill'), has('panels-opacity'), has('layout'), has('x'), has('h'), has('radius')]).toEqual([true, true, true, false, false, false]);
+  expect([has('panels-fill'), has('panels-opacity'), has('layout'), has('x'), has('h'), has('radius')]).toEqual([true, true, false, false, false, false]); // no layout: a squeezeback is always three pieces
   field('panels-opacity').value = '80';
   field('panels-opacity').dispatchEvent(new Event('change', { bubbles: true }));
   expect(made.layers.map(id => layer(id).style.opacity)).toEqual([0.8, 0.8, 0.8]); // every panel, from one
   expect(store.version).toBe(1);
-  mount(withEvents(), [], 'shrink-3'); // no bands: no layout
-  expect(has('layout')).toBe(false);
 });
 
-test('Shown offers the bands; picking one puts the layer in it', () => {
+test('Shown offers no bands (an L is placed on freely with its shrink); a layer an older ad put in one shows that band', () => {
   const made = addSqueezeback(three(), 2);
   if ('error' in made) throw new Error(made.error);
   const id = made.project.creative.layers.find(l => !l.band)!.id;
   mount(made.project, [id]);
-  const names = made.layers.map(b => `In ${made.project.creative.layers.find(l => l.id === b)!.name}`);
-  expect(options('timing')).toEqual(expect.arrayContaining(names));
-  field('timing').value = `band:${made.layers[1]}`;
-  field('timing').dispatchEvent(new Event('change', { bubbles: true }));
-  expect(store.state.creative.layers.find(l => l.id === id)!.inBand).toBe(made.layers[1]);
+  expect(options('timing').filter(o => o.startsWith('In '))).toEqual([]);
+  const band = made.project.creative.layers.find(l => l.id === made.layers[1])!;
+  mount(placeInBand(made.project, id, band.id), [id]);
+  expect(options('timing').filter(o => o.startsWith('In '))).toEqual([`In ${band.name}`]);
+  expect($('.properties').textContent).toContain('revealed and clipped with it');
   mount(store.state, [made.layers[0]]);
   expect(has('timing')).toBe(false); // a band shows its shrink: it follows it, and is not put in a band
-});
-
-test('Shown offers only the bands the layout gives a place; a layer left in a placeless one says so', () => {
-  const made = addSqueezeback(three(), 2);
-  if ('error' in made) throw new Error(made.error);
-  const id = made.project.creative.layers.find(l => !l.band)!.id;
-  const corner = made.project.creative.layers.find(l => l.id === made.layers[2])!;
-  mount(made.project, [id]);
-  expect(options('timing')).toContain(`In ${corner.name}`);
-  const side = setLayout(made.project, made.id, 'vertical');
-  mount(side, [id]);
-  expect(options('timing').some(o => o.startsWith('In Corner band'))).toBe(false);
-  expect(options('timing').filter(o => o.startsWith('In '))).toHaveLength(2);
-  const inCorner = placeInBand(made.project, id, corner.id);
-  const left = setLayout(inCorner, made.id, 'vertical');
-  mount(left, [id]);
-  const name = eventName(left.creative.events.find(e => e.id === made.id)!);
-  expect(left.creative.layers.find(l => l.id === id)!.inBand).toBe(corner.id);
-  expect($('.properties').textContent).toContain(`In ${corner.name}, which ${name}'s layout leaves out: choose Three pieces to show it`);
-  expect($('.properties').textContent).not.toContain('revealed and clipped with it');
 });
 
 test('event properties: at, duration, scale, corner, fallback; an overlap is refused on the field', () => {
