@@ -258,7 +258,12 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   };
   const deleteSelection = (): void => {
     const { event, selection } = ui;
-    if (event !== undefined) store.commit(p => deleteEvent(p, event));
+    if (event !== undefined) {
+      // its layers stay, on the timeline where it showed them: shown, selected
+      const bound = store.state.creative.layers.filter(l => 'event' in l.timing && l.timing.event === event && !l.band).map(l => l.id);
+      store.commit(p => deleteEvent(p, event));
+      setUi({ selection: bound, event: undefined });
+    }
     else if (selection.length) store.commit(p => deleteLayers(p, selection));
   };
   const deselect = (): void => setUi({ selection: [], event: undefined });

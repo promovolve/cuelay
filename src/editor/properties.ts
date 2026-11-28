@@ -232,11 +232,14 @@ function eventPanel(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResult
     ${bands.length ? section(w('Bands'), html`
       ${color('panels-fill', w('Colour'), bands[0].style.fill ?? '', v => restyle(x => ({ ...x, fill: v })))}
       ${number('panels-opacity', w('Opacity %'), Math.round((bands[0].style.opacity ?? 1) * 100), { min: 0, max: 100 }, n => restyle(x => ({ ...x, opacity: n / 100 })))}`) : nothing}
-    ${e.type === 'scanned' ? nothing : section(w('If the player refuses'), select('fallback', w('Fallback'), e.fallback, FALLBACKS(), v => set(x => (x.type === 'scanned' ? x : { ...x, fallback: v as Fallback }))))}
+    ${e.type === 'scanned' ? nothing : section(w('If the player refuses'), select('fallback', w('Fallback'), e.fallback, FALLBACKS(), v => set(x => (x.type === 'scanned' ? x : { ...x, fallback: v as Fallback }))), true)}
     ${section(w('Layers shown with it'), bound.length
       ? html`<ul class="bound">${bound.map(l => html`<li>${l.name}</li>`)}</ul>`
-      : html`<p class="note">${w("None. Pick this event in a layer's Timing to show the layer with it.")}</p>`)}
-    <section class="props"><button data-action="delete-event" @click=${() => on.commit(q => deleteEvent(q, e.id))}>${w('Delete event')}</button></section>`;
+      : html`<p class="note">${w("None. Pick this event in a layer's Timing to show the layer with it.")}</p>`, true)}
+    <section class="props"><button data-action="delete-event" @click=${() => {
+      on.commit(q => deleteEvent(q, e.id));
+      if (bound.length) on.select(bound.map(l => l.id)); // they stay, on the timeline where it showed them: shown, selected
+    }}>${w('Delete event')}</button></section>`;
 }
 
 function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {

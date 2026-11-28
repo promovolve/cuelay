@@ -155,10 +155,10 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
       <button class="row-toggle" data-action=${action} aria-pressed=${String(on_)} aria-label=${aria} title=${title}
         @click=${(e: Event) => { e.stopPropagation(); on.commit(f); }}>${icon}</button>`;
     return html`
-      <li data-layer=${l.id} ?data-panels=${!!shrink} class=${grouped ? 'in-group' : ''} role="option" tabindex="0" draggable=${shrink ? 'false' : 'true'}
+      <li data-layer=${l.id} ?data-panels=${!!shrink} class=${grouped ? 'in-group' : ''} role="option" aria-label=${name} tabindex="0" draggable=${shrink ? 'false' : 'true'}
         aria-selected=${String(ids.every(id => ui.selection.includes(id)))} ?data-hidden=${hidden} ?data-locked=${locked} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
         ?data-other-shape=${!meets(where, viewer)}
-        @click=${r.click} @dblclick=${rename} @keydown=${r.key}>${r.body}${shapeBadge(where.orientation)}${placeBadge(where.placement)}
+        @click=${r.click} @dblclick=${rename} @keydown=${r.key}>${r.body}${shrink ? nothing : shapeBadge(where.orientation) /* a squeezeback is always landscape: the help says so */}${placeBadge(where.placement)}
         <span class="row-toggles">
           ${toggle('hide', hidden, hidden ? w('Show {name}', { name }) : w('Hide {name}', { name }), hidden ? w('Hidden: not in the ad. Show') : w('Hide: leave it out of the ad'), hidden ? EYE_OFF : EYE,
             all(toggleHidden, id => !!p.hidden?.includes(id), hidden))}

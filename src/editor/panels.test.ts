@@ -669,7 +669,7 @@ test('delete event', () => {
   expect(store.state.creative.events.map(e => e.id)).toEqual(['pause-2', 'shrink-3', 'extend-4']);
   expect(layer('box-2').timing).toEqual({ in: 4, out: 7 });
   expect(store.version).toBe(1);
-  expect($('.properties h2').textContent).toBe('Ad');
+  expect(ui.selection).toEqual(['box-2']); // the layer it showed stays, and is shown selected
 });
 
 test('timing select binds a layer to an event and back', () => {
@@ -1114,12 +1114,12 @@ describe('row drag', () => {
   });
 });
 
-test("a landscape-only squeezeback's row says so in the Layers panel, and greys out in the portrait view", () => {
+test("a squeezeback's row has no landscape badge (it always is: the help says so), and greys out in the portrait view", () => {
   const made = addSqueezeback(three(), 4);
   if ('error' in made) throw new Error(made.error);
   mount(made.project);
-  expect(rows()[0].querySelector('.shape-badge')?.getAttribute('title')).toBe('Landscape only');
-  expect(rows()[1].querySelector('.shape-badge')).toBeNull();
+  expect(rows()[0].querySelector('.shape-badge')).toBeNull();
+  expect(rows()[0].getAttribute('aria-label')).toBe(`${eventName(made.project.creative.events.find(e => e.id === made.id)!)} bands`); // its name alone, not its buttons'
   expect(rows()[0].hasAttribute('data-other-shape')).toBe(false);
   show({ frame: 'vertical' });
   expect(rows().map(r => r.hasAttribute('data-other-shape'))).toEqual([true, false, false, false]);
