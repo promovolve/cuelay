@@ -8,7 +8,7 @@ import { CURATED } from '../fonts/catalogue';
 import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
 import { bandsOf } from '../creative/bands';
-import { alignLayers, bindLayer, deleteEvent, distributeLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, updateEvent, updateLayer, withScheme } from './actions';
+import { alignLayers, bindLayer, deleteEvent, deleteLayers, distributeLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, updateEvent, updateLayer, withScheme } from './actions';
 import { follows, whereOf } from '../creative/orientation';
 import { KIND_NAMES, PLACE_NAMES, SHAPE_NAMES } from './canvas';
 import type { Ui } from './app';
@@ -222,10 +222,16 @@ function eventPanel(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResult
     if ('error' in r) return r.error;
     on.commit(() => r);
   };
-  const bound = p.creative.layers.filter(l => 'event' in l.timing && l.timing.event === e.id);
+  const bound = p.creative.layers.filter(l => 'event' in l.timing && l.timing.event === e.id && !l.band); // its bands are the event itself
+  const bands = p.creative.layers.filter(l => panelOf(l) === e.id);
+  const restyle = (f: (s: BoxStyle) => BoxStyle) => on.commit(q => q.creative.layers.filter(l => panelOf(l) === e.id)
+    .reduce((r, l) => updateLayer(r, l.id, x => ({ ...x, style: f(x.style) })), q));
   return html`
     <h2 class="props-title"><span>${eventName(e)}</span></h2>
     ${eventFields(p, e, on)}
+    ${bands.length ? section(w('Bands'), html`
+      ${color('panels-fill', w('Colour'), bands[0].style.fill ?? '', v => restyle(x => ({ ...x, fill: v })))}
+      ${number('panels-opacity', w('Opacity %'), Math.round((bands[0].style.opacity ?? 1) * 100), { min: 0, max: 100 }, n => restyle(x => ({ ...x, opacity: n / 100 })))}`) : nothing}
     ${e.type === 'scanned' ? nothing : section(w('If the player refuses'), select('fallback', w('Fallback'), e.fallback, FALLBACKS(), v => set(x => (x.type === 'scanned' ? x : { ...x, fallback: v as Fallback }))))}
     ${section(w('Layers shown with it'), bound.length
       ? html`<ul class="bound">${bound.map(l => html`<li>${l.name}</li>`)}</ul>`
@@ -373,6 +379,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
       ${l.click === undefined ? nothing : html`
         <label class="field stack"><span>${w('URL')}</span>
           <input type="url" data-field="click-url" placeholder=${w("The tag's click-through")} .value=${live(l.click?.url ?? '')} @change=${clickUrl}></label>`}`)}
+    <section class="props"><button data-action="delete-layer" @click=${() => on.commit(q => deleteLayers(q, [l.id]))}>${w('Delete')}</button></section>
     ${adSettings(p, on)}`;
 }
 
@@ -425,20 +432,9 @@ export function properties(p: Project, ui: Ui, events: PanelEvents): TemplateRes
   if (event) return html`${keyed(event.id, eventPanel(p, event, on))}`;
   const selected = p.creative.layers.filter(l => ui.selection.includes(l.id));
   if (!selected.length) return adPanel(p, on);
-  // A squeezeback's panels, one or all: the shrink's own fields and one colour and opacity for every panel,
-  // the corner a layout leaves out too (it has them when the layout brings it back).
+  // A squeezeback's bands are the squeezeback: the same panel as its timeline bar.
   const shrink = p.creative.events.find(e => e.id === panelOf(selected[0]));
-  if (shrink?.type === 'shrink' && selected.every(l => panelOf(l) === shrink.id)) {
-    const panels = (f: (s: BoxStyle) => BoxStyle) => on.commit(q => q.creative.layers.filter(l => panelOf(l) === shrink.id)
-      .reduce((r, l) => updateLayer(r, l.id, x => ({ ...x, style: f(x.style) })), q));
-    const s = selected[0].style;
-    return html`
-      <h2 class="props-title"><span>${w('{event} panels', { event: eventName(shrink) })}</span></h2>
-      ${eventFields(p, shrink, on)}
-      ${section(w('Panels'), html`
-        ${color('panels-fill', w('Colour'), s.fill ?? '', v => panels(x => ({ ...x, fill: v })))}
-        ${number('panels-opacity', w('Opacity %'), Math.round((s.opacity ?? 1) * 100), { min: 0, max: 100 }, n => panels(x => ({ ...x, opacity: n / 100 })))}`)}`;
-  }
+  if (shrink && selected.every(l => panelOf(l) === shrink.id)) return html`${keyed(shrink.id, eventPanel(p, shrink, on))}`;
   if (selected.length > 1) {
     const ids = selected.map(l => l.id);
     const group = wholeGroup(p, ids);
@@ -454,8 +450,8 @@ export function properties(p: Project, ui: Ui, events: PanelEvents): TemplateRes
         return e ? [eventName(e)] : [];
       }))];
       return html`${title}<p class="note" data-field="arrange-none">${selected.every(l => l.band)
-        ? w('These are the panels around the shrunk video: {shrinks} places them, so there is nothing to arrange. Select one panel to style it, or the shrink to change their layout.', { shrinks: shrinks.join(w(' and ')) || w('their shrink') })
-        : w('Locked layers and panels stay where they are, so there is nothing to arrange.')}</p>`;
+        ? w('These are the bands around the shrunk video: {shrinks} places them, so there is nothing to arrange. Select one band to style it, or the shrink to change their size or corner.', { shrinks: shrinks.join(w(' and ')) || w('their shrink') })
+        : w('Locked layers and bands stay where they are, so there is nothing to arrange.')}</p>`;
     }
     return html`
       ${title}

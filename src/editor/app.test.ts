@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import '../qr/main';
 import { AUTOSAVE_RETRY_MS, mountApp, type AppDeps } from './app';
-import { addLayer, addTag, setPlacement } from './actions';
+import { addLayer, addTag, setPlacement, toggleLocked } from './actions';
 import { tagClickThrough } from '../vast/tag';
 import { readZip } from '../export/zip-fixture';
 import type { Subset } from '../fonts/subset';
@@ -58,7 +58,7 @@ test('renders the shell', () => {
   }
   expect($<HTMLInputElement>('[data-field="name"]').value).toBe('Untitled');
   expect($('[data-field="reference-url"]')).not.toBeNull();
-  expect([...$<HTMLSelectElement>('[data-field="frame"]').options].map(o => o.value)).toEqual(['design', 'small', 'large', 'fullscreen', 'vertical']);
+  expect([...root.querySelectorAll<HTMLElement>('#menu-view [data-frame]')].map(o => o.dataset.frame)).toEqual(['design', 'small', 'large', 'fullscreen', 'vertical']);
   const playhead = $('[data-ruler]'); // the timeline's ruler is the playhead: no second slider in the toolbar
   expect([playhead.getAttribute('role'), playhead.getAttribute('aria-valuemin'), playhead.getAttribute('aria-valuemax')]).toEqual(['slider', '0', '30']);
   expect(root.querySelector('.toolbar input[type="range"]')).toBeNull();
@@ -67,22 +67,22 @@ test('renders the shell', () => {
   expect(app.ui()).toEqual({ selection: [], time: 0, frame: 'design' });
 });
 
-test('? lists the keyboard shortcuts, from its button or the ? key; a field keeps its ?', () => {
+test('Edit: undo, redo, duplicate, delete, deselect, each with its key at the right; no list of keys', () => {
   mount();
-  expect($('[data-menu="keys"]').getAttribute('aria-label')).toBe('Keyboard shortcuts');
-  const keys = [...root.querySelectorAll('#menu-keys .keys dt')].map(d => d.textContent);
-  expect(keys).toContain('?');
-  expect(keys.length).toBe(root.querySelectorAll('#menu-keys .keys dd').length);
-  const pop = $('#menu-keys');
-  let opened = 0;
-  pop.togglePopover = () => { opened++; return true; };
-  key('?');
-  expect(opened).toBe(1);
-  key('?', {}, $('[data-field="name"]')); // typing in the name
-  expect(opened).toBe(1);
+  expect($('[data-menu="edit"]').textContent!.trim()).toBe('Edit');
+  expect([...root.querySelectorAll<HTMLElement>('#menu-edit > button')].map(b => [b.dataset.action, b.querySelector('span')!.textContent, b.querySelector('kbd')!.textContent!.replace(/Ctrl\+/, '⌘')])).toEqual([
+    ['undo', 'Undo', '⌘Z'], ['redo', 'Redo', '⇧⌘Z'], ['duplicate', 'Duplicate', '⌘D'], ['delete', 'Delete', '⌫'], ['deselect', 'Deselect', 'Esc']]);
+  expect(root.querySelector('.keys')).toBeNull();
+  expect($<HTMLButtonElement>('#menu-edit [data-action="duplicate"]').disabled).toBe(true); // nothing selected
+  click('add-box');
+  click('duplicate');
+  expect(layers().map(l => l.id)).toEqual(['box-1', 'box-2']);
+  click('delete');
+  click('deselect');
+  expect([layers().map(l => l.id), app.ui().selection]).toEqual([['box-1'], []]);
 });
 
-test('the toolbar: menus for the file, the video and the export; one Add group; Save stays out, to show what is unsaved', () => {
+test('the toolbar: menus for the file (Save in it), the video and the export; one Add group; File shows what is unsaved', () => {
   mount();
   /** The popover a menu button opens, and the actions and fields in it. */
   const menu = (name: string) => {
@@ -90,13 +90,16 @@ test('the toolbar: menus for the file, the video and the export; one Add group; 
     expect(pop.hasAttribute('popover'), name).toBe(true);
     return [...pop.querySelectorAll<HTMLElement>('[data-action], [data-field]')].map(e => e.dataset.action ?? e.dataset.field);
   };
-  expect(menu('file')).toEqual(['new', 'open']);
+  expect(menu('file')).toEqual(['new', 'open', 'save']); // Save is part of File, with its key
   expect(menu('video')).toEqual(['reference-file', 'reference-url']);
   expect(menu('export')).toEqual(['base-url', 'export']);
-  expect($('[data-action="save"]').closest('[popover]')).toBeNull();
+  expect($('[data-action="save"] kbd').textContent).toMatch(/S$/);
+  expect($('[data-menu="file"]').className).toBe(''); // the menu wears the unsaved dot, as Save does
+  click('add-box');
+  expect($('[data-menu="file"]').className).toBe('dirty');
   expect($('[data-menu="video"]').textContent!.trim()).toBe('Video');
-  // Adding is one named menu: each kind with its icon and its name, a target big enough to hit
-  expect($('[data-menu="add"]').textContent!.trim()).toBe('Add');
+  // Adding is the Layers menu: each kind with its icon and its name, a target big enough to hit
+  expect($('[data-menu="add"]').textContent!.trim()).toBe('Layers');
   const add = $('#menu-add [role="group"][aria-label="Add a layer"]');
   expect([...add.querySelectorAll('button')].map(b => [b.dataset.action, b.getAttribute('aria-label'), b.textContent!.trim(), !!b.querySelector('svg')])).toEqual([
     ['add-text', 'Add text', 'Text', true], ['add-box', 'Add a box', 'Box', true], ['add-image', 'Add an image', 'Image', true],
@@ -119,7 +122,8 @@ test('an empty project asks for the reference video on the canvas', async () => 
   change('[data-field="start-reference-url"]', 'https://cdn.example/v.mp4');
   await vi.waitFor(() => expect(app.store.state.reference?.url).toBe('https://cdn.example/v.mp4'));
   expect(start()).toBeNull();
-  expect($('[data-menu="video"]').textContent!.trim()).toBe('Video: v.mp4');
+  expect($('[data-menu="video"]').textContent!.trim()).toBe('Video'); // a category: the file is inside
+  expect($('#menu-video [data-field="video-name"]').textContent).toBe('v.mp4');
   app.destroy(); root.remove();
   mount();
   click('add-box'); // something on the canvas: no longer empty
@@ -386,18 +390,18 @@ test('every toolbar control says what it is when hovered; the icon buttons are n
   mount();
   // The bar itself, not the menus' insides: those are words already.
   const controls = [...root.querySelectorAll<HTMLElement>('.toolbar button, .toolbar select, .toolbar label.check')].filter(c => !c.closest('[popover]'));
-  expect(controls.length).toBeGreaterThan(10);
+  expect(controls.length).toBeGreaterThan(6);
   for (const c of controls) expect([c.dataset.action ?? c.dataset.field ?? c.textContent, c.title]).not.toContainEqual('');
-  const icons = ['undo', 'redo', 'preview', 'restart-preview', 'preview-full-screen'].map(a => $(`.toolbar [data-action="${a}"]`));
+  const icons = ['preview'].map(a => $(`.toolbar [data-action="${a}"]`));
   for (const b of icons) {
     expect(b.querySelector('svg')).not.toBeNull();
     // an icon, not a word; Preview, the one a first-timer looks for, says its word too
     expect(b.textContent!.trim()).toBe(b.dataset.action === 'preview' ? 'Preview' : '');
     expect(b.getAttribute('aria-label')).toBeTruthy();
   }
-  expect(icons.map(b => b.getAttribute('aria-label'))).toEqual(['Undo', 'Redo', 'Preview', 'Preview from the start', 'Preview full screen']);
+  expect(icons.map(b => b.getAttribute('aria-label'))).toEqual(['Preview']);
   expect($('.toolbar [data-action="add-qr"]').title).toBe('Add a QR code: viewers scan it to open where a click would go');
-  expect($('.toolbar [data-action="undo"]').title).toMatch(/^Undo \((⌘|Ctrl\+)Z\)$/);
+  expect($('.toolbar [data-action="undo"] kbd').textContent).toMatch(/^(⌘|Ctrl\+)Z$/); // the key, at the item's right
   expect($('.toolbar [data-action="add-marquee"]').title).toBe('Add a marquee: text that scrolls across');
   expect($('.toolbar [data-action="save"] svg')).toBeNull(); // words where they carry meaning
 });
@@ -455,7 +459,6 @@ test('shortcuts', () => {
   const input = $<HTMLInputElement>('[data-field="name"]');
   for (const k of ['Delete', 'Backspace', 'ArrowLeft']) key(k, {}, input);
   key('z', { metaKey: true }, input);
-  key('ArrowLeft', {}, $('[data-field="frame"]'));
   expect(app.store.state).toBe(before); // ignored while a field has focus
 
   key('Delete');
@@ -675,10 +678,10 @@ describe('dropped files', () => {
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
     mount({ imageSize, probeVideo: async () => ({ width: 640, height: 360, duration: 20 }) });
-    change('[data-field="frame"]', 'small');
+    $('[data-frame=\"small\"]').click();
     drop([png()]);
     expect(await banner()).toBe('Switch the frame to Design to drop an image.');
-    change('[data-field="frame"]', 'design');
+    $('[data-frame=\"design\"]').click();
     change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
     await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
     click('preview');
@@ -724,9 +727,7 @@ test('warns before leaving with unsaved changes', () => {
 test('playhead and frame size are ui state, not undo steps', () => {
   mount();
   seek(12.5);
-  const frame = $<HTMLSelectElement>('[data-field="frame"]');
-  frame.value = 'vertical';
-  frame.dispatchEvent(new Event('change', { bubbles: true }));
+  $('[data-frame="vertical"]').click();
   expect(app.ui()).toMatchObject({ time: 12.5, frame: 'vertical' });
   expect(app.store.canUndo).toBe(false);
   expect(app.store.version).toBe(0);
@@ -814,9 +815,7 @@ test('the canvas is mounted in the centre column and follows the project and the
   key('z', { metaKey: true }); // undoes the drag, not the layer
   expect(layers()[0].box.x).toBe(b.x);
 
-  const frame = $<HTMLSelectElement>('[data-field="frame"]');
-  frame.value = 'small';
-  frame.dispatchEvent(new Event('change', { bubbles: true }));
+  $('[data-frame="small"]').click();
   expect($('.cuelay-frame').style.width).toBe('320px');
   app.destroy();
   expect(document.querySelector('.cuelay-frame')).toBeNull();
@@ -907,7 +906,7 @@ test('add card, add marquee, add event at the playhead; an overlapping event sho
   const kinds = () => [...document.querySelectorAll<HTMLElement>('[data-add-event]')].map(b => b.dataset.addEvent);
   expect(kinds()).toEqual([]); // the layers, until Player event is chosen
   click('add-event');
-  expect([kinds(), document.querySelector('[data-action="add-qr"]')]).toEqual([['shrink', 'pause', 'mute', 'fullscreen', 'extend', 'squeezeback'], null]);
+  expect([kinds(), document.querySelector('[data-action="add-qr"]')]).toEqual([['pause', 'mute', 'fullscreen', 'extend', 'squeezeback'], null]); // no plain shrink: a squeezeback is one
   $<HTMLElement>('#menu-add').dispatchEvent(Object.assign(new Event('toggle'), { newState: 'closed' })); // closed: the layers again
   expect(kinds()).toEqual([]);
   seek(4);
@@ -921,8 +920,8 @@ test('add card, add marquee, add event at the playhead; an overlapping event sho
   expect(app.store.state).toBe(before);
   expect($('[role="alert"]').textContent).toMatch(/Overlaps Pause 1 \(4\.0–7\.0 s\)/);
   expect($('[role="alert"]').parentElement).toBe($('.columns')); // floats over the work: nothing below it moves
-  addEvent('shrink');
-  expect(events().map(e => e.id)).toEqual(['pause-1', 'shrink-2']);
+  addEvent('mute');
+  expect(events().map(e => e.id)).toEqual(['pause-1', 'mute-2']);
   expect(app.ui().error).toBeUndefined();
 });
 
@@ -936,7 +935,7 @@ test('Squeezeback from the Player +: a shrink at the playhead with its three ban
   const before = app.store.state;
   addEvent('squeezeback');
   expect(app.store.state).toBe(before);
-  expect($('[role="alert"]').textContent).toMatch(/Overlaps Shrink 1/);
+  expect($('[role="alert"]').textContent).toMatch(/Overlaps Squeezeback 1/);
 });
 
 test('the timeline is resized by dragging its top edge, or with the arrow keys there', () => {
@@ -1039,15 +1038,15 @@ test('the preview plays in the frame size chosen, and changes with it while it p
   change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
   await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
   const size = () => { const f = $<HTMLElement>('.canvas .cuelay-preview'); return [f.style.width, f.style.height]; };
-  change('[data-field="frame"]', 'vertical');
+  $('[data-frame=\"vertical\"]').click();
   click('preview');
   expect(size()).toEqual(['360px', '640px']);
   seek(3);
-  change('[data-field="frame"]', 'small');
+  $('[data-frame=\"small\"]').click();
   expect(app.ui().preview).toBe(true);
   expect(size()).toEqual(['320px', '180px']);
   expect($<HTMLVideoElement>('.canvas .cuelay-preview video').currentTime).toBe(3); // from the playhead
-  change('[data-field="frame"]', 'design');
+  $('[data-frame=\"design\"]').click();
   expect(size()).toEqual(['640px', '360px']);
   click('preview');
   vi.restoreAllMocks();
@@ -1144,15 +1143,14 @@ test('the refusing-player switch reaches the preview, and the log shows what the
   change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
   await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
   addEvent('extend'); // asked for as soon as the ad starts
-  const refuse = $<HTMLInputElement>('[data-field="refuse"]');
-  refuse.checked = true;
-  refuse.dispatchEvent(new Event('change', { bubbles: true }));
+  const refuse = $('[data-field="refuse"]');
+  refuse.click();
+  expect(refuse.getAttribute('aria-checked')).toBe('true');
   click('preview');
   await vi.waitFor(() => expect($('.preview-log').textContent).toMatch(/Player refused Extend 1: its layers show anyway/));
   expect($('.preview-log').textContent).not.toMatch(/let the ad run/);
   click('preview');
-  refuse.checked = false;
-  refuse.dispatchEvent(new Event('change', { bubbles: true }));
+  refuse.click();
   click('preview');
   await vi.waitFor(() => expect($('.preview-log').textContent).toMatch(/Player let the ad run 5 s past the video/));
   expect($('.preview-log').textContent).not.toMatch(/refused/); // a new preview, a new log
@@ -1188,7 +1186,8 @@ test('a QR code turns on the member scan; Simulate a scan shows its reply; delet
   click('simulate-scan');
   await vi.waitFor(() => expect($('.preview-log').textContent).toMatch(/A shopper scanned: the reply shows for 3 s/));
   click('preview');
-  $<HTMLButtonElement>('.layers [data-action="delete"][aria-label^="Delete QR"]').click();
+  $<HTMLElement>('.layers [data-layer^="qr-"]').click();
+  click('delete-layer'); // the panel's 削除: the row has none
   expect(app.store.state.creative.events).toEqual([]);
   vi.restoreAllMocks();
 });
@@ -1572,14 +1571,14 @@ describe('tags', () => {
       };
       const note = () => root.querySelector('#menu-export .hidden-note')?.textContent!.replace(/\s+/g, ' ').trim();
       expect(note()).toBeUndefined();
-      $('.layers [data-layer="text-1"] [data-action="lock"]').click();
+      app.store.commit(q => toggleLocked(q, 'text-1')); // a lock a file came with
       $('.layers [data-layer="box-2"] [data-action="hide"]').click();
-      expect(note()).toBe('1 hidden layer won’t be in the ad: Box 2');
+      expect(note()).toBe('1 hidden layer won’t be in the ad: Box 1');
       const html = await overlay();
       expect(html).not.toContain('"box-2"');
       expect(html).toContain('"text-1"');
       $('.layers [data-layer="text-1"] [data-action="hide"]').click();
-      expect(note()).toBe('2 hidden layers won’t be in the ad: Text 1, Box 2');
+      expect(note()).toBe('2 hidden layers won’t be in the ad: Text 1, Box 1');
     });
 
     test('export is off with neither video nor tags', () => {
@@ -2475,7 +2474,7 @@ test('the place switch dims what is for the other place, marks it, and starts th
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
   mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }) });
-  expect([...$<HTMLSelectElement>('[data-field="place"]').options].map(o => [o.value, o.textContent])).toEqual([['', 'Screens and web'], ['screen', 'Screen'], ['web', 'Web']]);
+  expect([...root.querySelectorAll<HTMLElement>('#menu-view [data-place]')].map(o => [o.dataset.place, o.textContent!.trim()])).toEqual([['', '✓Screens and web'], ['screen', 'Screen'], ['web', 'Web']]);
   click('add-box');
   click('add-text');
   app.store.commit(p => { const a = setPlacement(p, 'box-1', 'web'); if ('error' in a) throw new Error(a.error); const b = setPlacement(a, 'text-2', 'screen'); if ('error' in b) throw new Error(b.error); return b; });
@@ -2486,12 +2485,12 @@ test('the place switch dims what is for the other place, marks it, and starts th
   expect([$('[data-layer="box-1"] .shape-badge').title, $('[data-row="text-2"] .shape-badge').title]).toEqual(['Web only', 'Screens only']);
   change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
   await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
-  change('[data-field="place"]', 'screen');
+  $('[data-place=\"screen\"]').click();
   expect([rows(), tl()]).toEqual([[true, false], [true, false]]);
   click('preview');
   await vi.waitFor(() => expect($('.canvas .cuelay-preview [data-layer="text-2"]')).not.toBeNull());
   expect($('.canvas .cuelay-preview [data-layer="box-1"]')).toBeNull();
-  change('[data-field="place"]', 'web');
+  $('[data-place=\"web\"]').click();
   expect([rows(), tl()]).toEqual([[false, true], [false, true]]);
   await vi.waitFor(() => expect($('.canvas .cuelay-preview [data-layer="box-1"]')).not.toBeNull());
   expect($('.canvas .cuelay-preview [data-layer="text-2"]')).toBeNull();
@@ -2499,27 +2498,34 @@ test('the place switch dims what is for the other place, marks it, and starts th
 });
 
 test("a host's words replace the editor's English, and a mount without them is English again", () => {
-  mount({ words: { Save: '保存', 'Undo ({key})': '元に戻す ({key})' } });
-  expect($('[data-action="save"]').textContent).toBe('保存');
-  expect($('[data-action="undo"]').title).toMatch(/^元に戻す \(.+Z\)$/); // the shortcut is filled in, not translated
-  expect($('[data-action="redo"]').getAttribute('aria-label')).toBe('Redo'); // a word the host left out stays English
+  mount({ words: { Save: '保存', 'Shift-click two or more layers, then group them ({key})': 'Shiftで2つ以上選んでグループに ({key})' } });
+  expect($('[data-action="save"] span').textContent).toBe('保存');
+  expect($('[data-action="group"]').title).toMatch(/^Shiftで2つ以上選んでグループに \(.+G\)$/); // the shortcut is filled in, not translated
+  expect($('[data-action="redo"] span').textContent).toBe('Redo'); // a word the host left out stays English
   app.destroy();
   root.remove();
   mount();
-  expect($('[data-action="save"]').textContent).toBe('Save');
+  expect($('[data-action="save"] span').textContent).toBe('Save');
 });
 
-test('the preview menus sit with the preview, after a visible word; Group shows once there are two layers, saying how to pick them', () => {
+test('the menu bar in a Mac\'s order; View checks the size and place; Group is in Layers with its key', () => {
   mount();
-  const group = $('.toolbar [data-action="preview"]').closest('.group')!;
-  expect(group.querySelector('.lead')!.textContent).toBe('Preview:');
-  expect([...group.querySelectorAll('select')].map(s => s.dataset.field)).toEqual(['frame', 'place']);
-  expect(root.querySelector('[data-action="group"]')).toBeNull(); // nothing to group yet
+  // The menu bar, in a Mac's order: File, Edit, View, then the editor's own
+  expect([...root.querySelectorAll<HTMLElement>('.toolbar [data-menu]')].map(m => m.dataset.menu)).toEqual(['file', 'edit', 'view', 'add', 'video', 'export']);
+  const view = $('#menu-view'); // the size and the place chosen with a ✓, zoom and playing with their keys
+  expect(view.querySelector('[aria-checked="true"][data-frame]')!.textContent!.trim()).toMatch(/^✓Design \d+×\d+$/);
+  expect([...view.querySelectorAll<HTMLElement>('[data-action]')].map(b => b.dataset.action)).toEqual(['zoom-in', 'zoom-out', 'zoom-100', 'zoom-fit', 'restart-preview', 'preview-full-screen']);
+  // Group is in the Layers menu, with its key: off until two are picked, saying how
+  expect($('#menu-add [data-action="group"]').hasAttribute('disabled')).toBe(true);
+  expect($('[data-action="group"]').title).toMatch(/^Shift-click two or more layers/);
   click('add-box');
-  expect(root.querySelector('[data-action="group"]')).toBeNull();
   click('add-box');
-  expect($('[data-action="group"]').hasAttribute('disabled')).toBe(true);
-  expect($('[data-field="group-hint"]').textContent).toBe('Shift-click to pick two or more');
+  $('.layers [data-layer="box-1"]').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+  click('group');
+  expect(app.store.state.groups.map(g => g.layers)).toEqual([['box-1', 'box-2']]);
+  click('group'); // grouped already: refused, said
+  expect(app.store.state.groups).toHaveLength(1);
+  expect(app.ui().error).toMatch(/groups don't nest/);
 });
 
 test('autosave: a moment after the last edit, once for a burst, and at once when the page is hidden; off unless asked', async () => {

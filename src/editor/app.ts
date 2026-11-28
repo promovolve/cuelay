@@ -13,16 +13,16 @@ import { clickUrl } from '../runtime/qr';
 import { assetProblem, cleanProject, cleanSvg } from '../project/assets';
 import { emptyProject, MAX_SLIDES, parseProject, serializeProject, SLIDE_FRAMES, type Project, type ReferenceVideo, type Slides } from '../project/project';
 import { trustReport, type TrustReport } from '../project/trust';
-import type { Content, Creative, Placement, PlayerEvent } from '../creative/creative';
+import type { Content, Creative, Layer, Placement, PlayerEvent } from '../creative/creative';
 import { FetchError, snapshot as takeSnapshot, type Snapshot } from '../vast/snapshot';
 import { tagAdParameters } from '../vast/write';
 import { adParameters } from '../project/ad';
-import { addAsset, addEvent, addLayer, addSqueezeback, addTag, deleteEvent, deleteLayers, duplicateLayers, moveLayers, refit, setBaseUrl, setBox, setReference, shippedCreative, updateLayer, updateTag } from './actions';
+import { addAsset, addEvent, addLayer, addSqueezeback, addTag, deleteEvent, deleteLayers, duplicateLayers, eventName, moveLayers, refit, setBaseUrl, setBox, setReference, shippedCreative, updateLayer, updateTag } from './actions';
 import { FRAME_SIZES, MOD, mountCanvas, shownCreative } from './canvas';
-import { BOX, FULL_SCREEN, IMAGE, MARQUEE, QR, PLAY, QUESTION, REDO, RESTART, STOP, TEXT, UNDO } from './icons';
+import { BOX, FULL_SCREEN, IMAGE, MARQUEE, QR, PLAY, QUESTION, RESTART, STOP, TEXT } from './icons';
 import { mountDrop } from './drop';
 import * as files from './files';
-import { groupLayers, pressSelection, ungroup } from './groups';
+import { groupLayers, panelOf, pressSelection, ungroup } from './groups';
 import { fileHash, knownFiles } from './known';
 import { layersPanel, type PanelEvents } from './layers-panel';
 import { mountPreview } from './preview';
@@ -41,7 +41,7 @@ export type FrameSize = 'design' | 'small' | 'large' | 'fullscreen' | 'vertical'
  * selected, or an event is, or a tag is, never two of them.
  */
 /** `thanks`: the selected card shows its thank-you on the canvas (until the selection changes). */
-export type Ui = { selection: string[]; time: number; frame: FrameSize; place?: Placement; event?: string; tag?: string; preview?: boolean; error?: string; thanks?: boolean };
+export type Ui = { selection: string[]; time: number; frame: FrameSize; place?: Placement; event?: string; tag?: string; preview?: boolean; error?: string; hint?: string; thanks?: boolean };
 /** Stand-ins for the browser's dialogs and video element, for tests. */
 /** A host's note under a direct export: a line, or a count with what it counts, each taking you to its layer
  *  (no layer: the ad's name). */
@@ -224,30 +224,16 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   };
   /** In the Export menu: the hidden layers, by name, so a layer hidden and forgotten is not shipped without it being said. */
   const hiddenNote = (p: Project, inline = false) => {
-    const names = p.creative.layers.filter(l => p.hidden?.includes(l.id)).map(l => l.name);
+    // a squeezeback's bands by the one name their row has
+    const named = (l: Layer): string => {
+      const e = p.creative.events.find(x => x.id === panelOf(l));
+      return e ? w('{event} bands', { event: eventName(e) }) : l.name;
+    };
+    const names = [...new Set(p.creative.layers.filter(l => p.hidden?.includes(l.id)).map(named))];
     if (!names.length) return nothing;
     const list = names.join(w(', '));
     const text = names.length === 1 ? w('1 hidden layer won’t be in the ad: {names}', { names: list }) : w('{n} hidden layers won’t be in the ad: {names}', { n: names.length, names: list });
     return inline ? html`<span class="hint hidden-note">${text}</span>` : html`<p class="menu-note hidden-note">${text}</p>`;
-  };
-  /** What the keys do, for the ? list: each pair is the keys, then what they do. */
-  const shortcuts = (): [string, string][] => {
-    const alt = MOD === '⌘' ? '⌥' : 'Alt+';
-    return [
-      [`${MOD}S`, w('Save')],
-      [`${MOD}Z`, w('Undo')],
-      [`⇧${MOD}Z`, w('Redo')],
-      [`${MOD}D`, w('Duplicate the selected layers')],
-      [`${MOD}G`, w('Group the selected layers')],
-      [`⇧${MOD}G`, w('Ungroup')],
-      ['Delete', w('Delete the selected layers')],
-      ['← ↑ → ↓', w('Move 1 px (with ⇧, 10 px)')],
-      [`${alt}↑ ↓`, w('Move up or down in the layer list')],
-      [`${MOD}+  ${MOD}−`, w('Zoom in, zoom out')],
-      [`${MOD}1  ${MOD}0`, w('Zoom to 100%, to fit')],
-      ['Esc', w('Deselect')],
-      ['?', w('Show this list')],
-    ];
   };
   /** A toolbar button and the popover it opens under itself (light-dismissed). A button pressed inside closes it. */
   /** A popover menu's body, opened under its button and shut by a pick. */
@@ -262,6 +248,33 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       @click=${(e: Event) => { if ((e.target as Element).closest('button:not([data-keep])')) (e.currentTarget as HTMLElement & { hidePopover?: () => void }).hidePopover?.(); }}>
       ${body}
     </div>`;
+  const saveButton = (label: TemplateResult) => html`
+    <button data-action="save" class=${dirty() ? 'dirty' : ''} ?disabled=${rendering} title=${dirty() ? w('Save: there are unsaved changes') : w('Save the project file')} @click=${run(save)}>${label}</button>`;
+  /** The keys' and the menus' actions on the selection, one of each: each key is shown beside its menu item. */
+  const duplicateSelection = (): void => {
+    const made = duplicateLayers(store.state, ui.selection);
+    store.commit(() => made.project);
+    setUi({ selection: made.ids });
+  };
+  const deleteSelection = (): void => {
+    const { event, selection } = ui;
+    if (event !== undefined) store.commit(p => deleteEvent(p, event));
+    else if (selection.length) store.commit(p => deleteLayers(p, selection));
+  };
+  const deselect = (): void => setUi({ selection: [], event: undefined });
+  /** Every group the selection touches, in one step. The layers stay where they are. */
+  const touchedGroups = () => store.state.groups.filter(g => g.layers.some(l => ui.selection.includes(l)));
+  const ungroupSelection = (): void => {
+    const touched = touchedGroups();
+    if (touched.length) store.commit(p => touched.reduce((q, g) => ungroup(q, g.id), p));
+  };
+  /** ⌘G and the Layers menu's Group: the selection as one group, selected. */
+  const groupSelection = (): void => {
+    const made = groupLayers(store.state, ui.selection);
+    if ('error' in made) return setUi({ error: made.error });
+    store.commit(() => made.project);
+    setUi({ selection: pressSelection(made.project, made.project.groups.find(g => g.id === made.id)!.layers[0]) });
+  };
   const menu = (name: string, label: string | TemplateResult, title: string, body: TemplateResult, aria?: string) => html`
     <button data-menu=${name} popovertarget="menu-${name}" aria-haspopup="true" aria-label=${aria ?? nothing} title=${title}>${label}</button>
     ${menuBody(name, body)}`;
@@ -512,12 +525,18 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       const made = addSqueezeback(store.state, ui.time);
       if ('error' in made) return setUi({ error: made.error });
       store.commit(() => made.project);
-      return setUi({ selection: made.layers });
+      return setUi({ selection: made.layers, time: settled(made.id) });
     }
     const made = addEvent(store.state, type, ui.time);
     if ('error' in made) return setUi({ error: made.error });
     store.commit(() => made.project);
-    setUi({ event: made.id });
+    setUi({ event: made.id, time: settled(made.id) });
+  }
+  /** Where a just-added event shows: a shrink once its transition is done (its start shows the full video), else its start. */
+  function settled(id: string): number {
+    const e = store.state.creative.events.find(x => x.id === id);
+    if (!e || !('at' in e)) return ui.time;
+    return e.type === 'shrink' ? Math.min(e.at + (e.transition ?? 0), e.at + e.duration) : e.at;
   }
 
   /** An image from the file dialog, as an asset named by its content: the same image twice is one asset. */
@@ -737,11 +756,6 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     if (e.target instanceof Element && e.target.closest('input:not([readonly]), select, textarea')) return;
     const mod = e.metaKey || e.ctrlKey;
     const k = e.key.toLowerCase();
-    if (e.key === '?' && !mod) {
-      e.preventDefault();
-      root.querySelector<HTMLElement & { togglePopover?: () => void }>('#menu-keys')?.togglePopover?.();
-      return;
-    }
     if (mod && k === 'z') {
       e.preventDefault();
       if (e.shiftKey) store.redo(); else store.undo();
@@ -757,37 +771,25 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     // Escape in an open menu closes the menu only (the browser does that after this listener), not the selection too.
     const menuOpen = (): boolean => { try { return !!root.querySelector(':popover-open'); } catch { return false; } };
     if (e.key === 'Escape' && (ui.selection.length || ui.event !== undefined) && !menuOpen()) {
-      setUi({ selection: [], event: undefined });
+      deselect();
       return;
     }
-    const event = ui.event;
-    if (event !== undefined && !mod && (e.key === 'Delete' || e.key === 'Backspace')) {
+    if (ui.event !== undefined && !mod && (e.key === 'Delete' || e.key === 'Backspace')) {
       e.preventDefault();
-      store.commit(p => deleteEvent(p, event));
+      deleteSelection();
       return;
     }
     const ids = ui.selection;
     if (!ids.length) return;
     if (mod && k === 'g') {
       e.preventDefault(); // the browser's "find next"
-      if (e.shiftKey) {
-        // Every group the selection touches, in one step. The layers stay where they are.
-        const touched = store.state.groups.filter(g => g.layers.some(l => ids.includes(l)));
-        if (touched.length) store.commit(p => touched.reduce((q, g) => ungroup(q, g.id), p));
-        return;
-      }
-      const made = groupLayers(store.state, ids);
-      if ('error' in made) return setUi({ error: made.error });
-      store.commit(() => made.project);
-      setUi({ selection: pressSelection(made.project, made.project.groups.find(g => g.id === made.id)!.layers[0]) });
+      if (e.shiftKey) ungroupSelection(); else groupSelection();
     } else if (mod && k === 'd') {
       e.preventDefault(); // the browser's bookmark shortcut
-      const made = duplicateLayers(store.state, ids);
-      store.commit(() => made.project);
-      setUi({ selection: made.ids });
+      duplicateSelection();
     } else if (!mod && (e.key === 'Delete' || e.key === 'Backspace')) {
       e.preventDefault();
-      store.commit(p => deleteLayers(p, ids));
+      deleteSelection();
     } else if (!mod && e.key in ARROWS) {
       e.preventDefault(); // or the page scrolls
       const [dx, dy] = ARROWS[e.key].map(d => d * (e.shiftKey ? 10 : 1));
@@ -903,22 +905,43 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
         <input class="name" data-field="name" aria-label=${w('Project name')} .value=${p.name}
           @change=${(e: Event) => store.commit(q => ({ ...q, name: value(e).trim() || w('Untitled') }))}>
         <div class="group">
-          ${deps.fileMenu === false ? nothing : menu('file', 'File', 'New or open a project', html`
-            <button data-action="new" @click=${newProject}>New</button>
-            <button data-action="open" @click=${run(open)}>Open…</button>`)}
-          <button data-action="save" class=${dirty() ? 'dirty' : ''} ?disabled=${rendering} title=${dirty() ? w('Save: there are unsaved changes') : w('Save the project file')} @click=${run(save)}>${w('Save')}</button>
+          ${deps.fileMenu === false
+            // a host keeps its own files: Save alone, which it may hide (⌘S still runs it)
+            ? saveButton(html`${w('Save')}`)
+            : html`<button data-menu="file" popovertarget="menu-file" aria-haspopup="true" class=${dirty() ? 'dirty' : ''} title=${dirty() ? w('Save: there are unsaved changes') : 'New, open or save a project'}>File</button>
+              ${menuBody('file', html`
+                <button data-action="new" @click=${newProject}>New</button>
+                <button data-action="open" @click=${run(open)}>Open…</button>
+                ${saveButton(html`<span>${w('Save')}</span><kbd>${MOD}S</kbd>`)}`)}`}
         </div>
-        <div class="group icons">
-          <button data-action="undo" aria-label=${w('Undo')} title=${w('Undo ({key})', { key: `${MOD}Z` })} ?disabled=${!store.canUndo} @click=${() => store.undo()}>${UNDO}</button>
-          <button data-action="redo" aria-label=${w('Redo')} title=${w('Redo ({key})', { key: `⇧${MOD}Z` })} ?disabled=${!store.canRedo} @click=${() => store.redo()}>${REDO}</button>
-        </div>
-        <div class="group">
-          ${menu('keys', '?', w('Keyboard shortcuts ({key})', { key: '?' }), html`
-            <p class="menu-note">${w('Keyboard shortcuts')}</p>
-            <dl class="keys">${shortcuts().map(([key, does]) => html`<dt><kbd>${key}</kbd></dt><dd>${does}</dd>`)}</dl>`, w('Keyboard shortcuts'))}
-        </div>
-        <div class="group">
-          ${menu('add', w('Add'), w('Add'), addingEvent ? html`
+        <div class="group menubar">
+          <!-- Like a Mac's menu bar: each menu one category, holding the functions of that kind -->
+          ${menu('edit', w('Edit'), w('Edit'), html`
+            <button data-action="undo" ?disabled=${!store.canUndo} @click=${() => store.undo()}><span>${w('Undo')}</span><kbd>${MOD}Z</kbd></button>
+            <button data-action="redo" ?disabled=${!store.canRedo} @click=${() => store.redo()}><span>${w('Redo')}</span><kbd>⇧${MOD}Z</kbd></button>
+            <hr>
+            <button data-action="duplicate" ?disabled=${!ui.selection.length} @click=${duplicateSelection}><span>${w('Duplicate')}</span><kbd>${MOD}D</kbd></button>
+            <button data-action="delete" ?disabled=${!ui.selection.length && ui.event === undefined} @click=${deleteSelection}><span>${w('Delete')}</span><kbd>⌫</kbd></button>
+            <button data-action="deselect" ?disabled=${!ui.selection.length && ui.event === undefined} @click=${deselect}><span>${w('Deselect')}</span><kbd>Esc</kbd></button>`)}
+          ${menu('view', w('View'), w('View'), html`
+            ${([['design', w('Design {size}', { size: `${p.creative.frame.width}×${p.creative.frame.height}` })], ...Object.entries(FRAME_SIZES).map(([k, f]) => [k, `${f.label} ${f.width}×${f.height}`])] as [FrameSize, string][]).map(([k, label]) => html`
+              <button role="menuitemradio" aria-checked=${ui.frame === k} data-frame=${k} title=${w('See the design in a player of another size')} @click=${() => { setUi({ frame: k }); seekPreview(true); }}><span class="check">${ui.frame === k ? '✓' : ''}</span><span>${label}</span></button>`)}
+            <hr>
+            ${([[undefined, w('Screens and web')], ['screen', w('Screen')], ['web', w('Web')]] as [Placement | undefined, string][]).map(([v, label]) => html`
+              <button role="menuitemradio" aria-checked=${ui.place === v} data-place=${v ?? ''} title=${w('See the ad on a store screen or on the web; Preview plays as the web unless Screen is chosen')} @click=${() => { setUi({ place: v }); seekPreview(true); }}><span class="check">${ui.place === v ? '✓' : ''}</span><span>${label}</span></button>`)}
+            <hr>
+            <button data-action="zoom-in" @click=${() => canvas?.zoom('in')}><span class="check"></span><span>${w('Zoom in')}</span><kbd>${MOD}+</kbd></button>
+            <button data-action="zoom-out" @click=${() => canvas?.zoom('out')}><span class="check"></span><span>${w('Zoom out')}</span><kbd>${MOD}−</kbd></button>
+            <button data-action="zoom-100" @click=${() => canvas?.zoom(1)}><span class="check"></span><span>${w('Zoom to 100%')}</span><kbd>${MOD}1</kbd></button>
+            <button data-action="zoom-fit" @click=${() => canvas?.zoom('fit')}><span class="check"></span><span>${w('Zoom to fit')}</span><kbd>${MOD}0</kbd></button>
+            <hr>
+            <button data-action="restart-preview" ?disabled=${noVideo || rendering} title=${noVideo ? w('Set a reference video to preview') : w('Preview from the start of the video')}
+              @click=${fresh(restartPreview)}><span class="check"></span><span>${w('Preview from the start')}</span></button>
+            <button data-action="preview-full-screen" ?disabled=${noVideo || rendering} title=${noVideo ? w('Set a reference video to preview') : w('Preview on the whole screen (Esc to leave)')}
+              @click=${fresh(fullScreenPreview)}><span class="check"></span><span>${w('Preview full screen')}</span></button>
+            ${deps.devTools === false ? nothing : html`<button role="menuitemcheckbox" aria-checked=${refusing} data-field="refuse" title=${w("Preview with a player that refuses every request (pause, shrink, …), to check each event's fallback")}
+              @click=${() => { refusing = !refusing; preview?.refuse(refusing); draw(); }}><span class="check">${refusing ? '✓' : ''}</span><span>${w('Refusing player')}</span></button>`}`)}
+          ${menu('add', w('Layers'), w('Add a layer'), addingEvent ? html`
             <div class="event-list" role="group" aria-label=${w('Player event')}>${EVENT_TYPES().map(([v, text]) => html`
               <button data-add-event=${v} @click=${() => { addingEvent = false; addPlayerEvent(v); }}><span>${text}</span><small>${EVENT_HINTS()[v]}</small></button>`)}</div>` : html`
             <div class="add-list" role="group" aria-label=${w('Add a layer')}>
@@ -929,10 +952,11 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
               <button data-action="add-marquee" aria-label=${w('Add a marquee')} title=${w('Add a marquee: text that scrolls across')} @click=${() => add('marquee')}>${MARQUEE}<span>${w('Marquee')}</span></button>
               <button data-action="add-qr" aria-label=${w('Add a QR code')} title=${w('Add a QR code: viewers scan it to open where a click would go')} @click=${() => add('qr')}>${QR}<span>${w('QR code')}</span></button>
             </div>
-            <button data-action="add-event" data-keep title=${w('Add a Player event at the playhead')} @click=${() => { addingEvent = true; draw(); }}>${w('Player event')} ›</button>`)}
-        </div>
-        <div class="group">
-          ${menu('video', r ? html`<span class="clip">${w('Video: {name}', { name: r.name })}</span>` : w('Video'), (r ? r.name + '\n' : '') + w('The reference video: the ad’s video, to place the overlay on and preview with'), html`
+            <button data-action="add-event" data-keep title=${w('Add a Player event at the playhead')} @click=${() => { addingEvent = true; draw(); }}>${w('Player event')} ›</button>
+            <button data-action="group" ?disabled=${ui.selection.length < 2} title=${w('Shift-click two or more layers, then group them ({key})', { key: `${MOD}G` })} @click=${groupSelection}><span>${w('Group')}</span><kbd>${MOD}G</kbd></button>
+            <button data-action="ungroup" ?disabled=${!touchedGroups().length} @click=${ungroupSelection}><span>${w('Ungroup')}</span><kbd>⇧${MOD}G</kbd></button>`)}
+          ${menu('video', w('Video'), (r ? r.name + '\n' : '') + w('The reference video: the ad’s video, to place the overlay on and preview with'), html`
+            ${r ? html`<p class="menu-note" data-field="video-name"><b>${r.name}</b></p>` : nothing}
             <p class="menu-note">${w("The ad's video, to place the overlay on and preview with.")}</p>
             ${p.slides ? html`<p class="menu-note">${w('This one is made from the slides.')}</p>` : html`<button data-action="reference-file" @click=${run(referenceFile)}>${w('Pick a video file…')}</button>`}
             ${offerSlides ? makeSlides('make-slides') : nothing}
@@ -945,25 +969,6 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
           <button data-action="preview" class=${ui.preview ? 'primary' : ''} aria-label=${ui.preview ? w('Stop preview') : w('Preview')} ?disabled=${noVideo || rendering}
             title=${noVideo ? w('Set a reference video to preview') : ui.preview ? w('Stop the preview') : w('Play the ad as a player would, from the playhead')}
             @click=${fresh(togglePreview)}>${ui.preview ? STOP : PLAY}<span class="label">${ui.preview ? w('Stop preview') : w('Preview')}</span></button>
-          <button data-action="restart-preview" aria-label=${w('Preview from the start')} ?disabled=${noVideo || rendering}
-            title=${noVideo ? w('Set a reference video to preview') : w('Preview from the start of the video')}
-            @click=${fresh(restartPreview)}>${RESTART}</button>
-          <button data-action="preview-full-screen" aria-label=${w('Preview full screen')} ?disabled=${noVideo || rendering}
-            title=${noVideo ? w('Set a reference video to preview') : w('Preview on the whole screen (Esc to leave)')}
-            @click=${fresh(fullScreenPreview)}>${FULL_SCREEN}</button>
-          <!-- What the preview shows, not the ad: said by a visible lead word, beside the preview it changes -->
-          <span class="lead" id="preview-as">${w('Preview:')}</span>
-          <select data-field="frame" aria-label=${w('Frame size')} aria-describedby="preview-as" title=${w('See the design in a player of another size')} @change=${(e: Event) => { setUi({ frame: value(e) as FrameSize }); seekPreview(true); }}>
-            <option value="design" ?selected=${ui.frame === 'design'} .selected=${ui.frame === 'design'}>${w('Design {size}', { size: `${p.creative.frame.width}×${p.creative.frame.height}` })}</option>
-            ${Object.entries(FRAME_SIZES).map(([k, s]) => html`<option value=${k} ?selected=${ui.frame === k} .selected=${ui.frame === k}>${s.label} ${s.width}×${s.height}</option>`)}
-          </select>
-          <select data-field="place" aria-label=${w('Preview as')} aria-describedby="preview-as" title=${w('See the ad on a store screen or on the web; Preview plays as the web unless Screen is chosen')} @change=${(e: Event) => { setUi({ place: value(e) as Placement || undefined }); seekPreview(true); }}>
-            <option value="" ?selected=${!ui.place} .selected=${!ui.place}>${w('Screens and web')}</option>
-            <option value="screen" ?selected=${ui.place === 'screen'} .selected=${ui.place === 'screen'}>${w('Screen')}</option>
-            <option value="web" ?selected=${ui.place === 'web'} .selected=${ui.place === 'web'}>${w('Web')}</option>
-          </select>
-          ${deps.devTools === false ? nothing : html`<label class="check" title=${w("Preview with a player that refuses every request (pause, shrink, …), to check each event's fallback")}><input type="checkbox" data-field="refuse" .checked=${refusing}
-            @change=${(e: Event) => { refusing = (e.target as HTMLInputElement).checked; preview?.refuse(refusing); }}>${w('Refusing player')}</label>`}
           ${p.creative.events.some(e => e.type === 'scanned') ? html`<button data-action="simulate-scan" ?disabled=${!ui.preview}
             title=${ui.preview ? w('Show the reply a store screen shows when a member scans the QR code, from now') : w('Preview to simulate a scan')}
             @click=${() => preview?.scan()}>${w('Simulate a scan')}</button>` : nothing}
@@ -997,6 +1002,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
                 @change=${(e: Event) => run(() => referenceUrl(value(e).trim()))()}>`}
             </div>
           </div>`}
+        ${ui.hint && ui.frame !== 'design' && !ui.preview && (p.reference || p.slides) ? html`
+          <div class="canvas-need" role="status"><span>${ui.hint}</span></div>` : nothing}
         ${ui.error === undefined ? nothing : html`
           <div class="error" role="alert">
             <span>${ui.error}</span>

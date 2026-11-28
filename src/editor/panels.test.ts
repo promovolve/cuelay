@@ -71,7 +71,7 @@ const ids = () => store.state.creative.layers.map(l => l.id);
 test('panel lists top layer first and selects', () => {
   mount();
   expect(rows().map(r => r.dataset.layer)).toEqual(['image-3', 'box-2', 'text-1']);
-  expect(rows().map(r => r.querySelector<HTMLInputElement>('.row-name')!.value)).toEqual(['Image 3', 'Box 2', 'Text 1']);
+  expect(rows().map(r => r.querySelector<HTMLInputElement>('.row-name')!.value)).toEqual(['Image 1', 'Box 1', 'Text 1']); // numbered within each kind
   row('box-2').click();
   expect(ui.selection).toEqual(['box-2']);
   expect(row('box-2').getAttribute('aria-selected')).toBe('true');
@@ -113,21 +113,23 @@ test('arrow keys go through the rows, selecting each; Enter on the selected row 
 test("each row hides and locks its layer, one undo step each, and says when it is", () => {
   mount();
   const btn = (id: string, action: string) => row(id).querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!;
-  expect([btn('box-2', 'hide').getAttribute('aria-pressed'), btn('box-2', 'hide').getAttribute('aria-label')]).toEqual(['false', 'Hide Box 2']);
+  expect([btn('box-2', 'hide').getAttribute('aria-pressed'), btn('box-2', 'hide').getAttribute('aria-label')]).toEqual(['false', 'Hide Box 1']);
   btn('box-2', 'hide').click();
   expect(store.state.hidden).toEqual(['box-2']);
   expect(store.version).toBe(1);
   expect(row('box-2').hasAttribute('data-hidden')).toBe(true);
-  expect([btn('box-2', 'hide').getAttribute('aria-pressed'), btn('box-2', 'hide').getAttribute('aria-label')]).toEqual(['true', 'Show Box 2']);
+  expect([btn('box-2', 'hide').getAttribute('aria-pressed'), btn('box-2', 'hide').getAttribute('aria-label')]).toEqual(['true', 'Show Box 1']);
   expect(btn('box-2', 'hide').title).toBe('Hidden: not in the ad. Show');
   expect(ui.selection).toEqual([]); // a press on the button is not a press on the row
-  btn('text-1', 'lock').click();
-  expect(store.state.locked).toEqual(['text-1']);
-  expect(row('text-1').hasAttribute('data-locked')).toBe(true);
-  expect(btn('text-1', 'lock').getAttribute('aria-label')).toBe('Unlock Text 1');
+  expect(row('text-1').querySelector('[data-action="lock"]')).toBeNull(); // nothing offers a lock
   btn('box-2', 'hide').click();
   expect('hidden' in store.state).toBe(false);
-  expect(store.version).toBe(3);
+  expect(store.version).toBe(2);
+  store.commit(q => ({ ...q, locked: ['text-1'] })); // a lock a file came with can be undone
+  expect(row('text-1').hasAttribute('data-locked')).toBe(true);
+  expect(btn('text-1', 'lock').getAttribute('aria-label')).toBe('Unlock Text 1');
+  btn('text-1', 'lock').click();
+  expect('locked' in store.state).toBe(false);
 });
 
 test('a properties section folds by its heading, and stays as left for the next layer', () => {
@@ -195,7 +197,7 @@ test('rename commits once on change, Escape cancels', () => {
   expect(store.version).toBe(1);
 });
 
-test('Alt+Up/Down move a row, and it keeps the focus; duplicate; delete', () => {
+test('Alt+Up/Down move a row, and it keeps the focus; no duplicate or delete on the row', () => {
   mount(three(), ['text-1']);
   expect(row('text-1').querySelector('[data-action="up"], [data-action="down"]')).toBeNull(); // dragged, or by keys: room for the name
   expect(row('text-1').getAttribute('aria-keyshortcuts')).toBe('Alt+ArrowUp Alt+ArrowDown');
@@ -209,12 +211,7 @@ test('Alt+Up/Down move a row, and it keeps the focus; duplicate; delete', () => 
   alt('box-2', 'ArrowDown'); // already at the bottom
   expect(store.version).toBe(2);
   expect(ui.selection).toEqual(['text-1']); // moving a row does not select it
-  act('box-2', 'duplicate');
-  expect(ids()).toEqual(['box-2', 'box-4', 'image-3', 'text-1']);
-  expect(ui.selection).toEqual(['box-4']);
-  act('box-4', 'delete');
-  expect(ids()).toEqual(['box-2', 'image-3', 'text-1']);
-  expect(store.version).toBe(4);
+  expect(row('text-1').querySelector('[data-action="duplicate"], [data-action="delete"]')).toBeNull(); // the name keeps its room: ⌘D, Delete, the panel's 削除
   for (const b of row('text-1').querySelectorAll('button')) expect(b.getAttribute('aria-label') || b.textContent!.trim()).toBeTruthy();
 });
 
@@ -242,7 +239,7 @@ test("a shrink's panels show the shrink and one colour for them all; locked-only
   const arrange = () => root.querySelectorAll('.properties [data-action^="align-"], .properties [data-action^="distribute-"]').length;
   const title = () => $('.properties .props-title').textContent!.trim();
   mount(p, ['box-2', 'image-3']);
-  expect(title()).toBe('Shrink 1 panels');
+  expect(title()).toBe('Squeezeback 1'); // its bands are the squeezeback: the same panel
   expect(arrange()).toBe(0);
   expect(field('scale').value).toBe('60'); // the shrink's own fields
   const colours = [...root.querySelectorAll<HTMLInputElement>('.properties input[type=color]')];
@@ -254,7 +251,7 @@ test("a shrink's panels show the shrink and one colour for them all; locked-only
   expect(store.version).toBe(1); // one undo step
   mount({ ...p, locked: ['text-1'] }, ['box-2', 'text-1']);
   expect(arrange()).toBe(0);
-  expect($('.properties [data-field="arrange-none"]').textContent).toMatch(/Locked layers and panels stay where they are/);
+  expect($('.properties [data-field="arrange-none"]').textContent).toMatch(/Locked layers and bands stay where they are/);
   mount(p, ['box-2', 'text-1']); // one layer can still move: the buttons stay
   expect(arrange()).toBe(8);
 });
@@ -555,16 +552,18 @@ test("a squeezeback's panels are one row: it selects them, and hides and deletes
   const made = addSqueezeback(three(), 4);
   if ('error' in made) throw new Error(made.error);
   mount(made.project);
-  const name = `${eventName(made.project.creative.events.find(e => e.id === made.id)!)} panels`;
-  expect(rows().map(r => r.querySelector<HTMLInputElement>('.row-name')!.value)).toEqual([name, 'Image 3', 'Box 2', 'Text 1']);
+  const name = `${eventName(made.project.creative.events.find(e => e.id === made.id)!)} bands`;
+  expect(rows().map(r => r.querySelector<HTMLInputElement>('.row-name')!.value)).toEqual([name, 'Image 1', 'Box 1', 'Text 1']);
   const panels = rows()[0];
   expect(panels.querySelector('[data-action="duplicate"]')).toBeNull();
   panels.click();
   expect(ui.selection).toEqual([...made.layers].reverse());
   panels.querySelector<HTMLElement>('[data-action="hide"]')!.click();
   expect(made.layers.every(id => store.state.hidden?.includes(id))).toBe(true);
-  rows()[0].querySelector<HTMLElement>('[data-action="delete"]')!.click();
+  expect(root.querySelector('.properties [data-action="delete-layer"]')).toBeNull();
+  press('delete-event'); // one delete: the squeezeback and every band
   expect(store.state.creative.layers.some(l => l.band)).toBe(false);
+  expect(store.state.creative.events.some(e => e.id === made.id)).toBe(false);
 });
 
 test('one band shows the panels as one', () => {
@@ -572,7 +571,7 @@ test('one band shows the panels as one', () => {
   if ('error' in made) throw new Error(made.error);
   mount(made.project, [], made.id);
   mount(made.project, [made.layers[0]]);
-  expect($('.properties .props-title').textContent!.trim()).toBe(`${eventName(made.project.creative.events.find(e => e.id === made.id)!)} panels`);
+  expect($('.properties .props-title').textContent!.trim()).toBe(eventName(made.project.creative.events.find(e => e.id === made.id)!));
   expect([has('panels-fill'), has('panels-opacity'), has('layout'), has('x'), has('h'), has('radius')]).toEqual([true, true, false, false, false, false]); // no layout: a squeezeback is always three pieces
   field('panels-opacity').value = '80';
   field('panels-opacity').dispatchEvent(new Event('change', { bubbles: true }));
@@ -619,7 +618,7 @@ test('event properties: at, duration, scale, corner, fallback; an overlap is ref
   show({ event: 'pause-2' });
   expect(['scale', 'corner', 'by'].map(has)).toEqual([false, false, false]);
   expect(field('at').value).toBe('10');
-  expect($('.properties').textContent).toContain('Box 2'); // the layer bound to it
+  expect($('.properties').textContent).toContain('Box 1'); // the layer bound to it
   expect($('.properties').textContent).not.toContain('Text 1');
   change('at', '5');
   expect(errorOf('at')).toMatch(/Overlaps Pause 1 \(4\.0–7\.0 s\)/);
@@ -931,23 +930,6 @@ describe('groups', () => {
     expect(groupRow().getAttribute('aria-selected')).toBe('false');
   });
 
-  test('Group groups the selection', () => {
-    mount(three(), ['box-2']);
-    expect(group().disabled).toBe(true);
-    show({ selection: ['image-3', 'text-1'] });
-    expect(group().disabled).toBe(false);
-    group().click();
-    expect(store.state.groups).toEqual([{ id: 'group-1', name: 'Group 1', layers: ['text-1', 'image-3'] }]);
-    expect(ids()).toEqual(['box-2', 'text-1', 'image-3']);
-    expect(ui.selection).toEqual(['image-3', 'text-1']);
-    expect(store.version).toBe(1);
-
-    show({ selection: ['image-3', 'box-2'] });
-    group().click();
-    expect(refused).toEqual(["A layer in a group can't be grouped again: groups don't nest"]);
-    expect(store.version).toBe(1);
-  });
-
   test("the group row's buttons", () => {
     mount(lockup(), ['a']);
     groupAct('up').click();
@@ -1101,7 +1083,7 @@ describe('row drag', () => {
   test("a drag that starts on a row's button, or on a name being edited, does not start", () => {
     mount(lettered());
     stubRects();
-    row('d').querySelector('[data-action="duplicate"]')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    row('d').querySelector('[data-action="hide"]')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     expect(drag('dragstart', row('d')).defaultPrevented).toBe(true);
     expect(drag('dragover', row('a'), 15).defaultPrevented).toBe(false);
     drag('drop', row('a'), 15);

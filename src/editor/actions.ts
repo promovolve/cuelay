@@ -91,7 +91,7 @@ export function addLayer(p: Project, kind: Content['kind'], o: { src?: string; w
     y += 16;
   }
   const layer: Layer = {
-    id: `${kind}-${n}`, name: layerName(kind, n),
+    id: `${kind}-${n}`, name: layerName(kind, 1 + layers.filter(l => l.content.kind === kind && !l.band).length), // numbered among its kind, as the rows show
     box: marquee
       ? { x: 0, y: frame.height - height, width, height, h: 'both', v: 'end' }
       : { x, y, width, height, ...(kind === 'qr' ? { h: 'end', v: 'end' } : { h: 'start', v: 'start' }) }, // a QR keeps to its corner
@@ -167,6 +167,11 @@ export function moveLayers(p: Project, all: string[], dx: number, dy: number): P
 export function deleteLayers(p: Project, ids: string[]): Project {
   // its QR code goes, so its member scan and the reply layers go too (one scan per shape: maybe several)
   for (const scan of p.creative.events.filter(e => e.type === 'scanned' && ids.includes(e.qr))) p = deleteEvent(p, scan.id);
+  // a squeezeback's bands all go, so the squeezeback goes: they are all it has
+  for (const s of p.creative.events.filter(e => e.type === 'shrink')) {
+    const bands = bandsOf(p.creative, s.id);
+    if (bands.length && bands.every(l => ids.includes(l.id))) p = deleteEvent(p, s.id);
+  }
   const groups = p.groups.some(g => g.layers.some(l => ids.includes(l)))
     ? p.groups.map(g => ({ ...g, layers: g.layers.filter(l => !ids.includes(l)) })).filter(g => g.layers.length)
     : p.groups;
@@ -357,7 +362,7 @@ export function eventName(e: PlayerEvent): string {
   const m = new RegExp(`^${e.type}-(\\d+)$`).exec(e.id);
   const n = m ? m[1] : e.id;
   switch (e.type) {
-    case 'shrink': return w('Shrink {n}', { n });
+    case 'shrink': return e.layout ? w('Squeezeback {n}', { n }) : w('Shrink {n}', { n }); // its bands: a squeezeback
     case 'pause': return w('Pause {n}', { n });
     case 'mute': return w('Mute {n}', { n });
     case 'fullscreen': return w('Fullscreen {n}', { n });
@@ -522,13 +527,13 @@ export function updateEvent(p: Project, id: string, f: (e: PlayerEvent) => Playe
 export function deleteEvent(p: Project, id: string): Project {
   const e = p.creative.events.find(x => x.id === id);
   if (!e) return p;
-  if (e.type === 'scanned') { // the event first: deleteLayers would otherwise come back here for its QR code
-    const replies = p.creative.layers.filter(l => 'event' in l.timing && l.timing.event === id).map(l => l.id);
-    const q = synced({ ...p, creative: { ...p.creative, events: p.creative.events.filter(x => x !== e) } });
-    return replies.length ? deleteLayers(q, replies) : q;
-  }
-  const layers = p.creative.layers.map(l => ('event' in l.timing && l.timing.event === id ? { ...freed(p, l), timing: eventWindow(p, e) } : l));
-  return synced({ ...p, creative: { ...p.creative, layers, events: p.creative.events.filter(x => x !== e) } });
+  // A scan's replies and a squeezeback's bands go with it; other layers stay where it showed them.
+  // The event first: deleteLayers would otherwise come back here.
+  const bound = (l: Layer) => 'event' in l.timing && l.timing.event === id;
+  const gone = p.creative.layers.filter(l => bound(l) && (e.type === 'scanned' || l.band)).map(l => l.id);
+  const layers = p.creative.layers.map(l => (bound(l) && !gone.includes(l.id) ? { ...freed(p, l), timing: eventWindow(p, e) } : l));
+  const q = synced({ ...p, creative: { ...p.creative, layers, events: p.creative.events.filter(x => x !== e) } });
+  return gone.length ? deleteLayers(q, gone) : q;
 }
 
 /** Tenths of a second, inside the video, at least 0.1 s long. */

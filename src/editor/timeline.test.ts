@@ -60,17 +60,13 @@ test("a member scan and its reply layers follow its QR code on the timeline", ()
   expect($(bar('text-2')).querySelectorAll('[data-edge]')).toHaveLength(0);
 });
 
-test("a shrink's panels are one row, named for the shrink; pressing it selects them all", () => {
+test("a squeezeback's bands have no row of their own: its bar is their time", () => {
   const made = addSqueezeback(project(), 15);
   if ('error' in made) throw new Error(made.error);
   mount(made.project);
   const rows = [...host.querySelectorAll<HTMLElement>('[data-row]')].filter(r => r.dataset.row !== 'player');
-  expect(rows.map(r => r.querySelector('.tl-label')!.getAttribute('title'))).toEqual(['Shrink 3 panels', 'Text 2', 'Box 1']);
-  const panel = rows[0].dataset.row!;
-  click(bar(panel));
-  expect([...ui.selection].sort()).toEqual([...made.layers].sort());
-  click(bar(panel), { shiftKey: true }); // and Shift takes them all off again
-  expect(ui.selection).toEqual([]);
+  expect(rows.map(r => r.querySelector('.tl-label')!.getAttribute('title'))).toEqual(['Text 1', 'Box 1']);
+  expect($(ev(made.id))).toBeTruthy();
 });
 
 test('rows: player track first, then layers top first', () => {
@@ -404,12 +400,11 @@ test('a squeezeback is landscape only: it says so, and greys out in the portrait
   const made = addSqueezeback(project(), 15);
   if ('error' in made) throw new Error(made.error);
   const badge = (sel: string) => $(sel).querySelector<HTMLElement>('.shape-badge')?.getAttribute('title');
-  const panels = `[data-row="${made.layers[2]}"]`;
   mount(made.project);
-  expect([badge(`${panels} .tl-label`), badge(ev(made.id))]).toEqual(['Landscape only', 'Landscape only']);
+  expect(badge(ev(made.id))).toBe('Landscape only');
   expect(badge('[data-row="text-2"] .tl-label')).toBeUndefined();
   expect(host.querySelectorAll('[data-other-shape]')).toHaveLength(0);
   timeline.destroy(); host.remove();
   mount(made.project, { frame: 'vertical' });
-  expect([$(panels).hasAttribute('data-other-shape'), $(ev(made.id)).hasAttribute('data-other-shape'), $('[data-row="text-2"]').hasAttribute('data-other-shape')]).toEqual([true, true, false]);
+  expect([$(ev(made.id)).hasAttribute('data-other-shape'), $('[data-row="text-2"]').hasAttribute('data-other-shape')]).toEqual([true, false]);
 });

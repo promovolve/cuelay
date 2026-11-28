@@ -4,7 +4,7 @@ import { html, nothing, render } from 'lit-html';
 import type { Layer, PlayerEvent } from '../creative/creative';
 import type { Project } from '../project/project';
 import { eventName, eventWindow, setTiming, tenth, updateEvent } from './actions';
-import { panelOf, pressSelection, toggleSelection } from './groups';
+import { panelOf, toggleSelection } from './groups';
 import { meets, whereOf } from '../creative/orientation';
 import { placeBadge, shapeBadge, viewer as viewing } from './canvas';
 import type { Ui } from './app';
@@ -17,13 +17,13 @@ export type TimelineOptions = {
   /** The playhead placed by hand: `done` false while a press on the ruler is still down, true when it is let go or a key placed it. */
   seek?: (done: boolean) => void;
 };
-export const EVENT_TYPES = (): readonly (readonly [Exclude<PlayerEvent['type'], 'scanned'> | 'squeezeback', string])[] => [
-  ['shrink', w('Shrink')], ['pause', w('Pause')], ['mute', w('Mute')], ['fullscreen', w('Fullscreen')], ['extend', w('Extend')], ['squeezeback', w('Squeezeback: shrink + bands')],
+export const EVENT_TYPES = (): readonly (readonly [Exclude<PlayerEvent['type'], 'scanned' | 'shrink'> | 'squeezeback', string])[] => [ // no plain shrink: a squeezeback is one, with bands
+  ['pause', w('Pause')], ['mute', w('Mute')], ['fullscreen', w('Fullscreen')], ['extend', w('Extend')], ['squeezeback', w('Squeezeback: shrink + bands')],
 ];
 
 /** What each asks of the player, one line under its name in the menu. */
 export const EVENT_HINTS = (): Record<ReturnType<typeof EVENT_TYPES>[number][0], string> => ({
-  shrink: w('Shrinks the video to make room for layers'), pause: w('Pauses the video while layers show'),
+  pause: w('Pauses the video while layers show'),
   mute: w('Mutes the sound for a while'), fullscreen: w('Asks the player to go fullscreen'),
   extend: w('Keeps the ad on after the video ends'), squeezeback: w('Shrinks the video and fills the space with bands'),
 });
@@ -55,11 +55,7 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
     return (width > 0 ? width : 600) / store.state.creative.duration;
   };
 
-  /** A squeezeback's panels are one row, and are selected together. */
-  const selectLayer = (id: string, shift: boolean): void => {
-    const ids = panelOf(store.state.creative.layers.find(l => l.id === id)) ? pressSelection(store.state, id) : [id];
-    o.setUi({ selection: shift ? toggleSelection(o.ui().selection, ids) : ids, event: undefined });
-  };
+  const selectLayer = (id: string, shift: boolean): void => o.setUi({ selection: shift ? toggleSelection(o.ui().selection, [id]) : [id], event: undefined });
   const selectEvent = (id: string): void => o.setUi({ selection: [], event: id });
 
   function update(): void {
@@ -140,14 +136,7 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
         <span class="tl-label">${w('Player event')}</span>
         <div class="tl-track">${events.map(event)}${refusalNote()}</div>
       </div>
-      ${[...layers].reverse().map((l, i, top) => {
-        // A shrink's panels: one row, at its topmost panel, named for the shrink.
-        const shrink = panelOf(l);
-        if (!shrink) return row(l);
-        if (top.findIndex(x => panelOf(x) === shrink) !== i) return nothing;
-        const e = events.find(x => x.id === shrink);
-        return row(l, w('{event} panels', { event: e ? eventName(e) : w('Shrink') }));
-      })}
+      ${[...layers].reverse().map(l => (panelOf(l) ? nothing : row(l)))}${/* a squeezeback's bands show when it does: its bar above is their time */ ''}
       <div class="tl-playhead" data-playhead style="left:${LABELS + Math.round(ui.time * k * 100) / 100}px"></div>
     `, el);
   }

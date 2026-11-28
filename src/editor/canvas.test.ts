@@ -414,7 +414,7 @@ test('preview sizes disable editing, and a press there says why', () => {
   click(310, 210);
   expect(store.version).toBe(0);
   expect(ui.selection).toEqual(['box-1']);
-  expect(ui.error).toBe('This size is for checking only. To move layers, set Preview back to Design.');
+  expect(ui.hint).toBe('This size is for checking only. To move layers, set Preview back to Design.');
   // The stage is laid out by the pins, as the runtime does it.
   expect(host.querySelector<HTMLElement>('[data-layer="box-1"]')!.style.left).toBe('calc(20 * var(--u, 1px))');
   ui = { ...ui, frame: 'design' };
@@ -593,7 +593,7 @@ describe('player events at the playhead', () => {
     const ghosted = () => host.querySelector(`.cuelay-stage [data-layer="${id}"]`)!.hasAttribute('data-ghost');
     const label = () => host.querySelector('.cuelay-when')?.textContent ?? null;
     at(8.5);
-    expect([ghosted(), label(), host.querySelector('[data-ghost]'), note()]).toEqual([false, null, null, expect.stringMatching(/^Shrink \d+: the video at 60%/)]);
+    expect([ghosted(), label(), host.querySelector('[data-ghost]'), note()]).toEqual([false, null, null, expect.stringMatching(/^Squeezeback \d+: the video at 60%/)]);
     ui = { ...ui, selection: [] };
     down(30, 30);
     move(30 + 362, 30); // this shrink is top-left: the video spans x 0..384; left edge 382 is within 4 of its right edge

@@ -360,7 +360,7 @@ test('addLayer card and marquee defaults', () => {
     },
   });
   expect(layer(b.project, 'marquee-2')).toEqual({
-    id: 'marquee-2', name: 'Marquee 2', box: { x: 0, y: 312, width: 640, height: 48, h: 'both', v: 'end' },
+    id: 'marquee-2', name: 'Marquee 1', box: { x: 0, y: 312, width: 640, height: 48, h: 'both', v: 'end' },
     timing: { in: 0, out: 10 }, enter: 'none', exit: 'none', style: { fill: '#111827' },
     content: { kind: 'marquee', text: 'Your message here', style: { ...text, size: 24, color: '#ffffff', lineHeight: 1.2 } },
   });
@@ -417,7 +417,7 @@ test('addSqueezeback: a shrink and three bands filling the L the video leaves, s
   expect(bands.map(l => l.content.kind)).toEqual(['box', 'box', 'box']);
   expect(bands.every(l => l.enter === 'none' && l.exit === 'none')).toBe(true);
   expect(() => parseCreative(r.project.creative)).not.toThrow();
-  expect(addSqueezeback(r.project, 5)).toMatchObject({ error: expect.stringMatching(/^Overlaps Shrink 1/) });
+  expect(addSqueezeback(r.project, 5)).toMatchObject({ error: expect.stringMatching(/^Overlaps Squeezeback 1/) });
 });
 
 describe("a shrink's video eases back for its transition after it ends", () => {
@@ -480,14 +480,14 @@ test("changing the shrink's scale or corner moves its bands", () => {
   expect(() => parseCreative(q.creative)).not.toThrow();
 });
 
-test('deleting the shrink keeps the bands as ordinary layers', () => {
-  const q = deleteEvent(squeezeback().project, 'shrink-1');
-  expect(q.creative.layers).toHaveLength(3);
-  for (const l of q.creative.layers) {
-    expect('band' in l).toBe(false);
-    expect(l.timing).toEqual({ in: 4.3, out: 7.3 });
-  }
+test('deleting the squeezeback deletes its bands, and deleting all its bands deletes it', () => {
+  const r = squeezeback();
+  const q = deleteEvent(r.project, 'shrink-1');
+  expect(q.creative.layers).toHaveLength(0);
+  expect(q.creative.events).toHaveLength(0);
   expect(() => parseCreative(q.creative)).not.toThrow();
+  const b = deleteLayers(r.project, r.layers);
+  expect(b.creative.events).toHaveLength(0);
 });
 
 test('unbinding a band, or binding it elsewhere, makes it an ordinary layer', () => {

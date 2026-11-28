@@ -463,7 +463,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
       return;
     }
     // Another size is for checking only: a press there says so, or the canvas just seems not to work.
-    if (!editing() && !o.ui().preview && e.button === 0) o.setUi({ error: w('This size is for checking only. To move layers, set Preview back to Design.') });
+    if (!editing() && !o.ui().preview && e.button === 0) o.setUi({ hint: w('This size is for checking only. To move layers, set Preview back to Design.') });
     if (!editing() || e.button !== 0 || gesture) return;
     const p = store.state;
     const ui = o.ui();

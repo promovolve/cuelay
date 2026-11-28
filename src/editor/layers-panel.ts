@@ -7,9 +7,9 @@ import { meets, whereOf } from '../creative/orientation';
 import { KIND_NAMES, placeBadge, shapeBadge, viewer as viewing } from './canvas';
 import type { Layer } from '../creative/creative';
 import type { Group, Project } from '../project/project';
-import { deleteLayers, duplicateLayers, eventName, reorder, toggleHidden, toggleLocked, updateLayer } from './actions';
+import { eventName, reorder, toggleHidden, toggleLocked, updateLayer } from './actions';
 import type { Ui } from './app';
-import { groupLayers, groupOf, moveRow, panelOf, pressSelection, renameGroup, reorderGroup, toggleSelection, ungroup, wholeGroup, type Row } from './groups';
+import { groupOf, moveRow, panelOf, pressSelection, renameGroup, reorderGroup, toggleSelection, ungroup, wholeGroup, type Row } from './groups';
 import { w } from './words';
 
 export type PanelEvents = {
@@ -58,13 +58,6 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
   const button = (aria: string, action: string, label: string, glyph: string, disabled: boolean, f: () => void) => html`
     <button data-action=${action} title=${label} aria-label=${aria} ?disabled=${disabled}
       @click=${(e: Event) => { e.stopPropagation(); f(); }}>${glyph}</button>`;
-  const group = (): void => {
-    const r = groupLayers(p, ui.selection);
-    if ('error' in r) { on.refuse?.(r.error); return; }
-    on.commit(() => r.project);
-    on.select(pressSelection(r.project, r.project.groups[r.project.groups.length - 1].layers[0]));
-  };
-
   // Renaming is local to the row's input: read-only (and click-through) until a double-click.
   const rename = (e: Event): void => {
     if ((e.currentTarget as HTMLElement).dataset.panels !== undefined) return; // named for its shrink
@@ -145,15 +138,11 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
     const ids = shrink ? pressSelection(p, l.id) : [l.id];
     /** What delete, hide and lock act on: every panel, the corner a layout leaves out too. */
     const every = shrink ? p.creative.layers.filter(x => panelOf(x) === shrink.id).map(x => x.id) : ids;
-    const name = shrink ? w('{event} panels', { event: eventName(shrink) }) : l.name;
+    const name = shrink ? w('{event} bands', { event: eventName(shrink) }) : l.name;
     const r = row(ids, name, w('Layer name'), html`<span class="row-kind" title=${KIND_NAMES[l.content.kind]}>${KIND[l.content.kind]}</span>`,
-      name => on.commit(q => updateLayer(q, l.id, x => ({ ...x, name }))), html`
-        ${shrink ? '' : button(w('Duplicate {name}', { name }), 'duplicate', w('Duplicate'), '⧉', false, () => {
-          let made: string[] = [];
-          on.commit(q => { const d = duplicateLayers(q, [l.id]); made = d.ids; return d.project; });
-          on.select(made);
-        })}
-        ${button(w('Delete {name}', { name }), 'delete', w('Delete'), '×', false, () => on.commit(q => deleteLayers(q, every)))}`,
+      // No duplicate or delete on the row: they took the name's room on the row being acted on. ⌘D, Delete and the
+      // panel's 削除 do both.
+      name => on.commit(q => updateLayer(q, l.id, x => ({ ...x, name }))), html``,
       (q, dir) => (shrink ? q : reorder(q, l.id, dir)));
     const where = whereOf(p.creative, l);
     const hidden = every.every(id => p.hidden?.includes(id));
@@ -173,8 +162,8 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
         <span class="row-toggles">
           ${toggle('hide', hidden, hidden ? w('Show {name}', { name }) : w('Hide {name}', { name }), hidden ? w('Hidden: not in the ad. Show') : w('Hide: leave it out of the ad'), hidden ? EYE_OFF : EYE,
             all(toggleHidden, id => !!p.hidden?.includes(id), hidden))}
-          ${toggle('lock', locked, locked ? w('Unlock {name}', { name }) : w('Lock {name}', { name }), locked ? w('Locked on the canvas. Unlock') : w('Lock on the canvas'), LOCK,
-            all(toggleLocked, id => !!p.locked?.includes(id), locked))}
+          ${locked ? toggle('lock', true, w('Unlock {name}', { name }), w('Locked on the canvas. Unlock'), LOCK, // only to undo a lock a file came with
+            all(toggleLocked, id => !!p.locked?.includes(id), true)) : nothing}
         </span></li>`;
   };
 
@@ -214,10 +203,6 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
   // A group's layers are next to each other, so its row goes above the first of them.
   let open: Group | undefined;
   return html`
-    ${layers.length < 2 ? nothing : html`<div class="layers-bar">
-      <button data-action="group" title=${w('Group the selected layers ({key})', { key: 'Ctrl/⌘+G' })} ?disabled=${ui.selection.length < 2} @click=${group}>${w('Group')}</button>
-      ${ui.selection.length < 2 ? html`<span class="hint" data-field="group-hint">${w('Shift-click to pick two or more')}</span>` : nothing}
-    </div>`}
     <ul class="layers-list" role="listbox" aria-multiselectable="true" aria-label=${w('Layers')}
       @pointerdown=${drag.pointerdown} @dragstart=${drag.dragstart} @dragover=${drag.dragover} @drop=${drag.drop} @dragend=${drag.dragend}>
       ${layers.map((l, i) => {
