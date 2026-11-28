@@ -918,7 +918,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             <dl class="keys">${shortcuts().map(([key, does]) => html`<dt><kbd>${key}</kbd></dt><dd>${does}</dd>`)}</dl>`, w('Keyboard shortcuts'))}
         </div>
         <div class="group">
-          ${menu('add', w('Add'), w('Add a layer'), addingEvent ? html`
+          ${menu('add', w('Add'), w('Add'), addingEvent ? html`
             <div class="event-list" role="group" aria-label=${w('Player event')}>${EVENT_TYPES().map(([v, text]) => html`
               <button data-add-event=${v} @click=${() => { addingEvent = false; addPlayerEvent(v); }}><span>${text}</span><small>${EVENT_HINTS()[v]}</small></button>`)}</div>` : html`
             <div class="add-list" role="group" aria-label=${w('Add a layer')}>
