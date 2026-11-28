@@ -89,13 +89,6 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .menu > button:has(> kbd, > .check) { display: flex; align-items: center; gap: 6px; }
 .menu > button > kbd { margin-left: auto; padding-left: 16px; color: var(--muted); font: inherit; font-size: 12px; }
 .menu > button > .check { flex: none; width: 1em; }
-/* The ? list: keys on the left, what they do on the right; its button is a square like the icons */
-[data-menu="keys"] { width: 30px; padding: 0; font-weight: 700; }
-[data-menu="keys"]::after { content: none; }
-.cuelay-editor .keys { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; margin: 6px 0 0; font-size: 12px; }
-.cuelay-editor .keys dt, .cuelay-editor .keys dd { margin: 0; }
-.cuelay-editor .keys dt { white-space: nowrap; }
-.cuelay-editor .keys kbd { font: 11px ui-monospace, monospace; padding: 1px 5px; border: 1px solid var(--line); border-radius: 3px; background: var(--raised); }
 /* A menu button: its popover opens under it (app.ts places it), in the top layer, and closes on an outside press. */
 [data-menu]::after { content: '▾'; margin-left: 5px; color: var(--muted); font-size: 10px; }
 .cuelay-editor .menu {

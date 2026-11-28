@@ -35,7 +35,7 @@ const key = (key: string, o: KeyboardEventInit = {}, target: EventTarget = docum
   target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...o }));
 /** Adds a Player event at the playhead, from the Player row's menu. */
 /** Add › Player event › `type`: the Add menu shows the kinds in place of the layers. */
-const addEvent = (type: string) => { $<HTMLButtonElement>('[data-action="add-event"]').click(); $<HTMLButtonElement>(`[data-add-event="${type}"]`).click(); };
+const addEvent = (type: string) => $<HTMLButtonElement>(`[data-add-event="${type}"]`).click();
 const change = (sel: string, value: string) => { const i = $<HTMLInputElement>(sel); i.value = value; i.dispatchEvent(new Event('change', { bubbles: true })); };
 const fileOf = (text: string, name = 'p.cuelay') => new File([text], name);
 const layers = () => app.store.state.creative.layers;
@@ -392,14 +392,14 @@ test('every toolbar control says what it is when hovered; the icon buttons are n
   const controls = [...root.querySelectorAll<HTMLElement>('.toolbar button, .toolbar select, .toolbar label.check')].filter(c => !c.closest('[popover]'));
   expect(controls.length).toBeGreaterThan(6);
   for (const c of controls) expect([c.dataset.action ?? c.dataset.field ?? c.textContent, c.title]).not.toContainEqual('');
-  const icons = ['preview'].map(a => $(`.toolbar [data-action="${a}"]`));
+  const icons = ['preview', 'restart-preview', 'preview-full-screen'].map(a => $(`.toolbar [data-action="${a}"]`));
   for (const b of icons) {
     expect(b.querySelector('svg')).not.toBeNull();
     // an icon, not a word; Preview, the one a first-timer looks for, says its word too
     expect(b.textContent!.trim()).toBe(b.dataset.action === 'preview' ? 'Preview' : '');
     expect(b.getAttribute('aria-label')).toBeTruthy();
   }
-  expect(icons.map(b => b.getAttribute('aria-label'))).toEqual(['Preview']);
+  expect(icons.map(b => b.getAttribute('aria-label'))).toEqual(['Preview', 'Preview from the start', 'Preview full screen']);
   expect($('.toolbar [data-action="add-qr"]').title).toBe('Add a QR code: viewers scan it to open where a click would go');
   expect($('.toolbar [data-action="undo"] kbd').textContent).toMatch(/^(⌘|Ctrl\+)Z$/); // the key, at the item's right
   expect($('.toolbar [data-action="add-marquee"]').title).toBe('Add a marquee: text that scrolls across');
@@ -903,12 +903,9 @@ test('add card, add marquee, add event at the playhead; an overlapping event sho
   expect(app.ui().selection).toEqual(['qr-3']);
   expect(layers().map(l => l.content.kind)).toEqual(['card', 'marquee', 'qr']);
 
-  const kinds = () => [...document.querySelectorAll<HTMLElement>('[data-add-event]')].map(b => b.dataset.addEvent);
-  expect(kinds()).toEqual([]); // the layers, until Player event is chosen
-  click('add-event');
-  expect([kinds(), document.querySelector('[data-action="add-qr"]')]).toEqual([['pause', 'mute', 'fullscreen', 'extend', 'squeezeback'], null]); // no plain shrink: a squeezeback is one
-  $<HTMLElement>('#menu-add').dispatchEvent(Object.assign(new Event('toggle'), { newState: 'closed' })); // closed: the layers again
-  expect(kinds()).toEqual([]);
+  // Player events are not layers: their own menu, no plain shrink (a squeezeback is one)
+  expect([...$('#menu-events').querySelectorAll<HTMLElement>('[data-add-event]')].map(b => b.dataset.addEvent)).toEqual(['pause', 'mute', 'fullscreen', 'extend', 'squeezeback']);
+  expect($('#menu-add').querySelector('[data-add-event]')).toBeNull();
   seek(4);
   addEvent('pause');
   expect(events()).toEqual([{ id: 'pause-1', type: 'pause', at: 4, duration: 3, fallback: 'showAnyway' }]);
@@ -1164,9 +1161,7 @@ test('a QR code turns on the member scan; Simulate a scan shows its reply; delet
   mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }), debug: true });
   change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
   await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
-  click('add-event');
   expect([...document.querySelectorAll<HTMLElement>('[data-add-event]')].map(b => b.dataset.addEvent)).not.toContain('scanned');
-  $<HTMLElement>('#menu-add').dispatchEvent(Object.assign(new Event('toggle'), { newState: 'closed' }));
   expect(document.querySelector('[data-action="simulate-scan"]')).toBeNull(); // no member scan: no button
   click('add-qr'); // selected: its panel shows
   const turn = $<HTMLInputElement>('[data-field="member-scan"]');
@@ -1951,6 +1946,10 @@ describe('tags', () => {
         click('start-reference-file');
         await vi.waitFor(() => expect(app.store.state.reference).toEqual(video));
         expect(chooseFile).toHaveBeenCalledWith('video');
+        // the host's picker is the one thing to do: a button on the bar naming the video, no menu around it
+        expect(root.querySelector('[data-menu="video"]')).toBeNull();
+        const pick = $('.toolbar [data-action="reference-file"]');
+        expect([pick.closest('[popover]'), pick.textContent]).toEqual([null, `Video: ${video.name}`]);
       });
 
       test('chosen image is a layer by url', async () => {
@@ -2511,10 +2510,12 @@ test("a host's words replace the editor's English, and a mount without them is E
 test('the menu bar in a Mac\'s order; View checks the size and place; Group is in Layers with its key', () => {
   mount();
   // The menu bar, in a Mac's order: File, Edit, View, then the editor's own
-  expect([...root.querySelectorAll<HTMLElement>('.toolbar [data-menu]')].map(m => m.dataset.menu)).toEqual(['file', 'edit', 'view', 'add', 'video', 'export']);
-  const view = $('#menu-view'); // the size and the place chosen with a ✓, zoom and playing with their keys
+  expect([...root.querySelectorAll<HTMLElement>('.toolbar [data-menu]')].map(m => m.dataset.menu)).toEqual(['file', 'edit', 'view', 'add', 'events', 'video', 'export']);
+  const view = $('#menu-view'); // the size and the place chosen with a ✓, zoom with its keys
   expect(view.querySelector('[aria-checked="true"][data-frame]')!.textContent!.trim()).toMatch(/^✓Design \d+×\d+$/);
-  expect([...view.querySelectorAll<HTMLElement>('[data-action]')].map(b => b.dataset.action)).toEqual(['zoom-in', 'zoom-out', 'zoom-100', 'zoom-fit', 'restart-preview', 'preview-full-screen']);
+  expect([...view.querySelectorAll<HTMLElement>('[data-action]')].map(b => b.dataset.action)).toEqual(['zoom-in', 'zoom-out', 'zoom-100', 'zoom-fit']);
+  // from the start and full screen are used often: on the bar beside Preview, not in View
+  expect(['restart-preview', 'preview-full-screen'].map(a => $(`.toolbar [data-action="${a}"]`).closest('[popover]'))).toEqual([null, null]);
   // Group is in the Layers menu, with its key: off until two are picked, saying how
   expect($('#menu-add [data-action="group"]').hasAttribute('disabled')).toBe(true);
   expect($('[data-action="group"]').title).toMatch(/^Shift-click two or more layers/);

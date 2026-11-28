@@ -147,7 +147,6 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   let encodes: boolean | undefined;
   let alive = true;
   /** The Add menu shows the Player event kinds in place of the layers (its Player event item was chosen). */
-  let addingEvent = false;
   if (deps.uploadVideo && deps.chooseFile) {
     (deps.canEncode ?? (async () => (await import('./encode')).canEncode()))().catch(() => false).then(ok => { encodes = ok; if (alive) draw(); });
   }
@@ -240,7 +239,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   const menuBody = (name: string, body: TemplateResult) => html`
     <div class="menu" id="menu-${name}" popover
       @toggle=${(e: Event) => {
-        if ((e as Event & { newState?: string }).newState !== 'open') { if (addingEvent) { addingEvent = false; draw(); } return; } // reopened: the layers again
+        if ((e as Event & { newState?: string }).newState !== 'open') return;
         const at = root.querySelector(`[popovertarget="menu-${name}"]`)!.getBoundingClientRect();
         const pop = e.target as HTMLElement;
         Object.assign(pop.style, { top: `${at.bottom + 4}px`, left: `${Math.max(8, Math.min(at.left, window.innerWidth - pop.offsetWidth - 8))}px` });
@@ -939,16 +938,9 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             <button data-action="zoom-out" @click=${() => canvas?.zoom('out')}><span class="check"></span><span>${w('Zoom out')}</span><kbd>${MOD}−</kbd></button>
             <button data-action="zoom-100" @click=${() => canvas?.zoom(1)}><span class="check"></span><span>${w('Zoom to 100%')}</span><kbd>${MOD}1</kbd></button>
             <button data-action="zoom-fit" @click=${() => canvas?.zoom('fit')}><span class="check"></span><span>${w('Zoom to fit')}</span><kbd>${MOD}0</kbd></button>
-            <hr>
-            <button data-action="restart-preview" ?disabled=${noVideo || rendering} title=${noVideo ? w('Set a reference video to preview') : w('Preview from the start of the video')}
-              @click=${fresh(restartPreview)}><span class="check"></span><span>${w('Preview from the start')}</span></button>
-            <button data-action="preview-full-screen" ?disabled=${noVideo || rendering} title=${noVideo ? w('Set a reference video to preview') : w('Preview on the whole screen (Esc to leave)')}
-              @click=${fresh(fullScreenPreview)}><span class="check"></span><span>${w('Preview full screen')}</span></button>
-            ${deps.devTools === false ? nothing : html`<button role="menuitemcheckbox" aria-checked=${refusing} data-field="refuse" title=${w("Preview with a player that refuses every request (pause, shrink, …), to check each event's fallback")}
+            ${deps.devTools === false ? nothing : html`<hr><button role="menuitemcheckbox" aria-checked=${refusing} data-field="refuse" title=${w("Preview with a player that refuses every request (pause, shrink, …), to check each event's fallback")}
               @click=${() => { refusing = !refusing; preview?.refuse(refusing); draw(); }}><span class="check">${refusing ? '✓' : ''}</span><span>${w('Refusing player')}</span></button>`}`)}
-          ${menu('add', w('Layers'), w('Add a layer'), addingEvent ? html`
-            <div class="event-list" role="group" aria-label=${w('Player event')}>${EVENT_TYPES().map(([v, text]) => html`
-              <button data-add-event=${v} @click=${() => { addingEvent = false; addPlayerEvent(v); }}><span>${text}</span><small>${EVENT_HINTS()[v]}</small></button>`)}</div>` : html`
+          ${menu('add', w('Layers'), w('Add a layer'), html`
             <div class="add-list" role="group" aria-label=${w('Add a layer')}>
               <button data-action="add-text" aria-label=${w('Add text')} title=${w('Add text')} @click=${() => add('text')}>${TEXT}<span>${w('Text')}</span></button>
               <button data-action="add-box" aria-label=${w('Add a box')} title=${w("Add a box: a shape, a button's background")} @click=${() => add('box')}>${BOX}<span>${w('Box')}</span></button>
@@ -957,23 +949,36 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
               <button data-action="add-marquee" aria-label=${w('Add a marquee')} title=${w('Add a marquee: text that scrolls across')} @click=${() => add('marquee')}>${MARQUEE}<span>${w('Marquee')}</span></button>
               <button data-action="add-qr" aria-label=${w('Add a QR code')} title=${w('Add a QR code: viewers scan it to open where a click would go')} @click=${() => add('qr')}>${QR}<span>${w('QR code')}</span></button>
             </div>
-            <button data-action="add-event" data-keep title=${w('Add a Player event at the playhead')} @click=${() => { addingEvent = true; draw(); }}>${w('Player event')} ›</button>
             <button data-action="group" ?disabled=${ui.selection.length < 2} title=${w('Shift-click two or more layers, then group them ({key})', { key: `${MOD}G` })} @click=${groupSelection}><span>${w('Group')}</span><kbd>${MOD}G</kbd></button>
             <button data-action="ungroup" ?disabled=${!touchedGroups().length} @click=${ungroupSelection}><span>${w('Ungroup')}</span><kbd>⇧${MOD}G</kbd></button>`)}
-          ${menu('video', w('Video'), (r ? r.name + '\n' : '') + w('The reference video: the ad’s video, to place the overlay on and preview with'), html`
+          <!-- Not layers: what the player does with the video, added at the playhead -->
+          ${menu('events', w('Player event'), w('Add a Player event at the playhead'), html`
+            <div class="event-list" role="group" aria-label=${w('Player event')}>${EVENT_TYPES().map(([v, text]) => html`
+              <button data-add-event=${v} @click=${() => addPlayerEvent(v)}><span>${text}</span><small>${EVENT_HINTS()[v]}</small></button>`)}</div>`)}
+        </div>
+        <div class="group">
+          ${deps.chooseFile
+            // a host's picker is the one thing to do: no menu around it
+            ? html`<button data-action="reference-file" ?disabled=${!!p.slides} title=${p.slides ? w('This one is made from the slides.') : w('The reference video: the ad’s video, to place the overlay on and preview with')} @click=${run(referenceFile)}>${r ? w('Video: {name}', { name: r.name }) : w('Pick a video file…')}</button>`
+            : menu('video', w('Video'), (r ? r.name + '\n' : '') + w('The reference video: the ad’s video, to place the overlay on and preview with'), html`
             ${r ? html`<p class="menu-note" data-field="video-name"><b>${r.name}</b></p>` : nothing}
             <p class="menu-note">${w("The ad's video, to place the overlay on and preview with.")}</p>
             ${p.slides ? html`<p class="menu-note">${w('This one is made from the slides.')}</p>` : html`<button data-action="reference-file" @click=${run(referenceFile)}>${w('Pick a video file…')}</button>`}
             ${offerSlides ? makeSlides('make-slides') : nothing}
-            ${deps.chooseFile ? nothing : html`<input class="url" type="url" data-field="reference-url" aria-label="Reference video URL" placeholder="or paste an MP4 URL"
-              .value=${r?.url ?? ''} @change=${(e: Event) => run(() => referenceUrl(value(e).trim()))()}>`}`)}
+            <input class="url" type="url" data-field="reference-url" aria-label="Reference video URL" placeholder="or paste an MP4 URL"
+              .value=${r?.url ?? ''} @change=${(e: Event) => run(() => referenceUrl(value(e).trim()))()}>`)}
           ${r && videoUrl() === null ? html`<span class="hint">${w('Pick {name} again to see it', { name: r.name })}</span>` : nothing}
           ${rendering ? html`<span class="hint" data-field="rendering" role="status">${w('Making the video…')}</span>` : nothing}
-        </div>
-        <div class="group">
           <button data-action="preview" class=${ui.preview ? 'primary' : ''} aria-label=${ui.preview ? w('Stop preview') : w('Preview')} ?disabled=${noVideo || rendering}
             title=${noVideo ? w('Set a reference video to preview') : ui.preview ? w('Stop the preview') : w('Play the ad as a player would, from the playhead')}
             @click=${fresh(togglePreview)}>${ui.preview ? STOP : PLAY}<span class="label">${ui.preview ? w('Stop preview') : w('Preview')}</span></button>
+          <!-- Used often, so on the bar beside Preview, not in View -->
+          <button data-action="restart-preview" aria-label=${w('Preview from the start')} ?disabled=${noVideo || rendering}
+            title=${noVideo ? w('Set a reference video to preview') : w('Preview from the start of the video')}
+            @click=${fresh(restartPreview)}>${RESTART}</button>
+          <button data-action="preview-full-screen" aria-label=${w('Preview full screen')} ?disabled=${noVideo || rendering}
+            title=${noVideo ? w('Set a reference video to preview') : w('Preview on the whole screen (Esc to leave)')}
+            @click=${fresh(fullScreenPreview)}>${FULL_SCREEN}</button>
           ${p.creative.events.some(e => e.type === 'scanned') ? html`<button data-action="simulate-scan" ?disabled=${!ui.preview}
             title=${ui.preview ? w('Show the reply a store screen shows when a member scans the QR code, from now') : w('Preview to simulate a scan')}
             @click=${() => preview?.scan()}>${w('Simulate a scan')}</button>` : nothing}
