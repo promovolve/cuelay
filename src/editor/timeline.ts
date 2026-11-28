@@ -14,16 +14,15 @@ import { w } from './words';
 export type TimelineOptions = {
   store: Store<Project>; ui: () => Ui; setUi: (u: Partial<Ui>) => void;
   /** The Player row's +: an event of this type at the playhead, or a squeezeback (a shrink and its bands). */
-  addEvent?: (type: Exclude<PlayerEvent['type'], 'scanned'> | 'squeezeback') => void;
   /** The playhead placed by hand: `done` false while a press on the ruler is still down, true when it is let go or a key placed it. */
   seek?: (done: boolean) => void;
 };
-const EVENT_TYPES = (): readonly (readonly [Exclude<PlayerEvent['type'], 'scanned'> | 'squeezeback', string])[] => [
+export const EVENT_TYPES = (): readonly (readonly [Exclude<PlayerEvent['type'], 'scanned'> | 'squeezeback', string])[] => [
   ['shrink', w('Shrink')], ['pause', w('Pause')], ['mute', w('Mute')], ['fullscreen', w('Fullscreen')], ['extend', w('Extend')], ['squeezeback', w('Squeezeback: shrink + bands')],
 ];
 
 /** What each asks of the player, one line under its name in the menu. */
-const EVENT_HINTS = (): Record<ReturnType<typeof EVENT_TYPES>[number][0], string> => ({
+export const EVENT_HINTS = (): Record<ReturnType<typeof EVENT_TYPES>[number][0], string> => ({
   shrink: w('Shrinks the video to make room for layers'), pause: w('Pauses the video while layers show'),
   mute: w('Mutes the sound for a while'), fullscreen: w('Asks the player to go fullscreen'),
   extend: w('Keeps the ad on after the video ends'), squeezeback: w('Shrinks the video and fills the space with bands'),
@@ -138,18 +137,7 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
           @keydown=${seekKey}>${Array.from({ length: Math.floor(duration) + 1 }, (_, s) => html`<i style="left:${px(s)}">${s % 5 ? nothing : s}</i>`)}</div>
       </div>
       <div class="tl-row" data-row="player" style="--lanes:${Math.max(1, ends.length)}" ?inert=${!!ui.preview}>
-        <span class="tl-label">
-          <button class="tl-add" data-menu="add-event" popovertarget="tl-events" aria-haspopup="true" title=${w('Add a Player event at the playhead')}>＋ ${w('Player event')}</button>
-          <div class="menu" id="tl-events" popover
-            @toggle=${(e: Event) => {
-              // over its button: the timeline is the bottom of the window
-              if ((e as Event & { newState?: string }).newState !== 'open') return;
-              const at = el.querySelector('[popovertarget="tl-events"]')!.getBoundingClientRect();
-              const pop = e.target as HTMLElement;
-              Object.assign(pop.style, { top: `${Math.max(8, at.top - pop.offsetHeight - 4)}px`, left: `${at.left}px` });
-            }}>
-            ${EVENT_TYPES().map(([v, text]) => html`<button data-add-event=${v} popovertarget="tl-events" popovertargetaction="hide" @click=${() => o.addEvent?.(v)}><span>${text}</span><small>${EVENT_HINTS()[v]}</small></button>`)}
-          </div></span>
+        <span class="tl-label">${w('Player event')}</span>
         <div class="tl-track">${events.map(event)}${refusalNote()}</div>
       </div>
       ${[...layers].reverse().map((l, i, top) => {

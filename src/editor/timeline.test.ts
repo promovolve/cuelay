@@ -93,23 +93,10 @@ test('rows: player track first, then layers top first', () => {
   expect($('[data-row="box-1"]').textContent).toContain('Box 1');
 });
 
-test("the Player row's name is a menu that adds an event at the playhead", () => {
-  const added: string[] = [];
+test("the Player row is named, and adds nothing itself (Add's Player event does)", () => {
   mount();
-  timeline.destroy();
-  host.remove();
-  host = document.body.appendChild(document.createElement('div'));
-  timeline = mountTimeline(host, { store, ui: () => ui, setUi: u => { ui = { ...ui, ...u }; }, addEvent: type => { added.push(type); } });
-  const add = host.querySelector<HTMLButtonElement>('[data-row="player"] .tl-label button[data-menu="add-event"]')!;
-  expect([add.textContent!.trim(), add.title]).toEqual(['＋ Player event', 'Add a Player event at the playhead']);
-  const items = [...host.querySelectorAll<HTMLButtonElement>(`#${add.getAttribute('popovertarget')} [data-add-event]`)];
-  expect(items.every(b => b.querySelector('small')!.textContent)).toBe(true); // each says what it asks of the player
-  expect(items.map(b => [b.dataset.addEvent, b.querySelector('span')!.textContent])).toEqual([
-    ['shrink', 'Shrink'], ['pause', 'Pause'], ['mute', 'Mute'], ['fullscreen', 'Fullscreen'], ['extend', 'Extend'],
-    ['squeezeback', 'Squeezeback: shrink + bands'],
-  ]);
-  items[2].click();
-  expect(added).toEqual(['mute']);
+  const label = host.querySelector('[data-row="player"] .tl-label')!;
+  expect([label.textContent!.trim(), label.querySelector('button')]).toEqual(['Player event', null]);
 });
 
 test('the ruler is the playhead slider: arrow keys a tenth, Shift a second, Home and End; it reads the time', () => {

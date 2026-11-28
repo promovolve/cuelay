@@ -34,7 +34,8 @@ const click = (action: string) => $(`[data-action="${action}"]`).click();
 const key = (key: string, o: KeyboardEventInit = {}, target: EventTarget = document.body) =>
   target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...o }));
 /** Adds a Player event at the playhead, from the Player row's menu. */
-const addEvent = (type: string) => $<HTMLButtonElement>(`[data-add-event="${type}"]`).click();
+/** Add › Player event › `type`: the Add menu shows the kinds in place of the layers. */
+const addEvent = (type: string) => { $<HTMLButtonElement>('[data-action="add-event"]').click(); $<HTMLButtonElement>(`[data-add-event="${type}"]`).click(); };
 const change = (sel: string, value: string) => { const i = $<HTMLInputElement>(sel); i.value = value; i.dispatchEvent(new Event('change', { bubbles: true })); };
 const fileOf = (text: string, name = 'p.cuelay') => new File([text], name);
 const layers = () => app.store.state.creative.layers;
@@ -904,7 +905,11 @@ test('add card, add marquee, add event at the playhead; an overlapping event sho
   expect(layers().map(l => l.content.kind)).toEqual(['card', 'marquee', 'qr']);
 
   const kinds = () => [...document.querySelectorAll<HTMLElement>('[data-add-event]')].map(b => b.dataset.addEvent);
-  expect(kinds()).toEqual(['shrink', 'pause', 'mute', 'fullscreen', 'extend', 'squeezeback']);
+  expect(kinds()).toEqual([]); // the layers, until Player event is chosen
+  click('add-event');
+  expect([kinds(), document.querySelector('[data-action="add-qr"]')]).toEqual([['shrink', 'pause', 'mute', 'fullscreen', 'extend', 'squeezeback'], null]);
+  $<HTMLElement>('#menu-add').dispatchEvent(Object.assign(new Event('toggle'), { newState: 'closed' })); // closed: the layers again
+  expect(kinds()).toEqual([]);
   seek(4);
   addEvent('pause');
   expect(events()).toEqual([{ id: 'pause-1', type: 'pause', at: 4, duration: 3, fallback: 'showAnyway' }]);
@@ -1161,7 +1166,9 @@ test('a QR code turns on the member scan; Simulate a scan shows its reply; delet
   mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }), debug: true });
   change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
   await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
+  click('add-event');
   expect([...document.querySelectorAll<HTMLElement>('[data-add-event]')].map(b => b.dataset.addEvent)).not.toContain('scanned');
+  $<HTMLElement>('#menu-add').dispatchEvent(Object.assign(new Event('toggle'), { newState: 'closed' }));
   expect(document.querySelector('[data-action="simulate-scan"]')).toBeNull(); // no member scan: no button
   click('add-qr'); // selected: its panel shows
   const turn = $<HTMLInputElement>('[data-field="member-scan"]');

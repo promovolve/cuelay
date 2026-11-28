@@ -32,7 +32,7 @@ import { addSlide, moveSlide, removeSlide, setSlideColor, setSlidePicture, setSl
 import { Store } from './store';
 import { tagInView, tagPanel, tagsList, type Source, type TagEvents } from './tags';
 import { tagClickThrough } from '../vast/tag';
-import { mountTimeline } from './timeline';
+import { EVENT_HINTS, EVENT_TYPES, mountTimeline } from './timeline';
 import { setWords, w } from './words';
 
 export type FrameSize = 'design' | 'small' | 'large' | 'fullscreen' | 'vertical';
@@ -146,6 +146,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   /** A slide show is offered once the host can store its video and it is known whether this browser can make it (disabled if not). */
   let encodes: boolean | undefined;
   let alive = true;
+  /** The Add menu shows the Player event kinds in place of the layers (its Player event item was chosen). */
+  let addingEvent = false;
   if (deps.uploadVideo && deps.chooseFile) {
     (deps.canEncode ?? (async () => (await import('./encode')).canEncode()))().catch(() => false).then(ok => { encodes = ok; if (alive) draw(); });
   }
@@ -252,12 +254,12 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   const menuBody = (name: string, body: TemplateResult) => html`
     <div class="menu" id="menu-${name}" popover
       @toggle=${(e: Event) => {
-        if ((e as Event & { newState?: string }).newState !== 'open') return;
+        if ((e as Event & { newState?: string }).newState !== 'open') { if (addingEvent) { addingEvent = false; draw(); } return; } // reopened: the layers again
         const at = root.querySelector(`[popovertarget="menu-${name}"]`)!.getBoundingClientRect();
         const pop = e.target as HTMLElement;
         Object.assign(pop.style, { top: `${at.bottom + 4}px`, left: `${Math.max(8, Math.min(at.left, window.innerWidth - pop.offsetWidth - 8))}px` });
       }}
-      @click=${(e: Event) => { if ((e.target as Element).closest('button')) (e.currentTarget as HTMLElement & { hidePopover?: () => void }).hidePopover?.(); }}>
+      @click=${(e: Event) => { if ((e.target as Element).closest('button:not([data-keep])')) (e.currentTarget as HTMLElement & { hidePopover?: () => void }).hidePopover?.(); }}>
       ${body}
     </div>`;
   const menu = (name: string, label: string | TemplateResult, title: string, body: TemplateResult, aria?: string) => html`
@@ -916,7 +918,9 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             <dl class="keys">${shortcuts().map(([key, does]) => html`<dt><kbd>${key}</kbd></dt><dd>${does}</dd>`)}</dl>`, w('Keyboard shortcuts'))}
         </div>
         <div class="group">
-          ${menu('add', w('Add'), w('Add a layer'), html`
+          ${menu('add', w('Add'), w('Add a layer'), addingEvent ? html`
+            <div class="event-list" role="group" aria-label=${w('Player event')}>${EVENT_TYPES().map(([v, text]) => html`
+              <button data-add-event=${v} @click=${() => { addingEvent = false; addPlayerEvent(v); }}><span>${text}</span><small>${EVENT_HINTS()[v]}</small></button>`)}</div>` : html`
             <div class="add-list" role="group" aria-label=${w('Add a layer')}>
               <button data-action="add-text" aria-label=${w('Add text')} title=${w('Add text')} @click=${() => add('text')}>${TEXT}<span>${w('Text')}</span></button>
               <button data-action="add-box" aria-label=${w('Add a box')} title=${w("Add a box: a shape, a button's background")} @click=${() => add('box')}>${BOX}<span>${w('Box')}</span></button>
@@ -924,7 +928,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
               <button data-action="add-card" aria-label=${w('Add a question')} title=${w('Add a question: a brand-lift card the viewer answers')} @click=${() => add('card')}>${QUESTION}<span>${w('Question')}</span></button>
               <button data-action="add-marquee" aria-label=${w('Add a marquee')} title=${w('Add a marquee: text that scrolls across')} @click=${() => add('marquee')}>${MARQUEE}<span>${w('Marquee')}</span></button>
               <button data-action="add-qr" aria-label=${w('Add a QR code')} title=${w('Add a QR code: viewers scan it to open where a click would go')} @click=${() => add('qr')}>${QR}<span>${w('QR code')}</span></button>
-            </div>`)}
+            </div>
+            <button data-action="add-event" data-keep title=${w('Add a Player event at the playhead')} @click=${() => { addingEvent = true; draw(); }}>${w('Player event')} ›</button>`)}
         </div>
         <div class="group">
           ${menu('video', r ? html`<span class="clip">${w('Video: {name}', { name: r.name })}</span>` : w('Video'), (r ? r.name + '\n' : '') + w('The reference video: the ad’s video, to place the overlay on and preview with'), html`
@@ -1054,7 +1059,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   draw();
   canvas = mountCanvas(root.querySelector<HTMLElement>('.canvas')!, { store, ui: () => ui, setUi, assetUrl, videoUrl, forTags: withTags });
   const undrop = mountDrop(root.querySelector<HTMLElement>('.canvas')!, (files, at) => run(() => dropFiles(files, at))());
-  timeline = mountTimeline(root.querySelector<HTMLElement>('.timeline-row')!, { store, ui: () => ui, setUi, addEvent: addPlayerEvent, seek: seekPreview });
+  timeline = mountTimeline(root.querySelector<HTMLElement>('.timeline-row')!, { store, ui: () => ui, setUi, seek: seekPreview });
 
   return {
     store,
