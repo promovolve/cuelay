@@ -350,8 +350,8 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
       ${inBand ? html`<p class="props-hint">${w('Shown with {band}: revealed and clipped with it', { band: inBand.name })}</p>` : nothing}
       ${'event' in t ? nothing : html`
         <div class="pair">
-          ${number('in', w('Start (s)'), Math.round(t.in * 10) / 10, { min: 0, step: 0.1 }, n => (n >= t.out ? w('Start must be before End') : set(x => ({ ...x, timing: { in: n, out: t.out } }))))}
-          ${number('out', w('End (s)'), Math.floor(t.out * 10) / 10, { min: 0, max: p.creative.duration, step: 0.1 }, n => (n <= t.in ? w('End must be after Start') : set(x => ({ ...x, timing: { in: t.in, out: n } }))))}
+          ${number('in', w('Start'), Math.round(t.in * 10) / 10, { min: 0, step: 0.1 }, n => (n >= t.out ? w('Start must be before End') : set(x => ({ ...x, timing: { in: n, out: t.out } }))))}
+          ${number('out', w('End'), Math.floor(t.out * 10) / 10, { min: 0, max: p.creative.duration, step: 0.1 }, n => (n <= t.in ? w('End must be after Start') : set(x => ({ ...x, timing: { in: t.in, out: n } }))))}
         </div>`}`)}
     ${section(w('Where it shows'), shownIn(p, l, on))}
     ${section(w('Enter and exit'), html`

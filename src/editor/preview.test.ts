@@ -204,6 +204,17 @@ test('the preview logs the answer link and does not load it', async () => {
   } finally { vi.unstubAllGlobals(); }
 });
 
+test('a store screen is silent: its preview never plays sound, and a mute changes nothing', async () => {
+  ends = 0;
+  preview = mountPreview(host, { creative: fixture({ events: [{ id: 'm', type: 'mute', at: 1, duration: 2, fallback: 'skip' }] }), videoUrl: 'https://cdn.example/v.mp4', log: line => { log.push(line); }, ended: () => {}, placement: 'screen' });
+  await flush();
+  expect(video().muted).toBe(true);
+  await at(1);
+  await at(3.5); // past the mute's end: the sound doesn't come back
+  expect(video().muted).toBe(true);
+  expect(log).toEqual(['1.0 s · A store screen has no sound', '3.5 s · A store screen has no sound']);
+});
+
 test('mute and the end of an extended ad', async () => {
   await start(fixture({
     events: [

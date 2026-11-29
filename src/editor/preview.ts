@@ -55,6 +55,7 @@ export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on:
   const video = el.appendChild(document.createElement('video'));
   video.playsInline = true;
   video.preload = 'auto';
+  video.muted = o.placement === 'screen'; // a store screen is silent: its player never offers sound
   const place = (d: Dimensions): void => {
     Object.assign(video.style, { left: `${d.x}px`, top: `${d.y}px`, width: `${d.width}px`, height: `${d.height}px` });
   };
@@ -99,7 +100,7 @@ export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on:
   };
   const player = new FakePlayer({
     post: data => later(() => session.handle({ data })),
-    env: { creativeDimensions: whole, videoDimensions: whole, ...(o.placement === 'screen' ? { navigationSupport: 'notSupported' as const } : {}) },
+    env: { creativeDimensions: whole, videoDimensions: whole, ...(o.placement === 'screen' ? { navigationSupport: 'notSupported' as const, muted: true } : {}) },
     onLog: line => say(describeLog(o.creative, line)),
     onGranted: (type, args) => {
       const name = type.slice('Creative:'.length);
@@ -117,8 +118,8 @@ export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on:
           break;
         }
         case 'requestChangeVolume':
-          video.muted = args.muted === true;
-          say(video.muted ? 'Player muted the sound' : 'Player turned the sound back on');
+          video.muted = args.muted === true || o.placement === 'screen';
+          say(o.placement === 'screen' ? 'A store screen has no sound' : video.muted ? 'Player muted the sound' : 'Player turned the sound back on');
           break;
         case 'requestStop': video.pause(); say('The ad ended'); finish(); break;
         case 'requestSkip': video.pause(); say('The ad was skipped'); finish(); break;
