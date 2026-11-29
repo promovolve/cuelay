@@ -110,7 +110,7 @@ test('the toolbar: menus for the file (Save in it), the video and the export; on
 test('a QR code with no URL says so on the canvas, until it has one', async () => {
   mount();
   click('add-qr');
-  expect($('.cuelay-stage-root .qr-missing').textContent).toBe('QR code: set a click URL');
+  expect($('.cuelay-stage-root .qr-missing').textContent).toBe('QR code: set a URL');
   app.store.commit(p => ({ ...p, clickThrough: 'https://brand.example/' }));
   await vi.waitFor(() => expect(root.querySelector('.qr-missing')).toBeNull());
 });
@@ -118,7 +118,7 @@ test('a QR code with no URL says so on the canvas, until it has one', async () =
 test('an empty project asks for the reference video on the canvas', async () => {
   mount({ probeVideo: async () => ({ width: 1280, height: 720, duration: 20 }) });
   const start = () => root.querySelector('.canvas-start');
-  expect(start()!.textContent).toMatch(/reference video/i);
+  expect(start()!.textContent).toMatch(/ad's video/i);
   change('[data-field="start-reference-url"]', 'https://cdn.example/v.mp4');
   await vi.waitFor(() => expect(app.store.state.reference?.url).toBe('https://cdn.example/v.mp4'));
   expect(start()).toBeNull();
@@ -400,7 +400,7 @@ test('every toolbar control says what it is when hovered; the icon buttons are n
     expect(b.getAttribute('aria-label')).toBeTruthy();
   }
   expect(icons.map(b => b.getAttribute('aria-label'))).toEqual(['Preview', 'Preview from the start', 'Preview full screen']);
-  expect($('.toolbar [data-action="add-qr"]').title).toBe('Add a QR code: viewers scan it to open where a click would go');
+  expect($('.toolbar [data-action="add-qr"]').title).toBe('Add a QR code: scanning it opens the click-through');
   expect($('.toolbar [data-action="undo"] kbd').textContent).toMatch(/^(⌘|Ctrl\+)Z$/); // the key, at the item's right
   expect($('.toolbar [data-action="add-marquee"]').title).toBe('Add a marquee: text that scrolls across');
   expect($('.toolbar [data-action="save"] svg')).toBeNull(); // words where they carry meaning
@@ -657,7 +657,7 @@ describe('dropped files', () => {
     }
     mount();
     drop([new File(['%PDF-1.4'], 'brief.pdf', { type: 'application/pdf' })]);
-    expect(await banner()).toBe('brief.pdf: drop an image (PNG, JPEG, WebP or SVG), a video or a .cuelay file.');
+    expect(await banner()).toBe('brief.pdf: drop an image (PNG, JPEG, WebP or SVG) or a video.');
     expect(app.store.version).toBe(0);
   });
   /** Clears the banner the way a person would: an edit and its undo. */
@@ -671,7 +671,7 @@ describe('dropped files', () => {
     app.destroy(); root.remove();
     mount();
     drop([new File(['%PDF'], 'a.pdf'), png()]);
-    expect(await banner()).toBe('a.pdf: drop an image (PNG, JPEG, WebP or SVG), a video or a .cuelay file. Only the first of the dropped files was used.');
+    expect(await banner()).toBe('a.pdf: drop an image (PNG, JPEG, WebP or SVG) or a video. Only the first of the dropped files was used.');
   });
 
   test('nothing is dropped while the preview runs, or an image outside Design', async () => {
@@ -680,7 +680,7 @@ describe('dropped files', () => {
     mount({ imageSize, probeVideo: async () => ({ width: 640, height: 360, duration: 20 }) });
     $('[data-frame=\"small\"]').click();
     drop([png()]);
-    expect(await banner()).toBe('Switch the frame to Design to drop an image.');
+    expect(await banner()).toBe('Choose Design in View to drop an image.');
     $('[data-frame=\"design\"]').click();
     change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
     await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
@@ -964,7 +964,7 @@ test('preview needs a reference video, locks editing while on, and ends on exit'
   const preview = () => $<HTMLButtonElement>('[data-action="preview"]');
   const inert = () => ['.layers', '.properties', '.timeline-row [data-row="player"]'].map(sel => $(sel).hasAttribute('inert')); // the ruler stays live
   expect(preview().disabled).toBe(true);
-  expect(preview().title).toBe('Set a reference video to preview');
+  expect(preview().title).toBe("Pick the ad's video to preview");
   preview().click();
   expect(app.ui().preview).toBeFalsy();
 
@@ -1568,12 +1568,12 @@ describe('tags', () => {
       expect(note()).toBeUndefined();
       app.store.commit(q => toggleLocked(q, 'text-1')); // a lock a file came with
       $('.layers [data-layer="box-2"] [data-action="hide"]').click();
-      expect(note()).toBe('1 hidden layer won’t be in the ad: Box 1');
+      expect(note()).toBe('1 hidden layer won\'t be in the ad: Box 1');
       const html = await overlay();
       expect(html).not.toContain('"box-2"');
       expect(html).toContain('"text-1"');
       $('.layers [data-layer="text-1"] [data-action="hide"]').click();
-      expect(note()).toBe('2 hidden layers won’t be in the ad: Text 1, Box 1');
+      expect(note()).toBe('2 hidden layers won\'t be in the ad: Text 1, Box 1');
     });
 
     test('export is off with neither video nor tags', () => {
@@ -1622,7 +1622,7 @@ describe('tags', () => {
       click('open');
       await vi.waitFor(() => expect(tags()).toHaveLength(1));
       click('export');
-      expect(text('[role=alert]').trim()).toMatch(/^Export failed: .*is not in the project's assets/);
+      expect(text('[role=alert]').trim()).toMatch(/^Couldn't finish “Export”: .*is not in the project's assets/);
       expect(downloads).toEqual([]);
     });
 
@@ -1662,7 +1662,7 @@ describe('tags', () => {
         await interProject({ loadFont: () => Promise.reject(new Error('HTTP 404')), subset: async () => () => new Uint8Array([7]) });
         click('export');
         await vi.waitFor(() => expect($('[role=alert]')).not.toBeNull());
-        expect(text('[role=alert]').trim()).toBe('Export failed: font Inter: HTTP 404 ×');
+        expect(text('[role=alert]').trim()).toBe('Couldn\'t finish “Export”: font Inter: HTTP 404 ×');
         expect(downloads).toEqual([]);
         expect([exportButton().disabled, exportButton().textContent]).toEqual([false, 'Export']);
       });
@@ -1687,7 +1687,7 @@ describe('tags', () => {
         const subset = vi.fn<() => Promise<Subset>>().mockRejectedValueOnce(new Error('HTTP 503')).mockResolvedValue(() => new Uint8Array([7]));
         await interProject({ loadFont: licence, subset });
         click('export');
-        await vi.waitFor(() => expect(text('[role=alert]').trim()).toBe('Export failed: HTTP 503 ×'));
+        await vi.waitFor(() => expect(text('[role=alert]').trim()).toBe('Couldn\'t finish “Export”: HTTP 503 ×'));
         for (const n of [1, 2]) {
           click('export');
           await vi.waitFor(() => expect(downloads).toHaveLength(n));
@@ -1857,7 +1857,7 @@ describe('tags', () => {
       expect($('[data-field="export-note"]').textContent).toBe('Fixes this design');
       expect(root.querySelector('.toolbar .hidden-note')).toBeNull();
       app.store.commit(p => { const { project, id } = addLayer(p, 'text'); return { ...project, hidden: [id] }; });
-      expect($('.toolbar .hidden-note').textContent).toContain('1 hidden layer won’t be in the ad');
+      expect($('.toolbar .hidden-note').textContent).toContain('1 hidden layer won\'t be in the ad');
       click('export');
       await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
     });
@@ -1926,11 +1926,11 @@ describe('tags', () => {
       expect($('[data-field="export-note"]').textContent).toBe('Fixes this design');
     });
 
-    test('exportTo: a rejected run shows "Export failed: <message>"', async () => {
+    test('exportTo: a rejected run says what could not finish, with the label and the message', async () => {
       mount({ snapshot: answering(plainSnapshot()), exportTo: { label: 'Ready to book', baseUrl: 'https://cdn.example/c/', run: async () => { throw new Error('no video'); } } });
       await addFromUrl();
       click('export');
-      await vi.waitFor(() => expect(alert()).toBe('Export failed: no video'));
+      await vi.waitFor(() => expect(alert()).toBe('Couldn\'t finish “Ready to book”: no video'));
       expect($<HTMLButtonElement>('[data-action="export"]').disabled).toBe(false);
     });
 
@@ -2008,7 +2008,7 @@ describe('tags', () => {
       test('a chosen video without a length is an error', async () => {
         mount({ chooseFile: async () => ({ ...video, duration: undefined }) });
         click('start-reference-file');
-        await vi.waitFor(() => expect(alert()).toBe("v.mp4: the video's length is unknown"));
+        await vi.waitFor(() => expect(alert()).toBe("v.mp4: the video's length is unknown."));
         expect(app.store.state.reference).toBeNull();
       });
 
@@ -2056,7 +2056,7 @@ describe('tags', () => {
           mount({ chooseFile: async () => c });
           const v = app.store.version;
           click(kind === 'video' ? 'start-reference-file' : 'add-image');
-          await vi.waitFor(() => expect(alert()).toBe(`${c.name}: the chosen file has no usable web address or size`));
+          await vi.waitFor(() => expect(alert()).toBe(`${c.name}: the chosen file has no usable URL or size.`));
           expect(app.store.version).toBe(v);
           app.destroy(); root.remove();
         }
@@ -2090,14 +2090,14 @@ describe('tags', () => {
         const project = serializeProject({ ...base, reference: { name: 'cafe.mp4', width: 1280, height: 720, duration: 20 } });
         mount({ chooseFile: async () => video, project, exportTo: { label: 'Go', baseUrl: 'https://cdn.example/c/', run: async () => {} } });
         expect($<HTMLButtonElement>('[data-action="export"]').disabled).toBe(true);
-        expect($<HTMLButtonElement>('[data-action="export"]').title).toBe('Pick the video again to export');
+        expect($<HTMLButtonElement>('[data-action="export"]').title).toBe('Pick the video again');
         click('reference-file');
         await vi.waitFor(() => expect($<HTMLButtonElement>('[data-action="export"]').disabled).toBe(false));
       });
 
       test('tags off with no video: the disabled Export says to pick a video', () => {
         mount({ tags: false });
-        expect($<HTMLButtonElement>('[data-action="export"]').title).toBe('Pick a video to export');
+        expect($<HTMLButtonElement>('[data-action="export"]').title).toBe("Pick the ad's video first");
       });
 
       test('tags off keeps them in the file, out of the export', async () => {
@@ -2394,8 +2394,8 @@ describe('slide shows', () => {
     host();
     await twoSlides();
     const b = $('[data-slide="0"] [data-action="slide-no-picture"]');
-    expect(b.textContent).toBe('Remove picture');
-    expect(b.getAttribute('aria-label')).toBe('Remove picture from slide 1');
+    expect(b.textContent).toBe('Remove image');
+    expect(b.getAttribute('aria-label')).toBe('Remove image from slide 1');
   });
 
   test('a changed colour makes the video again', async () => {
@@ -2450,7 +2450,7 @@ describe('slide shows', () => {
     await start();
     click('add-slide');
     $('[data-slide="0"] [data-action="slide-picture"]').click();
-    await vi.waitFor(() => expect(alert()).toBe('Use a PNG, JPEG or WebP picture for a slide.'));
+    await vi.waitFor(() => expect(alert()).toBe('Use a PNG, JPEG or WebP image for a slide.'));
     expect(slides().items).toEqual([{ color: '#ffffff', seconds: 8 }]);
   });
 
@@ -2473,7 +2473,7 @@ test('the place switch dims what is for the other place, marks it, and starts th
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
   mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }) });
-  expect([...root.querySelectorAll<HTMLElement>('#menu-view [data-place]')].map(o => [o.dataset.place, o.textContent!.trim()])).toEqual([['', '✓Screens and web'], ['screen', 'Screen'], ['web', 'Web']]);
+  expect([...root.querySelectorAll<HTMLElement>('#menu-view [data-place]')].map(o => [o.dataset.place, o.textContent!.trim()])).toEqual([['', '✓Screens and web pages'], ['screen', 'Store screen'], ['web', 'Web page']]);
   click('add-box');
   click('add-text');
   app.store.commit(p => { const a = setPlacement(p, 'box-1', 'web'); if ('error' in a) throw new Error(a.error); const b = setPlacement(a, 'text-2', 'screen'); if ('error' in b) throw new Error(b.error); return b; });
@@ -2497,9 +2497,9 @@ test('the place switch dims what is for the other place, marks it, and starts th
 });
 
 test("a host's words replace the editor's English, and a mount without them is English again", () => {
-  mount({ words: { Save: '保存', 'Shift-click two or more layers, then group them ({key})': 'Shiftで2つ以上選んでグループに ({key})' } });
+  mount({ words: { Save: '保存', 'Shift-click two or more layers, then group them': 'Shiftで2つ以上選んでグループに' } });
   expect($('[data-action="save"] span').textContent).toBe('保存');
-  expect($('[data-action="group"]').title).toMatch(/^Shiftで2つ以上選んでグループに \(.+G\)$/); // the shortcut is filled in, not translated
+  expect($('[data-action="group"]').title).toBe('Shiftで2つ以上選んでグループに');
   expect($('[data-action="redo"] span').textContent).toBe('Redo'); // a word the host left out stays English
   app.destroy();
   root.remove();

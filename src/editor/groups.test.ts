@@ -35,7 +35,7 @@ describe('groupLayers', () => {
   });
 
   test('grouping needs two layers', () => {
-    const refused = { error: 'Select two or more layers to group' };
+    const refused = { error: 'Select two or more layers to group.' };
     expect(groupLayers(lettered('abc'), ['b'])).toEqual(refused);
     expect(groupLayers(lettered('abc'), [])).toEqual(refused);
     expect(groupLayers(lettered('abc'), ['b', 'zz'])).toEqual(refused);
@@ -43,7 +43,7 @@ describe('groupLayers', () => {
 
   test("groups don't nest", () => {
     expect(groupLayers(lettered('abcde', [cd]), ['c', 'e']))
-      .toEqual({ error: "A layer in a group can't be grouped again: groups don't nest" });
+      .toEqual({ error: "A layer in a group can't be grouped again: groups don't nest." });
   });
 
   test('ids keep counting', () => {

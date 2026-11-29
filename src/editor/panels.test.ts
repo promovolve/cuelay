@@ -136,16 +136,16 @@ test('a properties section folds by its heading, and stays as left for the next 
   mount(three(), ['box-2']);
   const sec = (title: string) => [...root.querySelectorAll<HTMLDetailsElement>('.properties details.props')].find(d => d.querySelector('summary')!.textContent!.trim() === title)!;
   // the main ones open, the less used ones folded: a box's own style is open on a box only
-  expect([sec('Position').open, sec('Timing').open, sec('Box').open, sec('Constraints').open]).toEqual([true, true, true, false]);
+  expect([sec('Position').open, sec('Timing').open, sec('Box').open, sec('At other player sizes').open]).toEqual([true, true, true, false]);
   expect(sec('Enter and exit').open).toBe(false); // the animations: less used, folded
   sec('Position').querySelector('summary')!.click();
-  sec('Constraints').querySelector('summary')!.click();
-  expect([sec('Position').open, sec('Constraints').open]).toEqual([false, true]);
+  sec('At other player sizes').querySelector('summary')!.click();
+  expect([sec('Position').open, sec('At other player sizes').open]).toEqual([false, true]);
   show({ selection: ['image-3'] });
-  expect([sec('Position').open, sec('Constraints').open, sec('Box').open]).toEqual([false, true, false]);
+  expect([sec('Position').open, sec('At other player sizes').open, sec('Box').open]).toEqual([false, true, false]);
   sec('Position').querySelector('summary')!.click();
-  sec('Constraints').querySelector('summary')!.click();
-  expect([sec('Position').open, sec('Constraints').open]).toEqual([true, false]);
+  sec('At other player sizes').querySelector('summary')!.click();
+  expect([sec('Position').open, sec('At other player sizes').open]).toEqual([true, false]);
   expect(store.version).toBe(0);
 });
 
@@ -162,7 +162,7 @@ test('an empty project says so', () => {
   mount(emptyProject());
   expect(rows().length).toBe(0);
   expect($('.layers').textContent).toMatch(/No layers/);
-  expect($('.properties h2').textContent).toBe('Ad');
+  expect($('.properties h2').textContent).toBe('Ad settings');
 });
 
 test('rename commits once on change, Escape cancels', () => {
@@ -823,10 +823,10 @@ describe('qr layer panel', () => {
   test('no URL: the hint names the tag in view, else the status says to set one', () => {
     mount(addTag(addLayer(emptyProject(), 'qr').project, plainSnapshot()).project, ['qr-1']);
     expect($('.properties').textContent).toContain("The code shows Tag 1's click-through");
-    expect(field<HTMLElement>('qr-size').textContent).toMatch(/^\d+ modules wide/); // the tag's click-through is encoded
+    expect(field<HTMLElement>('qr-size').textContent).toMatch(/^\d+ squares wide/); // the tag's click-through is encoded
     document.body.innerHTML = '';
     mount(addLayer(emptyProject(), 'qr').project, ['qr-1']);
-    expect(status()).toBe("No URL yet: set a click URL, or the ad's click-through");
+    expect(status()).toBe("No URL yet: set one here, or the ad's click-through");
   });
 
   test('the hint names a tag only when the code shows its click-through', () => {
@@ -844,7 +844,7 @@ describe('qr layer panel', () => {
     const n = (qrFor(url) as { modules: boolean[][] }).modules.length;
     mount(withUrl(url, 100), ['qr-1']); // 3 px modules on a 360 px tall frame: big on a screen
     expect(status()).toBe('Big enough to scan on a screen');
-    expect(field<HTMLElement>('qr-size').textContent).toBe(`${n} modules wide · ${(100 / (n + 8)).toFixed(1)} px each`);
+    expect(field<HTMLElement>('qr-size').textContent).toBe(`${n} squares wide · ${(100 / (n + 8)).toFixed(1)} px each`);
     document.body.innerHTML = '';
     mount(withUrl(url, 40), ['qr-1']);
     expect(status()).toBe('Too small to scan from a step away: make the layer bigger or the URL shorter');
@@ -852,7 +852,7 @@ describe('qr layer panel', () => {
 
   test('problems', () => {
     mount(withUrl('ftp://x.example/a'), ['qr-1']);
-    expect(status()).toBe("Not an http(s) URL: the code isn't drawn");
+    expect(status()).toBe("Not an http(s) URL: the code can't be shown");
     document.body.innerHTML = '';
     mount(withUrl('https://x.example/' + 'a'.repeat(3000)), ['qr-1']);
     expect(status()).toBe('Too long for a QR code: use a shorter URL');
@@ -1242,7 +1242,7 @@ test("a layer's panel keeps the ad's settings, folded, last, one heading each", 
   expect(store.state.clickThrough).toBe('https://shop.example/x');
   expect(store.state.creative.layers.length).toBe(3);
   show({ selection: [] });
-  expect([...root.querySelectorAll('.properties h2, .properties summary')].map(e => e.textContent!.trim())).toEqual(['Ad']); // no second 'Ad'
+  expect([...root.querySelectorAll('.properties h2, .properties summary')].map(e => e.textContent!.trim())).toEqual(['Ad settings']); // no second 'Ad settings'
 });
 
 test('the Ad panel edits the ad', () => {

@@ -72,7 +72,7 @@ export function exportBundle(i: ExportInput, runtimeJs: string = runtime, qrScri
   if (!i.tags.length) for (const l of qrLayers) {
     const url = clickUrl(l, i.ad?.clickThrough);
     // Said in the editor host's words (editor/words.ts): with no tags, the editor shows these as they are.
-    if (!url) throw new ExportError(w('QR "{name}" has no URL: give the layer a click URL or the ad a click-through', { name: l.name }));
+    if (!url) throw new ExportError(w('QR "{name}" has no URL: give it one, or give the ad a click-through', { name: l.name }));
     if (!encodeQr(url)) throw new ExportError(w('QR "{name}" URL is too long for a QR code', { name: l.name }));
   }
   i.tags.forEach((t, n) => {

@@ -204,7 +204,7 @@ describe('ad.json', () => {
   test('a QR layer takes the ad click-through when there are no tags', () => {
     const i = input({ tags: [], baseUrl: '', ad: { video: 'a.mp4' } });
     i.creative.layers.push({ ...i.creative.layers[0], id: 'qr', name: 'Code', content: { kind: 'qr', color: '#000000', background: '#ffffff' } } as never);
-    expect(() => exportBundle(i, 'js')).toThrow('QR "Code" has no URL: give the layer a click URL or the ad a click-through');
+    expect(() => exportBundle(i, 'js')).toThrow('QR "Code" has no URL: give it one, or give the ad a click-through');
     i.ad = { video: 'a.mp4', clickThrough: 'https://b.example/' };
     expect(files(exportBundle(i, 'js'))).toContain('ad.json');
   });

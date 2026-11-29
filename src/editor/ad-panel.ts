@@ -13,7 +13,7 @@ type Control = HTMLInputElement | HTMLTextAreaElement;
 const control = (e: Event) => e.target as Control;
 
 export function adPanel(p: Project, on: PanelEvents): TemplateResult {
-  return html`<div class="ad-panel"><h2 class="props-title"><span>${w('Ad')}</span></h2><div class="props">${adFields(p, on)}</div></div>`;
+  return html`<div class="ad-panel"><h2 class="props-title"><span>${w('Ad settings')}</span></h2><div class="props">${adFields(p, on)}</div></div>`;
 }
 
 /** The ad's settings, folded, on a layer's panel: they are the ad's, whichever layer is selected. */

@@ -25,10 +25,10 @@ import { w } from './words';
 
 /** Preview sizes of the frame-size switcher (§6.1); `design` is the creative's own frame. Labels are read when shown, in the host's words. */
 export const FRAME_SIZES: Record<Exclude<FrameSize, 'design'>, { width: number; height: number; readonly label: string }> = {
-  small: { width: 320, height: 180, get label() { return w('Small inline'); } },
-  large: { width: 1280, height: 720, get label() { return w('Large inline'); } },
+  small: { width: 320, height: 180, get label() { return w('Small, in page'); } },
+  large: { width: 1280, height: 720, get label() { return w('Large, in page'); } },
   fullscreen: { width: 1920, height: 1080, get label() { return w('Fullscreen'); } },
-  vertical: { width: 360, height: 640, get label() { return w('Vertical'); } },
+  vertical: { width: 360, height: 640, get label() { return w('Portrait'); } },
 };
 
 /** Which viewer the canvas shows at a frame size: undefined on Design, which shows everything to edit. */
@@ -46,7 +46,7 @@ export const SHAPE_NAMES: Readonly<Record<Orientation, string>> = { get landscap
 /** A layer's kind, as the properties' title and the layers panel's badge name it. */
 export const KIND_NAMES: Readonly<Record<Layer['content']['kind'], string>> = {
   get text() { return w('text'); }, get box() { return w('box'); }, get image() { return w('image'); },
-  get card() { return w('card'); }, get marquee() { return w('marquee'); }, get qr() { return w('qr'); },
+  get card() { return w('question'); }, get marquee() { return w('marquee'); }, get qr() { return w('QR code'); },
 };
 /** A layer's or event's one shape, as a glyph (the timeline's label column is narrow); its words on hover. */
 export const shapeBadge = (shape: Orientation | undefined) => (shape
@@ -104,7 +104,7 @@ function playerNote(e: PlayerEvent): string {
   switch (e.type) {
     case 'shrink': return w('{name}: the video at {scale}%, {corner}', { name, scale: Math.round(e.scale * 100), corner: CORNER_NAMES()[e.corner] });
     case 'pause': return w('{name}: the video paused', { name });
-    case 'scanned': return w("{name}: shown when a shopper's scan reaches a store screen", { name });
+    case 'scanned': return w("{name}: shown when a member scans", { name });
     case 'mute': return w('{name}: the sound off', { name });
     case 'fullscreen': return w('{name}: the player asked to go fullscreen', { name });
     case 'extend': return w('{name}: the ad kept on after the video', { name });
@@ -191,7 +191,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   };
   button('out', '−', w('Zoom out ({key})', { key: `${MOD}−` }), w('Zoom out'));
   button('fit', '', w('Zoom to fit ({key})', { key: `${MOD}0` }));
-  button('in', '+', w('Zoom in ({key})', { key: `${MOD}=` }), w('Zoom in'));
+  button('in', '+', w('Zoom in ({key})', { key: `${MOD}+` }), w('Zoom in'));
   const fitButton = control.querySelector<HTMLButtonElement>('[data-zoom="fit"]')!;
   control.addEventListener('click', e => {
     const z = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-zoom]')?.dataset.zoom : undefined;
@@ -366,7 +366,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
         const r = qrFor(qrClickUrl(l, clickThrough));
         if ('modules' in r) continue;
         const el = stageRoot.querySelector(`.cuelay-layer[data-layer="${CSS.escape(l.id)}"]`);
-        el?.appendChild(document.createElement('div')).append(r.problem === 'no-url' ? w('QR code: set a click URL') : w('QR code: not drawn'));
+        el?.appendChild(document.createElement('div')).append(r.problem === 'no-url' ? w('QR code: set a URL') : w("QR code: can't be shown"));
         el?.lastElementChild!.classList.add('qr-missing');
       }
     }
@@ -463,7 +463,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
       return;
     }
     // Another size is for checking only: a press there says so, or the canvas just seems not to work.
-    if (!editing() && !o.ui().preview && e.button === 0) o.setUi({ hint: w('This size is for checking only. To move layers, set Preview back to Design.') });
+    if (!editing() && !o.ui().preview && e.button === 0) o.setUi({ hint: w('This size is for checking only. To move layers, choose Design in View.') });
     if (!editing() || e.button !== 0 || gesture) return;
     const p = store.state;
     const ui = o.ui();

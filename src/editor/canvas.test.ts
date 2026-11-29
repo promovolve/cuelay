@@ -414,7 +414,7 @@ test('preview sizes disable editing, and a press there says why', () => {
   click(310, 210);
   expect(store.version).toBe(0);
   expect(ui.selection).toEqual(['box-1']);
-  expect(ui.hint).toBe('This size is for checking only. To move layers, set Preview back to Design.');
+  expect(ui.hint).toBe('This size is for checking only. To move layers, choose Design in View.');
   // The stage is laid out by the pins, as the runtime does it.
   expect(host.querySelector<HTMLElement>('[data-layer="box-1"]')!.style.left).toBe('calc(20 * var(--u, 1px))');
   ui = { ...ui, frame: 'design' };

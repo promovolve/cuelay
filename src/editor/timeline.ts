@@ -18,7 +18,7 @@ export type TimelineOptions = {
   seek?: (done: boolean) => void;
 };
 export const EVENT_TYPES = (): readonly (readonly [Exclude<PlayerEvent['type'], 'scanned' | 'shrink'> | 'squeezeback', string])[] => [ // no plain shrink: a squeezeback is one, with bands
-  ['pause', w('Pause')], ['mute', w('Mute')], ['fullscreen', w('Fullscreen')], ['extend', w('Extend')], ['squeezeback', w('Squeezeback: shrink + bands')],
+  ['pause', w('Pause')], ['mute', w('Mute')], ['fullscreen', w('Fullscreen')], ['extend', w('Extend')], ['squeezeback', w('Squeezeback')],
 ];
 
 /** What each asks of the player, one line under its name in the menu. */
@@ -133,7 +133,7 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
           @keydown=${seekKey}>${Array.from({ length: Math.floor(duration) + 1 }, (_, s) => html`<i style="left:${px(s)}">${s % 5 ? nothing : s}</i>`)}</div>
       </div>
       <div class="tl-row" data-row="player" style="--lanes:${Math.max(1, ends.length)}" ?inert=${!!ui.preview}>
-        <span class="tl-label">${w('Player event')}</span>
+        <span class="tl-label">${w('Playback')}</span>
         <div class="tl-track">${events.map(event)}${refusalNote()}</div>
       </div>
       ${[...layers].reverse().map(l => (panelOf(l) ? nothing : row(l)))}${/* a squeezeback's bands show when it does: its bar above is their time */ ''}

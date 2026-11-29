@@ -92,7 +92,7 @@ test('rows: player track first, then layers top first', () => {
 test("the Player row is named, and adds nothing itself (Add's Player event does)", () => {
   mount();
   const label = host.querySelector('[data-row="player"] .tl-label')!;
-  expect([label.textContent!.trim(), label.querySelector('button')]).toEqual(['Player event', null]);
+  expect([label.textContent!.trim(), label.querySelector('button')]).toEqual(['Playback', null]);
 });
 
 test('the ruler is the playhead slider: arrow keys a tenth, Shift a second, Home and End; it reads the time', () => {
