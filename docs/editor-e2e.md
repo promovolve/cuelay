@@ -126,7 +126,7 @@ No console errors in the session.
 ## Not checked
 
 - The native download and file picker (see above); sound.
-- The mute, fullscreen and extend events, and the "Skip this part" fallback, in Chrome (unit tests only).
+- The mute and extend events, and the "Skip this part" fallback, in Chrome (unit tests only).
 - Snapping an edge to the playhead, and Shift-click selection in the timeline, in Chrome (unit tests only).
 - A local reference video file in the preview; an image layer in the preview (object URLs).
 - Browsers other than Chrome; touch input.

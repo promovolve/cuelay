@@ -120,7 +120,7 @@ export class PlayerTrack {
   private fire(entry: Entry): void {
     const { e } = entry;
     if (e.type === 'scanned') return;
-    if ((e.type === 'fullscreen' && !this.env.fullscreenAllowed) || (e.type === 'extend' && !this.env.variableDurationAllowed)) {
+    if (e.type === 'extend' && !this.env.variableDurationAllowed) {
       entry.state = 'refused';
       return this.deps.session.log(`refused ${e.type} ${e.id}: not allowed by the player`);
     }
@@ -140,7 +140,6 @@ export class PlayerTrack {
     switch (e.type) {
       case 'pause': return ['Creative:requestPause', {}];
       case 'mute': return ['Creative:requestChangeVolume', { volume: this.env.volume, muted: true }];
-      case 'fullscreen': return ['Creative:requestFullscreen', {}];
       case 'extend': return ['Creative:requestChangeAdDuration', { duration: this.deps.videoDuration() + e.by }];
     }
   }
@@ -154,7 +153,6 @@ export class PlayerTrack {
         void this.send('Creative:requestPlay', {}, label).then(ok => { if (ok) this.deps.clock.play(this.deps.now()); });
         break;
       case 'mute': void this.send('Creative:requestChangeVolume', { volume: this.env.volume, muted: false }, label); break;
-      case 'fullscreen': void this.send('Creative:requestExitFullscreen', {}, label); break;
       case 'extend': void this.send('Creative:requestStop', {}, label); break;
     }
   }

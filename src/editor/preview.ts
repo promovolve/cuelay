@@ -128,8 +128,6 @@ export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on:
           say(past > 0 ? `Player let the ad run ${past} s past the video` : `Player let the ad run to ${Number(args.duration).toFixed(1)} s`);
           break;
         }
-        case 'requestFullscreen': say('Player went fullscreen (the preview stays in its frame)'); break;
-        case 'requestExitFullscreen': say('Player left fullscreen'); break;
         default: say(`Player allowed ${name}`);
       }
     },

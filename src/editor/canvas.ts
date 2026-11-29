@@ -106,7 +106,6 @@ function playerNote(e: PlayerEvent): string {
     case 'pause': return w('{name}: the video paused', { name });
     case 'scanned': return w("{name}: shown when a member scans", { name });
     case 'mute': return w('{name}: the sound off', { name });
-    case 'fullscreen': return w('{name}: the player asked to go fullscreen', { name });
     case 'extend': return w('{name}: the ad kept on after the video', { name });
   }
 }

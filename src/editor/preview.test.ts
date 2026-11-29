@@ -204,11 +204,10 @@ test('the preview logs the answer link and does not load it', async () => {
   } finally { vi.unstubAllGlobals(); }
 });
 
-test('mute, fullscreen and the end of an extended ad', async () => {
+test('mute and the end of an extended ad', async () => {
   await start(fixture({
     events: [
       { id: 'm', type: 'mute', at: 1, duration: 2, fallback: 'skip' },
-      { id: 'f', type: 'fullscreen', at: 1, duration: 2, fallback: 'skip' },
       { id: 'x', type: 'extend', by: 2, fallback: 'skip' },
     ],
   }));
@@ -216,12 +215,11 @@ test('mute, fullscreen and the end of an extended ad', async () => {
   expect(video().muted).toBe(true);
   expect(log).toEqual([
     '1.0 s · Player muted the sound',
-    '1.0 s · Player went fullscreen (the preview stays in its frame)',
     '1.0 s · Player let the ad run 2 s past the video',
   ]);
   await at(3.5);
   expect(video().muted).toBe(false);
-  expect(log.slice(-2)).toEqual(['3.5 s · Player turned the sound back on', '3.5 s · Player left fullscreen']);
+  expect(log.slice(-1)).toEqual(['3.5 s · Player turned the sound back on']);
   video().dispatchEvent(new Event('ended'));
   await flush();
   expect(ends).toBe(0); // the extend keeps the ad on after the video

@@ -49,7 +49,7 @@ export type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 export type PlayerEvent =
   /** `transition`: seconds the video takes to shrink, and again to grow back (0–2); absent jumps. */
   | { id: string; type: 'shrink'; at: Seconds; duration: Seconds; scale: number; corner: Corner; transition?: Seconds; layout?: BandLayout; fallback: Fallback; orientation?: Orientation; placement?: Placement }
-  | { id: string; type: 'pause' | 'mute' | 'fullscreen'; at: Seconds; duration: Seconds; fallback: Fallback; orientation?: Orientation; placement?: Placement }
+  | { id: string; type: 'pause' | 'mute'; at: Seconds; duration: Seconds; fallback: Fallback; orientation?: Orientation; placement?: Placement }
   | { id: string; type: 'extend'; by: Seconds; fallback: Fallback; orientation?: Orientation; placement?: Placement }
   /** A scan of this ad reached the player (a store screen's host feeds it): its layers show for `duration`, from
    *  the latest scan. No player asks for anything; in IMA or SIMID nothing feeds it, so they never show.
@@ -89,7 +89,7 @@ const optional = (o: Obj, k: string, check: (v: unknown, p: string) => unknown, 
 
 const PINS: readonly Pin[] = ['start', 'end', 'both', 'center', 'scale'];
 const KINDS = ['box', 'text', 'image', 'card', 'marquee', 'qr'] as const;
-const EVENT_TYPES = ['shrink', 'pause', 'mute', 'fullscreen', 'extend', 'scanned'] as const;
+const EVENT_TYPES = ['shrink', 'pause', 'mute', 'extend', 'scanned'] as const;
 const CORNERS: readonly Corner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 const FALLBACKS: readonly Fallback[] = ['showAnyway', 'skip'];
 const BANDS: readonly BandPiece[] = ['vertical', 'horizontal', 'corner'];

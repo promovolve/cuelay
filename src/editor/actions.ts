@@ -365,7 +365,6 @@ export function eventName(e: PlayerEvent): string {
     case 'shrink': return e.layout ? w('Squeezeback {n}', { n }) : w('Shrink {n}', { n }); // its bands: a squeezeback
     case 'pause': return w('Pause {n}', { n });
     case 'mute': return w('Mute {n}', { n });
-    case 'fullscreen': return w('Fullscreen {n}', { n });
     case 'extend': return w('Extend {n}', { n });
   }
 }

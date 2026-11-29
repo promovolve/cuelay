@@ -381,9 +381,9 @@ test('addLayer qr: 200 x 200, in the bottom-right corner and kept there, black o
 test('every added kind survives parseCreative', () => {
   let p = emptyProject();
   for (const kind of ['text', 'box', 'image', 'card', 'marquee', 'qr'] as const) p = addLayer(p, kind, { src: 'assets/a.png' }).project;
-  for (const type of ['shrink', 'pause', 'mute', 'fullscreen', 'extend'] as const) p = ok(addEvent(p, type, 2));
+  for (const type of ['shrink', 'pause', 'mute', 'extend'] as const) p = ok(addEvent(p, type, 2));
   expect(p.creative.layers.map(l => l.content.kind)).toEqual(['text', 'box', 'image', 'card', 'marquee', 'qr']);
-  expect(p.creative.events.map(e => e.id)).toEqual(['shrink-1', 'pause-2', 'mute-3', 'fullscreen-4', 'extend-5']);
+  expect(p.creative.events.map(e => e.id)).toEqual(['shrink-1', 'pause-2', 'mute-3', 'extend-4']);
   expect(() => parseCreative(p.creative)).not.toThrow();
 });
 

@@ -904,7 +904,7 @@ test('add card, add marquee, add event at the playhead; an overlapping event sho
   expect(layers().map(l => l.content.kind)).toEqual(['card', 'marquee', 'qr']);
 
   // Player events are not layers: their own menu, no plain shrink (a squeezeback is one)
-  expect([...$('#menu-events').querySelectorAll<HTMLElement>('[data-add-event]')].map(b => b.dataset.addEvent)).toEqual(['pause', 'mute', 'fullscreen', 'extend', 'squeezeback']);
+  expect([...$('#menu-events').querySelectorAll<HTMLElement>('[data-add-event]')].map(b => b.dataset.addEvent)).toEqual(['pause', 'mute', 'extend', 'squeezeback']);
   expect($('#menu-add').querySelector('[data-add-event]')).toBeNull();
   seek(4);
   addEvent('pause');

@@ -207,7 +207,7 @@ Most extensions are data first: describe the new thing in the creative JSON, tea
 
 ### Add a player event
 
-An event is something the creative asks the player to do at a time (shrink, pause, mute, fullscreen, extend).
+An event is something the creative asks the player to do at a time (shrink, pause, mute, extend). There is no fullscreen event: a browser grants fullscreen only inside a viewer's tap, never at a time.
 
 1. **Shape and parser**: the `PlayerEvent` union and its parse in `src/creative/creative.ts`, with a `fallback` like the others.
 2. **Requests**: in `src/runtime/player-track.ts`, the SIMID request in `startRequest` and the undo in `endRequest`. If the player can forbid it up front, refuse it in `fire()` from the environment data, as fullscreen and extend do.

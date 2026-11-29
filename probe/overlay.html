@@ -33,10 +33,6 @@
       "timing": { "event": "m" }, "enter": "none", "exit": "none",
       "style": { "fill": "#d93025" },
       "content": { "kind": "text", "text": "MUTE granted", "style": { "family": "system-ui, sans-serif", "size": 16, "weight": 700, "color": "#fff", "align": "center", "lineHeight": 2.5 } } },
-    { "id": "fs", "name": "Fullscreen note", "box": { "x": 224, "y": 300, "width": 220, "height": 40, "h": "start", "v": "end" },
-      "timing": { "event": "f" }, "enter": "none", "exit": "none",
-      "style": { "fill": "#d93025" },
-      "content": { "kind": "text", "text": "FULLSCREEN granted", "style": { "family": "system-ui, sans-serif", "size": 16, "weight": 700, "color": "#fff", "align": "center", "lineHeight": 2.5 } } },
     { "id": "cta", "name": "CTA", "box": { "x": 484, "y": 300, "width": 140, "height": 40, "h": "end", "v": "end" },
       "timing": { "in": 3, "out": 40 }, "enter": "slide-up", "exit": "fade",
       "style": { "fill": "#fbbc04", "radius": 20 }, "click": {},
@@ -50,7 +46,6 @@
     { "id": "s", "type": "shrink", "at": 5, "duration": 6, "scale": 0.6, "corner": "top-right", "transition": 0.5, "fallback": "showAnyway" },
     { "id": "p", "type": "pause", "at": 14, "duration": 8, "fallback": "showAnyway" },
     { "id": "m", "type": "mute", "at": 24, "duration": 3, "fallback": "skip" },
-    { "id": "f", "type": "fullscreen", "at": 28, "duration": 2, "fallback": "skip" },
     { "id": "x", "type": "extend", "by": 5, "fallback": "showAnyway" }
   ]
 }

@@ -242,25 +242,6 @@ test('resume on a refused pause does nothing', async () => {
   expect(sent('Creative:requestPlay')).toHaveLength(0);
 });
 
-test('fullscreen not allowed → refused without a request', async () => {
-  const fs: PlayerEvent = { id: 'f', type: 'fullscreen', at: 1, duration: 2, fallback: 'showAnyway' };
-  const { track, sent } = await setup([fs], { fullscreenAllowed: false });
-  track.tick(1);
-  await flush();
-  expect(sent('Creative:requestFullscreen')).toHaveLength(0);
-  expect(track.phase('f', 1.5)).toBe('on');
-});
-
-test('fullscreen allowed requests then exits', async () => {
-  const fs: PlayerEvent = { id: 'f', type: 'fullscreen', at: 1, duration: 2, fallback: 'skip' };
-  const { track, sent } = await setup([fs]);
-  track.tick(1);
-  await flush();
-  track.tick(3);
-  await flush();
-  expect([sent('Creative:requestFullscreen').length, sent('Creative:requestExitFullscreen').length]).toEqual([1, 1]);
-});
-
 test('mute sends muted true then false', async () => {
   const mute: PlayerEvent = { id: 'm', type: 'mute', at: 2, duration: 3, fallback: 'skip' };
   const { track, sent } = await setup([mute]);

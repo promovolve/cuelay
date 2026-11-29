@@ -18,13 +18,13 @@ export type TimelineOptions = {
   seek?: (done: boolean) => void;
 };
 export const EVENT_TYPES = (): readonly (readonly [Exclude<PlayerEvent['type'], 'scanned' | 'shrink'> | 'squeezeback', string])[] => [ // no plain shrink: a squeezeback is one, with bands
-  ['pause', w('Pause')], ['mute', w('Mute')], ['fullscreen', w('Fullscreen')], ['extend', w('Extend')], ['squeezeback', w('Squeezeback')],
+  ['pause', w('Pause')], ['mute', w('Mute')], ['extend', w('Extend')], ['squeezeback', w('Squeezeback')],
 ];
 
 /** What each asks of the player, one line under its name in the menu. */
 export const EVENT_HINTS = (): Record<ReturnType<typeof EVENT_TYPES>[number][0], string> => ({
   pause: w('Pauses the video while layers show'),
-  mute: w('Mutes the sound for a while'), fullscreen: w('Asks the player to go fullscreen'),
+  mute: w('Mutes the sound for a while'),
   extend: w('Keeps the ad on after the video ends'), squeezeback: w('Shrinks the video and fills the space with bands'),
 });
 
