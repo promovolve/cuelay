@@ -491,6 +491,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
 
   /** The static bundle as one zip (§5.1). Not a save, and the tags' checks never stop it. */
   const exportLabel = (): string => { const l = deps.exportTo?.label ?? 'Export'; return typeof l === 'function' ? l(store.state) : l; };
+  /** Sizes of a player inside a web page: no store screen is one. */
+  const IN_PAGE: string[] = ['small', 'large'];
   let exporting = false;
   async function exportZip(): Promise<void> {
     if (exporting) return;
@@ -932,11 +934,11 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             <button data-action="delete" ?disabled=${!ui.selection.length && ui.event === undefined} @click=${deleteSelection}><span>${w('Delete')}</span><kbd>⌫</kbd></button>
             <button data-action="deselect" ?disabled=${!ui.selection.length && ui.event === undefined} @click=${deselect}><span>${w('Deselect')}</span><kbd>Esc</kbd></button>`)}
           ${menu('view', w('View'), w('View'), html`
-            ${([['design', w('Design {size}', { size: `${p.creative.frame.width}×${p.creative.frame.height}` })], ...Object.entries(FRAME_SIZES).filter(([, f]) => f.width !== p.creative.frame.width || f.height !== p.creative.frame.height).map(([k, f]) => [k, `${f.label} ${f.width}×${f.height}`])] as [FrameSize, string][]).map(([k, label]) => html`
+            ${([['design', w('Design {size}', { size: `${p.creative.frame.width}×${p.creative.frame.height}` })], ...Object.entries(FRAME_SIZES).filter(([k, f]) => (f.width !== p.creative.frame.width || f.height !== p.creative.frame.height) && !(ui.place === 'screen' && IN_PAGE.includes(k))).map(([k, f]) => [k, `${f.label} ${f.width}×${f.height}`])] as [FrameSize, string][]).map(([k, label]) => html`
               <button role="menuitemradio" aria-checked=${ui.frame === k} data-frame=${k} title=${w('See the design in a player of another size')} @click=${() => { setUi({ frame: k }); seekPreview(true); }}><span class="check">${ui.frame === k ? '✓' : ''}</span><span>${label}</span></button>`)}
             <hr>
             ${([['screen', w('Store screen')], ['web', w('Web page')]] as [Placement, string][]).map(([v, label]) => html`
-              <button role="menuitemradio" aria-checked=${ui.place === v} data-place=${v} title=${w('See and preview the ad as a store screen or a web page shows it')} @click=${() => { setUi({ place: v }); seekPreview(true); }}><span class="check">${ui.place === v ? '✓' : ''}</span><span>${label}</span></button>`)}
+              <button role="menuitemradio" aria-checked=${ui.place === v} data-place=${v} title=${w('See and preview the ad as a store screen or a web page shows it')} @click=${() => { setUi({ place: v, frame: v === 'screen' && IN_PAGE.includes(ui.frame) ? 'design' : ui.frame }); seekPreview(true); }}><span class="check">${ui.place === v ? '✓' : ''}</span><span>${label}</span></button>`)}
             <hr>
             <button data-action="zoom-in" @click=${() => canvas?.zoom('in')}><span class="check"></span><span>${w('Zoom in')}</span><kbd>${MOD}+</kbd></button>
             <button data-action="zoom-out" @click=${() => canvas?.zoom('out')}><span class="check"></span><span>${w('Zoom out')}</span><kbd>${MOD}−</kbd></button>

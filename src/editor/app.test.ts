@@ -2504,11 +2504,17 @@ test("a host's export label can follow the project", () => {
   expect($('[data-action="export"]').textContent!.trim()).toBe('Make a new version');
 });
 
-test('View: the host picks the place it starts on; no size is offered that the design already is', () => {
+test('View: the host picks the place it starts on; no size the design already is, and no in-page player for a store screen', () => {
   mount({ place: 'screen' });
+  const sizes = () => [...root.querySelectorAll<HTMLElement>('#menu-view [data-frame]')].map(o => o.dataset.frame);
   expect(root.querySelector('#menu-view [aria-checked="true"][data-place]')!.textContent!.trim()).toBe('✓Store screen');
   app.store.commit(p => ({ ...p, creative: { ...p.creative, frame: { width: 1280, height: 720 } } }));
-  expect([...root.querySelectorAll<HTMLElement>('#menu-view [data-frame]')].map(o => o.dataset.frame)).toEqual(['design', 'small', 'fullscreen', 'vertical']);
+  expect(sizes()).toEqual(['design', 'fullscreen', 'vertical']); // a store screen: the design's size, full screen or portrait
+  $('[data-place="web"]').click();
+  expect(sizes()).toEqual(['design', 'small', 'fullscreen', 'vertical']); // a web page: its players too, but not 1280×720 again
+  $('[data-frame="small"]').click();
+  $('[data-place="screen"]').click(); // no store screen is that size: back to the design's
+  expect(app.ui()).toMatchObject({ place: 'screen', frame: 'design' });
 });
 
 test("a host's words replace the editor's English, and a mount without them is English again", () => {

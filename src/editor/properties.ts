@@ -299,7 +299,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
             const skip = (control(e) as HTMLInputElement).checked;
             card(k => { const { skip: _, ...rest } = k; return skip ? { ...rest, skip: w('Skip') } : rest; });
           }}><span>${w('Skip button')}</span></label>
-        ${c.skip === undefined ? nothing : label('skip', w('Skip label'), c.skip, w('The skip button needs a label'), v => card(k => ({ ...k, skip: v })))}`)}
+        ${c.skip === undefined ? nothing : label('skip', w('Label'), c.skip, w('The skip button needs a label'), v => card(k => ({ ...k, skip: v })))}`)}
       ${section(w('After an answer'), html`
         <label class="field check"><input type="checkbox" data-field="thanks-on" .checked=${live(c.thanks !== undefined)}
           @change=${(e: Event) => {
@@ -318,7 +318,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
     ${c.kind === 'qr' ? section(w('QR code'), html`
       <div class="pair">
         ${color('qr-color', w('Colour'), c.color, v => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, color: v } } : x)))}
-        ${color('qr-background', w('Background'), c.background, v => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, background: v } } : x)))}
+        ${color('qr-background', w('Fill'), c.background, v => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, background: v } } : x)))}
       </div>
       <label class="field stack"><span>${w('URL')}</span>
         <input type="url" data-field="click-url" placeholder=${p.clickThrough ?? w('Empty: uses the click-through')} .value=${live(l.click?.url ?? '')} @change=${clickUrl}></label>
