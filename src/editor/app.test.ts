@@ -64,7 +64,7 @@ test('renders the shell', () => {
   expect(root.querySelector('.toolbar input[type="range"]')).toBeNull();
   expect(root.querySelectorAll('.columns > aside, .columns > section').length).toBe(3);
   expect($<HTMLButtonElement>('[data-action="undo"]').disabled).toBe(true);
-  expect(app.ui()).toEqual({ selection: [], time: 0, frame: 'design' });
+  expect(app.ui()).toEqual({ selection: [], time: 0, frame: 'design', place: 'web' });
 });
 
 test('Edit: undo, redo, duplicate, delete, deselect, each with its key at the right; no list of keys', () => {
@@ -2473,14 +2473,15 @@ test('the place switch dims what is for the other place, marks it, and starts th
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
   mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }) });
-  expect([...root.querySelectorAll<HTMLElement>('#menu-view [data-place]')].map(o => [o.dataset.place, o.textContent!.trim()])).toEqual([['', '✓Screens and web pages'], ['screen', 'Store screen'], ['web', 'Web page']]);
+  // one place to look from (both is a layer's setting, not a view): the web unless the host says a screen
+  expect([...root.querySelectorAll<HTMLElement>('#menu-view [data-place]')].map(o => [o.dataset.place, o.textContent!.trim()])).toEqual([['screen', 'Store screen'], ['web', '✓Web page']]);
   click('add-box');
   click('add-text');
   app.store.commit(p => { const a = setPlacement(p, 'box-1', 'web'); if ('error' in a) throw new Error(a.error); const b = setPlacement(a, 'text-2', 'screen'); if ('error' in b) throw new Error(b.error); return b; });
   const other = (sel: string) => $(sel).hasAttribute('data-other-shape');
   const rows = () => [other('[data-layer="box-1"]'), other('[data-layer="text-2"]')];
   const tl = () => [other('[data-row="box-1"]'), other('[data-row="text-2"]')];
-  expect([rows(), tl()]).toEqual([[false, false], [false, false]]);
+  expect([rows(), tl()]).toEqual([[false, true], [false, true]]);
   expect([$('[data-layer="box-1"] .shape-badge').title, $('[data-row="text-2"] .shape-badge').title]).toEqual(['Web only', 'Screens only']);
   change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
   await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
@@ -2494,6 +2495,20 @@ test('the place switch dims what is for the other place, marks it, and starts th
   await vi.waitFor(() => expect($('.canvas .cuelay-preview [data-layer="box-1"]')).not.toBeNull());
   expect($('.canvas .cuelay-preview [data-layer="text-2"]')).toBeNull();
   vi.restoreAllMocks();
+});
+
+test("a host's export label can follow the project", () => {
+  mount({ exportTo: { label: p => (p.creative.layers.length ? 'Make a new version' : 'Make it bookable'), baseUrl: 'https://cdn.example/c/', direct: true, run: async () => {} } });
+  expect($('[data-action="export"]').textContent!.trim()).toBe('Make it bookable');
+  click('add-box');
+  expect($('[data-action="export"]').textContent!.trim()).toBe('Make a new version');
+});
+
+test('View: the host picks the place it starts on; no size is offered that the design already is', () => {
+  mount({ place: 'screen' });
+  expect(root.querySelector('#menu-view [aria-checked="true"][data-place]')!.textContent!.trim()).toBe('✓Store screen');
+  app.store.commit(p => ({ ...p, creative: { ...p.creative, frame: { width: 1280, height: 720 } } }));
+  expect([...root.querySelectorAll<HTMLElement>('#menu-view [data-frame]')].map(o => o.dataset.frame)).toEqual(['design', 'small', 'fullscreen', 'vertical']);
 });
 
 test("a host's words replace the editor's English, and a mount without them is English again", () => {

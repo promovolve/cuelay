@@ -81,8 +81,9 @@ export type AppDeps = {
   /**
    * Replaces the zip download: the Export menu is titled `label`, has no Base URL field, builds with `baseUrl`, and hands the file map to `run`.
    * `direct`: one primary button instead of the menu (the hidden-layers note shows beside it), with `note` under it.
+   * `label` may follow the project (asked at each draw), e.g. to say the button makes a new version.
    */
-  exportTo?: { label: string; baseUrl: string; direct?: boolean; note?: string | ((ad: { name: string; creative: Creative }) => string | ExportNote | undefined); run(files: Map<string, string | Uint8Array>): Promise<void> };
+  exportTo?: { label: string | ((p: Project) => string); baseUrl: string; direct?: boolean; note?: string | ((ad: { name: string; creative: Creative }) => string | ExportNote | undefined); run(files: Map<string, string | Uint8Array>): Promise<void> };
   /**
    * The host's own file chooser, instead of the file dialog and the URL fields: `Pick a video file…`, the add-image button and an
    * image layer's Replace call it, and its `url` is the video's or the layer's address (no bytes are kept in the project). Resolves
@@ -96,6 +97,8 @@ export type AppDeps = {
   answers?: boolean;
   /** `false` hides the build and the Refusing player switch, which are for whoever builds or checks a player. Default `true`. */
   devTools?: boolean;
+  /** Where View first shows and previews the ad: a store screen or a web page. Default `'web'`. */
+  place?: Placement;
   /** `false` hides the Tags list and panel: no tag is in view or in the export (the project keeps any it has). Default `true`. */
   tags?: boolean;
   /**
@@ -152,7 +155,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   }
 
   const store = new Store<Project>(emptyProject());
-  let ui: Ui = { selection: [], time: 0, frame: 'design' };
+  let ui: Ui = { selection: [], time: 0, frame: 'design', place: deps.place ?? 'web' };
   /** The project as last saved or opened: the history keeps each state, so undoing back to it is unsaved no more. */
   let saved: Project = store.state;
   if (deps.project !== undefined) {
@@ -418,7 +421,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
 
   function load(p: Project): void {
     dropLocal();
-    ui = { selection: [], time: 0, frame: ui.frame };
+    ui = { selection: [], time: 0, frame: ui.frame, place: ui.place };
     store.reset(p);
     saved = store.state;
     draw();
@@ -487,6 +490,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   }
 
   /** The static bundle as one zip (§5.1). Not a save, and the tags' checks never stop it. */
+  const exportLabel = (): string => { const l = deps.exportTo?.label ?? 'Export'; return typeof l === 'function' ? l(store.state) : l; };
   let exporting = false;
   async function exportZip(): Promise<void> {
     if (exporting) return;
@@ -509,7 +513,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       download(`${p.name || 'Untitled'}.zip`, bytes, 'application/zip');
     } catch (e) {
       exporting = false;
-      setUi({ error: w('Couldn\'t finish “{action}”: {why}', { action: deps.exportTo?.label ?? 'Export', why: e instanceof Error ? e.message : String(e) }) });
+      setUi({ error: w('Couldn\'t finish “{action}”: {why}', { action: exportLabel(), why: e instanceof Error ? e.message : String(e) }) });
     }
   }
   function changeBaseUrl(e: Event): void {
@@ -889,7 +893,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       ${encodes ? nothing : html`<p class="menu-note" data-field="no-encode">${NO_ENCODE}</p>`}`;
     const noVideo = videoUrl() === null && !p.slides?.items.length;
     const r = p.reference;
-    const label = deps.exportTo?.label ?? 'Export';
+    const label = exportLabel();
     const behind = !!pendingReview; // the review is modal: everything else is inert
     /** Why export can't run yet (empty when it can): the button's title, and a direct export's note shows it. */
     // A QR code with no URL: the export refuses it, so say so before the press (with tags, each tag gives its own)
@@ -928,11 +932,11 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             <button data-action="delete" ?disabled=${!ui.selection.length && ui.event === undefined} @click=${deleteSelection}><span>${w('Delete')}</span><kbd>⌫</kbd></button>
             <button data-action="deselect" ?disabled=${!ui.selection.length && ui.event === undefined} @click=${deselect}><span>${w('Deselect')}</span><kbd>Esc</kbd></button>`)}
           ${menu('view', w('View'), w('View'), html`
-            ${([['design', w('Design {size}', { size: `${p.creative.frame.width}×${p.creative.frame.height}` })], ...Object.entries(FRAME_SIZES).map(([k, f]) => [k, `${f.label} ${f.width}×${f.height}`])] as [FrameSize, string][]).map(([k, label]) => html`
+            ${([['design', w('Design {size}', { size: `${p.creative.frame.width}×${p.creative.frame.height}` })], ...Object.entries(FRAME_SIZES).filter(([, f]) => f.width !== p.creative.frame.width || f.height !== p.creative.frame.height).map(([k, f]) => [k, `${f.label} ${f.width}×${f.height}`])] as [FrameSize, string][]).map(([k, label]) => html`
               <button role="menuitemradio" aria-checked=${ui.frame === k} data-frame=${k} title=${w('See the design in a player of another size')} @click=${() => { setUi({ frame: k }); seekPreview(true); }}><span class="check">${ui.frame === k ? '✓' : ''}</span><span>${label}</span></button>`)}
             <hr>
-            ${([[undefined, w('Screens and web pages')], ['screen', w('Store screen')], ['web', w('Web page')]] as [Placement | undefined, string][]).map(([v, label]) => html`
-              <button role="menuitemradio" aria-checked=${ui.place === v} data-place=${v ?? ''} title=${w('See the ad on a store screen or a web page; Preview plays as a web page unless Store screen is chosen')} @click=${() => { setUi({ place: v }); seekPreview(true); }}><span class="check">${ui.place === v ? '✓' : ''}</span><span>${label}</span></button>`)}
+            ${([['screen', w('Store screen')], ['web', w('Web page')]] as [Placement, string][]).map(([v, label]) => html`
+              <button role="menuitemradio" aria-checked=${ui.place === v} data-place=${v} title=${w('See and preview the ad as a store screen or a web page shows it')} @click=${() => { setUi({ place: v }); seekPreview(true); }}><span class="check">${ui.place === v ? '✓' : ''}</span><span>${label}</span></button>`)}
             <hr>
             <button data-action="zoom-in" @click=${() => canvas?.zoom('in')}><span class="check"></span><span>${w('Zoom in')}</span><kbd>${MOD}+</kbd></button>
             <button data-action="zoom-out" @click=${() => canvas?.zoom('out')}><span class="check"></span><span>${w('Zoom out')}</span><kbd>${MOD}−</kbd></button>
