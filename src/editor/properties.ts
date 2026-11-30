@@ -235,7 +235,7 @@ function eventPanel(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResult
     ${e.type === 'scanned' ? nothing : section(w("If the screen can't do it"), select('fallback', w('Fallback'), e.fallback, FALLBACKS(), v => set(x => (x.type === 'scanned' ? x : { ...x, fallback: v as Fallback }))), true)}
     ${section(w('Layers shown with it'), bound.length
       ? html`<ul class="bound">${bound.map(l => html`<li>${l.name}</li>`)}</ul>`
-      : html`<p class="note">${w("None. Pick this event in a layer's Timing to show the layer with it.")}</p>`, true)}
+      : html`<p class="note">${w("None. Pick this event in a layer's Timing to show the layer with it.")}</p>`, bound.length > 0)}
     <section class="props"><button data-action="delete-event" @click=${() => {
       on.commit(q => deleteEvent(q, e.id));
       if (bound.length) on.select(bound.map(l => l.id)); // they stay, on the timeline where it showed them: shown, selected

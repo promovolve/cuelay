@@ -778,9 +778,10 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       canvas?.zoom(zoomTo);
       return;
     }
-    // Escape in an open menu closes the menu only (the browser does that after this listener), not the selection too.
-    const menuOpen = (): boolean => { try { return !!root.querySelector(':popover-open'); } catch { return false; } };
-    if (e.key === 'Escape' && (ui.selection.length || ui.event !== undefined) && !menuOpen()) {
+    // An open menu keeps the rest of its keys: Escape closes it (the browser does that after this listener), and
+    // the arrows and Delete leave the selected layer alone.
+    try { if (root.querySelector(':popover-open')) return; } catch { /* no :popover-open: no menu is open */ }
+    if (e.key === 'Escape' && (ui.selection.length || ui.event !== undefined)) {
       deselect();
       return;
     }

@@ -445,6 +445,12 @@ test('shortcuts', () => {
   key('ArrowDown', { shiftKey: true });
   expect(layers()[1].box).toMatchObject({ x: added.x + 1, y: added.y + 10 });
   expect(app.store.version).toBe(steps + 2);
+  const find = root.querySelector.bind(root);
+  root.querySelector = ((q: string) => (q === ':popover-open' ? $('[popover]') : find(q))) as typeof root.querySelector;
+  key('ArrowDown'); key('Backspace'); // a menu is open: its keys, not the layer's
+  expect(app.store.version).toBe(steps + 2);
+  expect(layers().length).toBe(2);
+  root.querySelector = find;
   key('z', { ctrlKey: true });
   expect(layers()[1].box).toMatchObject({ x: added.x + 1, y: added.y }); // each press is its own step
 

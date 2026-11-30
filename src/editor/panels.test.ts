@@ -663,6 +663,14 @@ test('extend: adds', () => {
   expect(event('extend-4')).toMatchObject({ fallback: 'skip' });
 });
 
+test("an event with no layers opens on how to show one; with layers, the list is folded", () => {
+  const shown = () => [...root.querySelectorAll<HTMLDetailsElement>('.properties details.props')].find(d => d.querySelector('summary')!.textContent!.trim() === 'Layers shown with it')!.open;
+  mount(withEvents(), [], 'pause-1');
+  expect(shown()).toBe(true);
+  mount(bindLayer(withEvents(), 'box-2', 'pause-1'), [], 'pause-1');
+  expect(shown()).toBe(false);
+});
+
 test('delete event', () => {
   mount(bindLayer(withEvents(), 'box-2', 'pause-1'), [], 'pause-1');
   press('delete-event');
