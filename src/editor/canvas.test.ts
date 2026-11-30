@@ -642,19 +642,6 @@ describe('player events at the playhead', () => {
     expect(ui.selection).not.toContain(text);
   });
 
-  test('a plain layer below a band does not beat the band under a press', () => {
-    const made = addSqueezeback(project(), 5);
-    if ('error' in made) throw new Error(made.error);
-    const id = made.layers[0];
-    const r = made.project.creative.layers.find(l => l.id === id)!.box;
-    const x = r.x + r.width / 2, y = r.y + r.height / 2;
-    mount(setBox(made.project, 'box-1', { x: x - 10, y: y - 10, width: 20, height: 20 })); // box-1 is below the bands
-    at(6);
-    down(x, y);
-    up(x, y);
-    expect(ui.selection).toEqual([...made.layers].reverse()); // the band: with the other panels, top first
-  });
-
   test('a plain layer above a band is picked over what is in the band under it', () => {
     const made = addSqueezeback(project(), 5);
     if ('error' in made) throw new Error(made.error);

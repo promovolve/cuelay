@@ -15,7 +15,9 @@ import { w } from './words';
 export const MIN_SIZE = 8;
 const DUPLICATE_OFFSET = 16;
 
-const withLayers = (p: Project, layers: Layer[]): Project => ({ ...p, creative: { ...p.creative, layers } });
+/** Every change to the layers comes through here: a squeezeback's bands stay under every other layer, whatever is added or moved later. */
+export const withLayers = (p: Project, layers: Layer[]): Project =>
+  ({ ...p, creative: { ...p.creative, layers: [...layers.filter(l => l.band), ...layers.filter(l => !l.band)] } });
 
 /** One past the highest number any of these ids ends with, so an id is never handed out twice. */
 export const nextNumber = (items: { id: string }[]): number =>

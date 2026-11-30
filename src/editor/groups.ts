@@ -6,7 +6,7 @@
 import { hasPlace } from '../creative/bands';
 import type { Layer } from '../creative/creative';
 import type { Group, Project } from '../project/project';
-import { moveBlock, nextNumber } from './actions';
+import { moveBlock, nextNumber, withLayers } from './actions';
 import { w } from './words';
 
 export const groupOf = (p: Project, layerId: string): Group | undefined => p.groups.find(g => g.layers.includes(layerId));
@@ -35,7 +35,7 @@ export function wholeGroup(p: Project, ids: string[]): Group | undefined {
 /** The topmost of `ids` stays where it is and the others move right below it, keeping their order. */
 export function groupLayers(p: Project, ids: string[]): { project: Project; id: string } | { error: string } {
   const { layers } = p.creative;
-  const members = layers.filter(l => ids.includes(l.id));
+  const members = layers.filter(l => ids.includes(l.id) && !l.band); // a squeezeback's bands stay under everything: never in a group
   if (members.length < 2) return { error: w('Select two or more layers to group.') };
   if (members.some(l => groupOf(p, l.id))) return { error: w("A layer in a group can't be grouped again: groups don't nest.") };
   const rest = layers.filter(l => !ids.includes(l.id));
@@ -43,7 +43,7 @@ export function groupLayers(p: Project, ids: string[]): { project: Project; id: 
   const n = nextNumber(p.groups);
   const group: Group = { id: `group-${n}`, name: w('Group {n}', { n }), layers: members.map(l => l.id) };
   return {
-    project: { ...p, creative: { ...p.creative, layers: [...rest.slice(0, below), ...members, ...rest.slice(below)] }, groups: [...p.groups, group] },
+    project: { ...withLayers(p, [...rest.slice(0, below), ...members, ...rest.slice(below)]), groups: [...p.groups, group] },
     id: group.id,
   };
 }
@@ -104,7 +104,7 @@ export function moveRow(p: Project, source: Row, target: Row, place: 'above' | '
     .filter(g => g.layers.length);
   const key = (ls: typeof layers, gs: Group[]) => JSON.stringify([ls.map(l => l.id), gs.map(g => [g.id, [...g.layers].sort()])]);
   if (key(next, groups) === key(layers, p.groups)) return p;
-  return { ...p, creative: { ...p.creative, layers: next }, groups };
+  return { ...withLayers(p, next), groups };
 }
 
 /** Past the layer or the whole group next to it. */

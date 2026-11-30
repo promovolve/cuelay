@@ -89,6 +89,7 @@ import type { PlayerEvent, TextStyle } from '../creative/creative';
 import { emptyProject, parseProject, serializeProject, type Project } from '../project/project';
 import { plainSnapshot } from '../vast/fixtures';
 import { parseCreative } from '../creative/creative';
+import { groupLayers } from './groups';
 
 function deepFreeze<T>(v: T): T {
   if (typeof v === 'object' && v !== null && !ArrayBuffer.isView(v)) { Object.values(v).forEach(deepFreeze); Object.freeze(v); }
@@ -491,22 +492,36 @@ test('deleting the squeezeback deletes its bands, and deleting all its bands del
   expect(b.creative.events).toHaveLength(0);
 });
 
+test("a squeezeback's bands stay under every other layer: added after it, moved to the bottom, or grouped", () => {
+  const qr = addLayer(setReference(emptyProject(), { name: 'v', width: 1000, height: 500, duration: 30 }), 'qr');
+  const r = addSqueezeback(qr.project, 4);
+  if ('error' in r) throw new Error(r.error);
+  const bands = (p: Project) => p.creative.layers.slice(0, r.layers.length).map(l => l.id);
+  expect(bands(r.project)).toEqual(r.layers); // under the QR code that was there first
+  const text = addLayer(r.project, 'text');
+  const low = reorder(text.project, text.id, 'bottom');
+  expect([bands(low), low.creative.layers[r.layers.length].id]).toEqual([r.layers, text.id]); // the bottom is just above them
+  expect(groupLayers(low, [r.layers[0], qr.id])).toEqual({ error: 'Select two or more layers to group.' }); // a band is never grouped
+});
+
 test('unbinding a band, or binding it elsewhere, makes it an ordinary layer', () => {
   const r = squeezeback();
   const off = bindLayer(r.project, r.layers[0], null);
-  expect('band' in off.creative.layers[0]).toBe(false);
+  const L = (p: typeof off) => p.creative.layers.find(l => l.id === r.layers[0])!;
+  expect('band' in L(off)).toBe(false);
   const p = ok(addEvent(r.project, 'pause', 20));
   const to = bindLayer(p, r.layers[0], 'pause-2');
-  expect(to.creative.layers[0]).toMatchObject({ timing: { event: 'pause-2' } });
-  expect('band' in to.creative.layers[0]).toBe(false);
+  expect(L(to)).toMatchObject({ timing: { event: 'pause-2' } });
+  expect('band' in L(to)).toBe(false);
   expect(() => parseCreative(to.creative)).not.toThrow();
 });
 
 test('setTiming on a band makes it an ordinary layer that still parses', () => {
   const r = squeezeback();
   const q = setTiming(r.project, r.layers[0], { in: 1, out: 2 });
-  expect('band' in q.creative.layers[0]).toBe(false);
-  expect(q.creative.layers[0].timing).toEqual({ in: 1, out: 2 });
+  const l = q.creative.layers.find(x => x.id === r.layers[0])!;
+  expect('band' in l).toBe(false);
+  expect(l.timing).toEqual({ in: 1, out: 2 });
   expect(() => parseCreative(q.creative)).not.toThrow();
 });
 

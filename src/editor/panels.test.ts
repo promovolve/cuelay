@@ -553,8 +553,8 @@ test("a squeezeback's panels are one row: it selects them, and hides and deletes
   if ('error' in made) throw new Error(made.error);
   mount(made.project);
   const name = `${eventName(made.project.creative.events.find(e => e.id === made.id)!)} bands`;
-  expect(rows().map(r => r.querySelector<HTMLInputElement>('.row-name')!.value)).toEqual([name, 'Image 1', 'Box 1', 'Text 1']);
-  const panels = rows()[0];
+  expect(rows().map(r => r.querySelector<HTMLInputElement>('.row-name')!.value)).toEqual(['Image 1', 'Box 1', 'Text 1', name]); // under everything: last
+  const panels = rows().at(-1)!;
   expect(panels.querySelector('[data-action="duplicate"]')).toBeNull();
   panels.click();
   expect(ui.selection).toEqual([...made.layers].reverse());
@@ -1126,11 +1126,11 @@ test("a squeezeback's row has no landscape badge (it always is: the help says so
   const made = addSqueezeback(three(), 4);
   if ('error' in made) throw new Error(made.error);
   mount(made.project);
-  expect(rows()[0].querySelector('.shape-badge')).toBeNull();
-  expect(rows()[0].getAttribute('aria-label')).toBe(`${eventName(made.project.creative.events.find(e => e.id === made.id)!)} bands`); // its name alone, not its buttons'
-  expect(rows()[0].hasAttribute('data-other-shape')).toBe(false);
+  expect(rows().at(-1)!.querySelector('.shape-badge')).toBeNull();
+  expect(rows().at(-1)!.getAttribute('aria-label')).toBe(`${eventName(made.project.creative.events.find(e => e.id === made.id)!)} bands`); // its name alone, not its buttons'
+  expect(rows().at(-1)!.hasAttribute('data-other-shape')).toBe(false);
   show({ frame: 'vertical' });
-  expect(rows().map(r => r.hasAttribute('data-other-shape'))).toEqual([true, false, false, false]);
+  expect(rows().map(r => r.hasAttribute('data-other-shape'))).toEqual([false, false, false, true]);
 });
 
 describe('Shown in', () => {
