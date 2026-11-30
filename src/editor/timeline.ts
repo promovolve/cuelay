@@ -24,7 +24,7 @@ export const EVENT_TYPES = (): readonly (readonly [Exclude<PlayerEvent['type'], 
 /** What each asks of the player, one line under its name in the menu. */
 export const EVENT_HINTS = (): Record<ReturnType<typeof EVENT_TYPES>[number][0], string> => ({
   pause: w('Pauses the video while layers show'),
-  mute: w('Mutes the sound for a while'),
+  mute: w('Mutes the sound'),
   extend: w('Keeps the ad on after the video ends'), squeezeback: w('Shrinks the video and fills the space with bands'),
 });
 

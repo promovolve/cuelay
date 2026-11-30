@@ -358,6 +358,7 @@ test('addLayer card and marquee defaults', () => {
       kind: 'card', question: 'Have you heard of this brand?', choices: ['Yes', 'No'], skip: 'Skip',
       text: { ...text, size: 18, color: '#111827', lineHeight: 1.3 }, choice: { fill: '#2563eb', color: '#ffffff', radius: 6 },
     },
+    placement: 'web', // nobody answers a question on a store screen
   });
   expect(layer(b.project, 'marquee-2')).toEqual({
     id: 'marquee-2', name: 'Marquee 1', box: { x: 0, y: 312, width: 640, height: 48, h: 'both', v: 'end' },

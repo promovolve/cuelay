@@ -409,18 +409,20 @@ test('every toolbar control says what it is when hovered; the icon buttons are n
 test('zoom keys: Cmd or Ctrl with = and − step, 1 is 100%, 0 fits; not in a field, and not edits', () => {
   mount();
   const zoom = () => [$('.zoom-control [data-zoom="fit"]').textContent, $('.zoom-control [data-zoom="fit"]').hasAttribute('data-fit')];
-  expect(zoom()).toEqual(['100%', true]); // a canvas with no size fits at 100%
+  expect(zoom()).toEqual(['Web page · 100%', true]); // a canvas with no size fits at 100%; the place looked at beside it
   key('=', { metaKey: true });
-  expect(zoom()).toEqual(['150%', false]);
+  expect(zoom()).toEqual(['Web page · 150%', false]);
   key('+', { ctrlKey: true, shiftKey: true });
   key('-', { metaKey: true });
-  expect(zoom()).toEqual(['150%', false]);
+  expect(zoom()).toEqual(['Web page · 150%', false]);
   key('1', { ctrlKey: true });
-  expect(zoom()).toEqual(['100%', false]);
+  expect(zoom()).toEqual(['Web page · 100%', false]);
   key('0', { metaKey: true });
-  expect(zoom()).toEqual(['100%', true]);
+  expect(zoom()).toEqual(['Web page · 100%', true]);
   key('=', { metaKey: true }, $('[data-field="name"]')); // a field keeps its keys
-  expect(zoom()).toEqual(['100%', true]);
+  expect(zoom()).toEqual(['Web page · 100%', true]);
+  $('[data-place="screen"]').click();
+  expect(zoom()).toEqual(['Store screen · 100%', true]);
   expect(app.store.version).toBe(0);
 });
 

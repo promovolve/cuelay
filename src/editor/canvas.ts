@@ -320,8 +320,10 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     const key = `${size.width}x${size.height}`;
     if (key !== viewSize) { viewSize = key; view = undefined; }
     if (view) { place(frame, size, view); scale = view.zoom; } else scale = fitFrame(host, frame, size);
-    fitButton.textContent = `${Math.round(scale * 100)}%`;
-    fitButton.setAttribute('aria-label', w('Zoom {percent}. Zoom to fit', { percent: fitButton.textContent }));
+    const percent = `${Math.round(scale * 100)}%`;
+    // the place being looked at, beside the zoom: otherwise only a ✓ in View says it
+    fitButton.textContent = ui.place ? `${ui.place === 'screen' ? w('Store screen') : w('Web page')} · ${percent}` : percent;
+    fitButton.setAttribute('aria-label', w('Zoom {percent}. Zoom to fit', { percent }));
     fitButton.toggleAttribute('data-fit', !view);
 
     // A slide show on the design frame shows the slide at the playhead: its video lags the slides until made again.

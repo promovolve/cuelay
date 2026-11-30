@@ -99,6 +99,7 @@ export function addLayer(p: Project, kind: Content['kind'], o: { src?: string; w
     enter: marquee ? 'none' : 'fade', exit: marquee ? 'none' : 'fade',
     style: { box: { fill: '#2563eb', radius: 8 }, card: { fill: '#ffffff', radius: 12 }, marquee: { fill: '#111827' }, text: {}, image: {}, qr: {} }[kind],
     content: newContent(kind, o.src ?? ''),
+    ...(kind === 'card' && { placement: 'web' as const }), // nobody answers a question on a store screen
   };
   // Type, corners and borders as the box: drawn for DEFAULT_FRAME (the box is already sized).
   const { box: _, ...rest } = scaled(layer, k);
