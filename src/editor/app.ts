@@ -942,11 +942,6 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             <hr>
             ${([['screen', w('Store screen')], ['web', w('Web page')]] as [Placement, string][]).map(([v, label]) => html`
               <button role="menuitemradio" aria-checked=${ui.place === v} data-place=${v} title=${w('See and preview the ad as a store screen or a web page shows it')} @click=${() => { setUi({ place: v, frame: v === 'screen' && IN_PAGE.includes(ui.frame) ? 'design' : ui.frame }); seekPreview(true); }}><span class="check">${ui.place === v ? '✓' : ''}</span><span>${label}</span></button>`)}
-            <hr>
-            <button data-action="zoom-in" @click=${() => canvas?.zoom('in')}><span class="check"></span><span>${w('Zoom in')}</span><kbd>${MOD}+</kbd></button>
-            <button data-action="zoom-out" @click=${() => canvas?.zoom('out')}><span class="check"></span><span>${w('Zoom out')}</span><kbd>${MOD}−</kbd></button>
-            <button data-action="zoom-100" @click=${() => canvas?.zoom(1)}><span class="check"></span><span>${w('Zoom to 100%')}</span><kbd>${MOD}1</kbd></button>
-            <button data-action="zoom-fit" @click=${() => canvas?.zoom('fit')}><span class="check"></span><span>${w('Zoom to fit')}</span><kbd>${MOD}0</kbd></button>
             ${deps.devTools === false ? nothing : html`<hr><button role="menuitemcheckbox" aria-checked=${refusing} data-field="refuse" title=${w("Preview with a player that refuses every request (pause, shrink, …), to check each event's fallback")}
               @click=${() => { refusing = !refusing; preview?.refuse(refusing); draw(); }}><span class="check">${refusing ? '✓' : ''}</span><span>${w('Refusing player')}</span></button>`}`)}
           ${menu('add', w('Layers'), w('Add a layer'), html`
@@ -978,7 +973,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
               .value=${r?.url ?? ''} @change=${(e: Event) => run(() => referenceUrl(value(e).trim()))()}>`)}
           ${r && videoUrl() === null ? html`<span class="hint">${w('Pick {name} again to see it', { name: r.name })}</span>` : nothing}
           ${rendering ? html`<span class="hint" data-field="rendering" role="status">${w('Making the video…')}</span>` : nothing}
-          <button data-action="preview" class=${ui.preview ? 'primary' : ''} aria-label=${ui.preview ? w('Stop preview') : w('Preview')} ?disabled=${noVideo || rendering}
+          <button data-action="preview" aria-label=${ui.preview ? w('Stop preview') : w('Preview')} ?disabled=${noVideo || rendering}
             title=${noVideo ? w('Pick the ad\'s video to preview') : ui.preview ? w('Stop the preview') : w('Play the ad as a player would, from the playhead')}
             @click=${fresh(togglePreview)}>${ui.preview ? STOP : PLAY}<span class="label">${ui.preview ? w('Stop preview') : w('Preview')}</span></button>
           <!-- Used often, so on the bar beside Preview, not in View -->

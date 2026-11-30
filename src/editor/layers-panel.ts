@@ -9,7 +9,7 @@ import type { Layer } from '../creative/creative';
 import type { Group, Project } from '../project/project';
 import { eventName, reorder, toggleHidden, toggleLocked, updateLayer } from './actions';
 import type { Ui } from './app';
-import { groupOf, moveRow, panelOf, pressSelection, renameGroup, reorderGroup, toggleSelection, ungroup, wholeGroup, type Row } from './groups';
+import { groupOf, moveRow, panelOf, pressSelection, renameGroup, reorderGroup, toggleSelection, wholeGroup, type Row } from './groups';
 import { w } from './words';
 
 export type PanelEvents = {
@@ -120,10 +120,7 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
 
   const groupRow = (g: Group): TemplateResult => {
     const r = row(pressSelection(p, g.layers[0]), g.name, w('Group name'), html`<span class="row-kind" title=${w('group')}>G</span>`,
-      name => on.commit(q => renameGroup(q, g.id, name)), html`
-        ${button(w('Bring forward {name}', { name: g.name }), 'up', w('Bring forward'), '↑', reorderGroup(p, g.id, 'up') === p, () => on.commit(q => reorderGroup(q, g.id, 'up')))}
-        ${button(w('Send backward {name}', { name: g.name }), 'down', w('Send backward'), '↓', reorderGroup(p, g.id, 'down') === p, () => on.commit(q => reorderGroup(q, g.id, 'down')))}
-        ${button(w('Ungroup {name}', { name: g.name }), 'ungroup', w('Ungroup'), '⇲', false, () => on.commit(q => ungroup(q, g.id)))}`,
+      name => on.commit(q => renameGroup(q, g.id, name)), html``, // moved as a layer row is (dragged, Alt+Up/Down); ungrouped from Layers
       (q, dir) => reorderGroup(q, g.id, dir));
     return html`
       <li data-group=${g.id} role="option" tabindex="0" draggable="true" aria-selected=${String(wholeGroup(p, ui.selection) === g)} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"

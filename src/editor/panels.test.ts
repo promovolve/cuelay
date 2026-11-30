@@ -899,7 +899,6 @@ describe('groups', () => {
   }
   const groupRow = (id = 'group-1') => $(`.layers [data-group="${id}"]`);
   const groupName = () => groupRow().querySelector<HTMLInputElement>('.row-name')!;
-  const groupAct = (action: string) => groupRow().querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!;
   const group = () => $<HTMLButtonElement>('.layers [data-action="group"]');
   const shiftClick = (el: HTMLElement) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
 
@@ -938,38 +937,21 @@ describe('groups', () => {
     expect(groupRow().getAttribute('aria-selected')).toBe('false');
   });
 
-  test("the group row's buttons", () => {
+  test("a group row has no buttons (moved like a layer row, ungrouped from Layers) and renames on a double-click", () => {
     mount(lockup(), ['a']);
-    groupAct('up').click();
-    expect(ids()).toEqual(['a', 'd', 'b', 'c']);
-    expect(groupAct('up').disabled).toBe(true);
-    expect(groupAct('down').disabled).toBe(false);
-    groupAct('down').click();
-    groupAct('down').click();
-    expect(ids()).toEqual(['b', 'c', 'a', 'd']);
-    expect(groupAct('down').disabled).toBe(true);
-    expect(ui.selection).toEqual(['a']); // a row's buttons do not select the row
-    expect(store.version).toBe(3);
-
+    expect(groupRow().querySelectorAll('button')).toHaveLength(0);
     groupRow().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     expect(groupName().readOnly).toBe(false);
     groupName().value = 'Lockup';
     groupName().dispatchEvent(new Event('change', { bubbles: true }));
     expect(store.state.groups[0].name).toBe('Lockup');
     expect(groupName().readOnly).toBe(true);
-    expect(store.version).toBe(4);
+    expect(store.version).toBe(1);
     groupRow().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     groupName().value = '  ';
     groupName().dispatchEvent(new Event('change', { bubbles: true }));
     expect(groupName().value).toBe('Lockup'); // a group keeps a name
-    expect(store.version).toBe(4);
-    for (const b of groupRow().querySelectorAll('button')) expect(b.getAttribute('aria-label')).toMatch(/ Lockup$/);
-
-    groupAct('ungroup').click();
-    expect(store.state.groups).toEqual([]);
-    expect(ids()).toEqual(['b', 'c', 'a', 'd']);
-    expect(root.querySelector('.layers [data-group]')).toBeNull();
-    expect(root.querySelector('.layers .in-group')).toBeNull();
+    expect(store.version).toBe(1);
   });
 
   test("a member's Alt+Up and Alt+Down stop at the block's edges; a group row moves its block", () => {

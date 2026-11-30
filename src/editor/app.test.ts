@@ -2546,9 +2546,9 @@ test('the menu bar in a Mac\'s order; View checks the size and place; Group is i
   mount();
   // The menu bar, in a Mac's order: File, Edit, View, then the editor's own
   expect([...root.querySelectorAll<HTMLElement>('.toolbar [data-menu]')].map(m => m.dataset.menu)).toEqual(['file', 'edit', 'view', 'add', 'events', 'video', 'export']);
-  const view = $('#menu-view'); // the size and the place chosen with a ✓, zoom with its keys
+  const view = $('#menu-view'); // the size and the place chosen with a ✓; zoom is the canvas's pill, not here
   expect(view.querySelector('[aria-checked="true"][data-frame]')!.textContent!.trim()).toMatch(/^✓Design \d+×\d+$/);
-  expect([...view.querySelectorAll<HTMLElement>('[data-action]')].map(b => b.dataset.action)).toEqual(['zoom-in', 'zoom-out', 'zoom-100', 'zoom-fit']);
+  expect(view.querySelectorAll('[data-action]')).toHaveLength(0);
   // from the start and full screen are used often: on the bar beside Preview, not in View
   expect(['restart-preview', 'preview-full-screen'].map(a => $(`.toolbar [data-action="${a}"]`).closest('[popover]'))).toEqual([null, null]);
   // Group is in the Layers menu, with its key: off until two are picked, saying how
