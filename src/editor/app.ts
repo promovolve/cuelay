@@ -968,7 +968,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
         <div class="group">
           ${deps.chooseFile
             // a host's picker is the one thing to do: no menu around it
-            ? html`<button data-action="reference-file" ?disabled=${!!p.slides} title=${p.slides ? w('This one is made from the slides.') : w('The ad\'s video: your layers go on top of it')} @click=${run(referenceFile)}>${r ? w('Video: {name}', { name: r.name }) : w('Pick a video file…')}</button>`
+            ? html`<button data-action="reference-file" ?disabled=${!!p.slides} title=${p.slides ? w('This one is made from the slides.') : (r ? r.name + '\n' : '') + w('The ad\'s video: your layers go on top of it')} @click=${run(referenceFile)}>${r ? w('Video: {name}', { name: r.name }) : w('Pick a video file…')}</button>`
             : menu('video', w('Video'), (r ? r.name + '\n' : '') + w('The ad\'s video: your layers go on top of it'), html`
             ${r ? html`<p class="menu-note" data-field="video-name"><b>${r.name}</b></p>` : nothing}
             <p class="menu-note">${w("Your layers go on top of it.")}</p>

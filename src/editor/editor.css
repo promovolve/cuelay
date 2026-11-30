@@ -17,8 +17,8 @@
   --on-accent: #0b1220;
   --selected: #223553;
   --selected-line: #2f4f80;
-  --bar: #2f4f80;
-  --bar-stripe: #27406a;
+  --bar: #4a74b0;
+  --bar-stripe: #3d6399;
   --row-line: #23262d;
   --danger-bg: #3a1d22;
   --danger-line: #5a2a31;
@@ -79,8 +79,7 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .toolbar .hint { color: var(--guide); }
 .toolbar .group.end { margin-left: auto; }
 /* one row: a long video name is cut (the full name is its title), and a select is as wide as its choice, not its longest */
-[data-menu="video"] { display: inline-flex; align-items: center; }
-[data-menu="video"] .clip { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-action="reference-file"] { max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toolbar select { field-sizing: content; }
 .toolbar .build { color: var(--muted); font: 11px ui-monospace, monospace; }
 /* Icon buttons: square, the icon centred; the name is in the tooltip and the aria-label. */
