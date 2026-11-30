@@ -901,6 +901,12 @@ test('selecting an event clears the layer selection and back; Delete removes the
   expect(app.ui().event).toBeUndefined();
 });
 
+test('a question added while viewing a store screen is shown where and when it plays', () => {
+  mount({ place: 'screen' });
+  click('add-card');
+  expect(app.ui()).toMatchObject({ place: 'web', time: (layers()[0].timing as { in: number }).in });
+});
+
 test('add card, add marquee, add event at the playhead; an overlapping event shows an error', () => {
   mount();
   click('add-card');

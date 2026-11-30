@@ -527,7 +527,9 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   function add(kind: Exclude<Content['kind'], 'image'>): void {
     const made = addLayer(store.state, kind);
     store.commit(() => onSlide(made.project, made.id));
-    setUi({ selection: [made.id] });
+    // A question is web-only and starts near the end: shown where and when it plays, not as an empty outline
+    const t = store.state.creative.layers.find(l => l.id === made.id)?.timing;
+    setUi({ selection: [made.id], ...(kind === 'card' && { place: 'web' as const, ...(t && 'in' in t && { time: t.in }) }) });
   }
   /** A Player event at the playhead, selected (a squeezeback: its bands). One that can't be there is refused with the reason. */
   function addPlayerEvent(type: Exclude<PlayerEvent['type'], 'scanned'> | 'squeezeback'): void {
