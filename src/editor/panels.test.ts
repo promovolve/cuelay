@@ -155,7 +155,7 @@ test("a question card opens on what it asks: its look is folded", () => {
   expect(open).toEqual(expect.arrayContaining(['Question', 'Choices', 'After an answer', 'Look (folded)', 'Enter and exit (folded)']));
   expect(root.querySelector('details.props:not([open]) [data-field="choice-fill"]')).not.toBeNull();
   expect(open.slice(0, 3).map(x => x.replace(' (folded)', ''))).toEqual(['Question', 'Choices', 'After an answer']); // what it asks first
-  expect(open.at(-1)).toBe('Ad settings (folded)'); // the ad's own, last
+  expect(open.slice(-2)).toEqual(['Ad settings (folded)', 'Text variables (folded)']); // the ad's own, last; its variables inside
 });
 
 test('an empty project says so', () => {
@@ -1244,21 +1244,24 @@ describe('member scans, one per shape (final review)', () => {
 
 test("a layer's panel keeps the ad's settings, folded, last, one heading each", () => {
   mount(three(), ['box-2']);
-  const ad = [...root.querySelectorAll<HTMLDetailsElement>('.properties details.props')].at(-1)!;
+  const ad = [...root.querySelectorAll<HTMLDetailsElement>('.properties details.props')].at(-2)!; // the last is its Text variables
   expect([ad.querySelector('summary')!.textContent!.trim(), ad.open]).toEqual(['Ad settings', false]);
   change('ad-click', 'https://shop.example/x');
   expect(store.state.clickThrough).toBe('https://shop.example/x');
   expect(store.state.creative.layers.length).toBe(3);
   show({ selection: [] });
-  expect([...root.querySelectorAll('.properties h2, .properties summary')].map(e => e.textContent!.trim())).toEqual(['Ad settings']); // no second 'Ad settings'
+  expect([...root.querySelectorAll('.properties h2, .properties summary')].map(e => e.textContent!.trim())).toEqual(['Ad settings', 'Text variables']); // no second 'Ad settings'
 });
 
 test('the Ad panel edits the ad', () => {
   mount(emptyProject());
+  const vars = () => root.querySelector<HTMLDetailsElement>('details:has([data-field="ad-variables"])')!.open;
+  expect(vars()).toBe(false); // none yet: folded
   change('ad-click', ' https://shop.example/x ');
   change('ad-variables', 'price = ¥980\nstore=Shibuya');
   change('ad-answers', 'https://a.example/?c={card}&v={choice}');
   expect(store.state).toMatchObject({ clickThrough: 'https://shop.example/x', variables: { price: '¥980', store: 'Shibuya' }, answers: 'https://a.example/?c={card}&v={choice}' });
+  expect(vars()).toBe(true); // it has some: shown
   const v = store.version;
   change('ad-variables', 'oops');
   expect(errorOf('ad-variables')).toBe('Line 1: write name = value');

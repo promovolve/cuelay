@@ -46,10 +46,11 @@ function adFields(p: Project, on: PanelEvents): TemplateResult {
         <label class="field stack"><span>${w('Click-through')}</span>
           <input type="url" data-field="ad-click" placeholder="https://…" .value=${live(p.clickThrough ?? '')}
             @change=${(e: Event) => set(e, { clickThrough: withScheme(text(e)) })}></label>
-        <label class="field stack"><span>${w('Text variables')}</span>
+        ${section(w('Text variables'), html`<label class="field stack">
           <small class="props-hint">${w('One per line, as name = value; a name in braces in a text shows its value')}</small>
-          <textarea data-field="ad-variables" rows="3" spellcheck="false" placeholder=${w('e.g. price = ¥980')}
-            .value=${Object.entries(p.variables ?? {}).map(([k, v]) => `${k} = ${v}`).join('\n')} @change=${variables}></textarea></label>
+          <textarea data-field="ad-variables" rows="3" spellcheck="false" placeholder=${w('e.g. price = ¥980')} aria-label=${w('Text variables')}
+            .value=${Object.entries(p.variables ?? {}).map(([k, v]) => `${k} = ${v}`).join('\n')} @change=${variables}></textarea></label>`,
+          !Object.keys(p.variables ?? {}).length)}
         ${on.answers === false ? nothing : html`
         <label class="field stack"><span>${w('Answer link')}</span>
           <input type="url" data-field="ad-answers" spellcheck="false" placeholder="https://…?card={card}&choice={choice}"
