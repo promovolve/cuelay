@@ -83,6 +83,7 @@ setInterval(() => upload().catch(failed), 30_000);
 let refetchAt: ReturnType<typeof setTimeout> | undefined;
 async function refresh(): Promise<void> {
   const state = parseScreenState(await (await call('/screen/state')).json());
+  if (state.token) token.set(state.token); // the old one works until this one is used
   for (const why of state.skipped) log(`ad skipped: ${why}`);
   ads = state.ads;
   restart(player, ads, () => { loop = undefined; }); // the player starts over: a loop cut off here is never finished

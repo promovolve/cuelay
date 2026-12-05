@@ -127,3 +127,9 @@ test('parseScreenState carries the screen\'s name, empty when the server sends n
   expect(parseScreenState({ ...base, name: 'Till 1' }).name).toBe('Till 1');
   expect(parseScreenState(base).name).toBe('');
 });
+
+test('parseScreenState carries a new token when the server sends one', () => {
+  const base = { slot: 's', until: '2026-11-22T00:00:00+09:00', seconds: 60, ads: [] };
+  expect(parseScreenState({ ...base, token: 'abc' }).token).toBe('abc');
+  expect(parseScreenState(base).token).toBeUndefined();
+});
