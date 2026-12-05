@@ -13,6 +13,9 @@ const KEY = `endcapt-screen-token ${market}`; // per marketplace: one's token is
 const player = document.querySelector('cuelay-video') as HTMLElement & { playlist: Ad[] | undefined; scanned(booking: string, age: number): void };
 const form = document.getElementById('pair') as HTMLFormElement;
 const message = document.getElementById('message') as HTMLOutputElement;
+// Endcapt's page words it, in its language: "{name}" is the screen just paired
+const paired = document.getElementById('paired') as HTMLElement | null;
+const PAIRED_MS = 10_000;
 const log = (line: string) => console.log(`[screen] ${line}`);
 document.addEventListener('cuelay', e => log((e as CustomEvent<string>).detail));
 
@@ -147,6 +150,11 @@ form.addEventListener('submit', async e => {
     const body = await r.json();
     if (!r.ok) { message.value = body.error ?? `HTTP ${r.status}`; return; }
     token.set(body.token);
+    if (paired && typeof body.name === 'string') {
+      paired.textContent = (paired.dataset.text ?? '{name}').replace('{name}', body.name);
+      paired.hidden = false;
+      setTimeout(() => { paired.hidden = true; }, PAIRED_MS);
+    }
     void run();
   } catch (err) {
     message.value = `Could not reach ${market}: ${err instanceof Error ? err.message : err}`;
