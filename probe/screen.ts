@@ -13,9 +13,12 @@ const KEY = `endcapt-screen-token ${market}`; // per marketplace: one's token is
 const player = document.querySelector('cuelay-video') as HTMLElement & { playlist: Ad[] | undefined; scanned(booking: string, age: number): void };
 const form = document.getElementById('pair') as HTMLFormElement;
 const message = document.getElementById('message') as HTMLOutputElement;
-// Endcapt's page words it, in its language: "{name}" is the screen just paired
-const paired = document.getElementById('paired') as HTMLElement | null;
+// Endcapt's page words these, in its language; "{name}" is this screen's name
+const paired = document.getElementById('paired') as HTMLElement | null; // just paired, for PAIRED_MS
+const idle = document.getElementById('idle') as HTMLElement | null; // paired, with nothing to play
 const PAIRED_MS = 10_000;
+const JUST_PAIRED = 'endcapt-screen-just-paired';
+const say = (el: HTMLElement, name: string) => { el.textContent = (el.dataset.text ?? '{name}').replace('{name}', name); };
 const log = (line: string) => console.log(`[screen] ${line}`);
 document.addEventListener('cuelay', e => log((e as CustomEvent<string>).detail));
 
@@ -83,6 +86,9 @@ async function refresh(): Promise<void> {
   for (const why of state.skipped) log(`ad skipped: ${why}`);
   ads = state.ads;
   restart(player, ads, () => { loop = undefined; }); // the player starts over: a loop cut off here is never finished
+  // nothing to play: rather than black, which screen this is, and the code box to pair it as another
+  if (idle) { say(idle, state.name); idle.hidden = ads.length > 0; }
+  form.hidden = ads.length > 0;
   log(`${state.ads.length} ad(s) until ${state.until}`);
   clearTimeout(refetchAt);
   const wait = (state.seconds + 1) * 1000; // just past the slot's midnight, counted down: this clock may be off
@@ -121,6 +127,7 @@ function unpair(): void {
   ads = [];
   restart(player, ads, () => { loop = undefined; });
   clearTimeout(refetchAt);
+  if (idle) idle.hidden = true;
   form.hidden = false;
 }
 
@@ -150,16 +157,20 @@ form.addEventListener('submit', async e => {
     const body = await r.json();
     if (!r.ok) { message.value = body.error ?? `HTTP ${r.status}`; return; }
     token.set(body.token);
-    if (paired && typeof body.name === 'string') {
-      paired.textContent = (paired.dataset.text ?? '{name}').replace('{name}', body.name);
-      paired.hidden = false;
-      setTimeout(() => { paired.hidden = true; }, PAIRED_MS);
-    }
-    void run();
+    // start over as the new screen: a screen paired before still holds its stream open
+    try { sessionStorage.setItem(JUST_PAIRED, typeof body.name === 'string' ? body.name : ''); } catch { /* private mode */ }
+    location.reload();
   } catch (err) {
     message.value = `Could not reach ${market}: ${err instanceof Error ? err.message : err}`;
   }
 });
 
+let just: string | null = null;
+try { just = sessionStorage.getItem(JUST_PAIRED); sessionStorage.removeItem(JUST_PAIRED); } catch { /* private mode */ }
+if (paired && just) {
+  say(paired, just);
+  paired.hidden = false;
+  setTimeout(() => { paired.hidden = true; }, PAIRED_MS);
+}
 if (token.get()) void run();
 else form.hidden = false;

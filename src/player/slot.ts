@@ -58,8 +58,8 @@ export function pickAd(json: unknown, random: number): Ad | undefined {
 
 /** A screen's state: its ads (a bad one is skipped, with why), and when to fetch it again: the slot's midnight,
  *  `seconds` from now by the server's clock. */
-export function parseScreenState(json: unknown): { ads: Ad[]; until: string; seconds: number; skipped: string[] } {
-  const s = json as { ads?: unknown; until?: unknown; seconds?: unknown } | null;
+export function parseScreenState(json: unknown): { ads: Ad[]; until: string; seconds: number; skipped: string[]; name: string } {
+  const s = json as { ads?: unknown; until?: unknown; seconds?: unknown; name?: unknown } | null;
   if (!Array.isArray(s?.ads)) throw new Error('screen: not a screen state (no ads list)');
   if (typeof s.until !== 'string') throw new Error('screen: no until');
   if (typeof s.seconds !== 'number' || !(s.seconds >= 0)) throw new Error('screen: no seconds');
@@ -67,7 +67,7 @@ export function parseScreenState(json: unknown): { ads: Ad[]; until: string; sec
   for (const a of s.ads) {
     try { ads.push(checkAd(a)); } catch (e) { skipped.push(e instanceof Error ? e.message : String(e)); }
   }
-  return { ads, until: s.until, seconds: s.seconds, skipped };
+  return { ads, until: s.until, seconds: s.seconds, skipped, name: typeof s.name === 'string' ? s.name : '' };
 }
 
 /** Which ad plays after `last` (the position and booking of the one played): the next position when the list

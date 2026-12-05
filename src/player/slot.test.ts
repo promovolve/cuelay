@@ -121,3 +121,9 @@ test('an ad keeps its track URL only if it is an http(s) URL', () => {
   expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { track: 'http://localhost:8141/t/b1' })] }, 0)?.track).toBe('http://localhost:8141/t/b1');
   expect(pickAd({ ads: [ad('https://cdn.example/a.mp4')] }, 0)).not.toHaveProperty('track');
 });
+
+test('parseScreenState carries the screen\'s name, empty when the server sends none', () => {
+  const base = { slot: 's', until: '2026-11-22T00:00:00+09:00', seconds: 60, ads: [] };
+  expect(parseScreenState({ ...base, name: 'Till 1' }).name).toBe('Till 1');
+  expect(parseScreenState(base).name).toBe('');
+});
