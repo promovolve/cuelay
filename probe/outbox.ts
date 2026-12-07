@@ -1,5 +1,8 @@
 // Play events a screen has raised and not yet had confirmed. Kept in storage so a reload or an outage loses none.
-export type Wire = { play?: string; booking?: string; loop?: string; event: string; position?: number; reason?: string; at: number };
+import { retime, type Stamp } from './clock';
+
+/** `m`, `s`: the steady clock and page an event was recorded with, so a jump of the wall clock re-times it; never sent. */
+export type Wire = { play?: string; booking?: string; loop?: string; event: string; position?: number; reason?: string; at: number; m?: number; s?: string };
 
 export class Outbox {
   private list: Wire[];
@@ -18,10 +21,15 @@ export class Outbox {
   /** The oldest `max` events, each with its age in whole seconds at `now`. Nothing leaves until confirmed. */
   batch(max: number, now: number): (Omit<Wire, 'at'> & { age: number })[] {
     this.trimmed = 0;
-    return this.list.slice(0, max).map(({ at, ...e }) => ({ ...e, age: Math.max(0, Math.round((now - at) / 1000)) }));
+    return this.list.slice(0, max).map(({ at, m: _m, s: _s, ...e }) => ({ ...e, age: Math.max(0, Math.round((now - at) / 1000)) }));
   }
   confirm(n: number): void { this.list.splice(0, Math.max(0, n - this.trimmed)); this.trimmed = 0; this.save(); }
   clear(): void { this.list = []; this.trimmed = 0; this.save(); }
+  /** This page's events, timed again from its steady clock and the corrected offset. */
+  retime(session: string, offset: number): void {
+    this.list = this.list.map(e => (e.m === undefined || e.s === undefined ? e : { ...e, at: retime({ at: e.at, m: e.m, s: e.s }, session, offset).at }));
+    this.save();
+  }
 }
 
 export type LoopState = { id: string; key: string } | undefined;
@@ -39,14 +47,15 @@ export function nextLoop(state: LoopState, key: string, isFirst: boolean, newId:
 
 /** What the player raised: an attempt may open a loop first, and goes out with that loop's id like any other event. */
 export function record(box: Outbox, state: LoopState, key: string, isFirst: boolean,
-  d: { play: string; booking?: string; event: string; position?: number; reason?: string }, at: number, newId: () => string): LoopState {
+  d: { play: string; booking?: string; event: string; position?: number; reason?: string }, st: Stamp, newId: () => string): LoopState {
+  const { at, m, s } = st;
   let next = state;
   if (d.event === 'attempt') {
     const r = nextLoop(state, key, isFirst, newId);
     next = r.state;
-    for (const l of r.events) box.add({ ...l, at });
+    for (const l of r.events) box.add({ ...l, at, m, s });
   }
-  box.add({ play: d.play, booking: d.booking, event: d.event, position: d.position, reason: d.reason, loop: next?.id, at });
+  box.add({ play: d.play, booking: d.booking, event: d.event, position: d.position, reason: d.reason, loop: next?.id, at, m, s });
   return next;
 }
 

@@ -69,7 +69,7 @@ test('a later ad starts no loop', () => {
 
 test('an attempt that starts a loop yields loop_start, then the attempt with that loop id', () => {
   const o = new Outbox(mem());
-  const state = record(o, undefined, 'x,y', true, { play: 'p1', booking: 'x', event: 'attempt' }, 5000, () => 'L1');
+  const state = record(o, undefined, 'x,y', true, { play: 'p1', booking: 'x', event: 'attempt' }, { at: 5000, m: 0, s: 'S' }, () => 'L1');
   expect(state).toEqual({ id: 'L1', key: 'x,y' });
   expect(o.batch(10, 5000).map(({ age, ...e }) => e)).toEqual([
     { event: 'loop_start', loop: 'L1' },
@@ -146,10 +146,20 @@ test('a list set while idle keeps the loop its first ad opens; a loop cut off by
   const box = new Outbox(mem());
   let loop: LoopState;
   const idle = { // like the player: set while idle, the first ad's attempt is raised at once
-    set playlist(_: unknown) { loop = record(box, loop, 'b1', true, { play: 'p', booking: 'b1', event: 'attempt' }, 0, () => 'L-new'); },
+    set playlist(_: unknown) { loop = record(box, loop, 'b1', true, { play: 'p', booking: 'b1', event: 'attempt' }, { at: 0, m: 0, s: 'S' }, () => 'L-new'); },
   };
   loop = { id: 'L-old', key: 'b1' };
   restart(idle, [], () => { loop = undefined; });
   expect(loop).toEqual({ id: 'L-new', key: 'b1' }); // opened by the attempt, not wiped after it
   expect(box.batch(10, 0).map(e => e.event)).toEqual(['loop_start', 'attempt']); // L-old never ended
+});
+
+test('events this page recorded are re-timed when its clock jumps; m and s are never sent', () => {
+  const o = new Outbox(mem());
+  record(o, undefined, 'x', false, { play: 'p1', event: 'view' }, { at: 1_000, m: 1_000, s: 'S' }, () => 'L');
+  o.add({ ...ev('view', 1_000), play: 'p0' }); // another page's
+  o.retime('S', 500_000);
+  const b = o.batch(10, 501_000);
+  expect(b.map(e => e.age)).toEqual([0, 500]);
+  for (const e of b) { expect(e).not.toHaveProperty('m'); expect(e).not.toHaveProperty('s'); }
 });

@@ -5,6 +5,7 @@ import { parseScanned, parseScreenState, type Ad } from '../src/player/slot';
 import { newPlayId } from '../src/player/play-events';
 import { readSse } from './sse';
 import { Outbox, record, restart, uploadAll, type LoopState } from './outbox';
+import { Clock } from './clock';
 
 const IDLE_MS = 60_000; // Endcapt pings every 25 s: two missed pings and some mean the stream is dead
 // ?market= when this page is served apart from Endcapt (Cuelay's dev server); Endcapt's own /screen needs none
@@ -61,12 +62,13 @@ async function send(path: string, body: unknown): Promise<Response> {
   return r;
 }
 
+const clock = new Clock();
 let ads: Ad[] = [];
 let loop: LoopState;
 document.addEventListener('cuelay-play', e => {
   const d = (e as CustomEvent<{ play: string; booking?: string; event: string; position?: number; reason?: string }>).detail;
   const first = ads[0]?.booking;
-  loop = record(outbox, loop, ads.map(a => a.booking ?? '').join(','), first !== undefined && d.booking === first, d, Date.now(), newPlayId);
+  loop = record(outbox, loop, ads.map(a => a.booking ?? '').join(','), first !== undefined && d.booking === first, d, clock.stamp(), newPlayId);
 });
 
 let uploading = false; // one upload at a time: a tick or reconnect that finds one running is skipped
