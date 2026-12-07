@@ -113,6 +113,8 @@ document.addEventListener('cuelay-play', e => {
 
 let uploading = false; // one upload at a time: a tick or reconnect that finds one running is skipped
 async function upload(): Promise<void> {
+  const o = clock.jumped(); // the wall clock was set: what this page recorded is timed again, before it is sent
+  if (o !== undefined) { outbox.retime(clock.session, o); periods.retime(clock.session, o); }
   if (uploading || !token.get()) return;
   uploading = true;
   const t = token.get();
@@ -128,8 +130,6 @@ async function upload(): Promise<void> {
   } finally { uploading = false; }
 }
 setInterval(() => {
-  const o = clock.jumped(); // the wall clock was set: what this page recorded is timed again
-  if (o !== undefined) { outbox.retime(clock.session, o); periods.retime(clock.session, o); }
   if (offline) periods.touch(clock.stamp());
   upload().catch(failed);
 }, 30_000);
@@ -202,10 +202,12 @@ function failed(e: unknown): void {
   log(`error: ${e instanceof Error ? e.message : e}`);
 }
 
-/** No list from Endcapt: the saved one, as far as it may still play. */
+/** No list from Endcapt: the saved one, as far as it may still play, and online another try in 30 s. */
 function lost(e: unknown): void {
   failed(e);
-  if (!(e instanceof NotPaired) && token.get()) fallBack();
+  if (e instanceof NotPaired || !token.get()) return;
+  fallBack();
+  if (!offline) { clearTimeout(refetchAt); refetchAt = setTimeout(() => refresh().catch(lost), 30_000); }
 }
 
 /** The connection is gone: the dot shows, and the time without it is recorded with what plays meanwhile. */
@@ -232,7 +234,6 @@ function unpair(): void {
 }
 
 async function run(): Promise<void> {
-  form.hidden = true;
   for (let backoff = 1; token.get(); backoff = Math.min(backoff * 2, 30)) {
     try {
       await listen();

@@ -20,3 +20,13 @@ test('retime moves only this page’s stamps', () => {
   expect(retime({ at: 5, m: 2, s: 'S' }, 'S', 100)).toEqual({ at: 102, m: 2, s: 'S' });
   expect(retime({ at: 5, m: 2, s: 'T' }, 'S', 100)).toEqual({ at: 5, m: 2, s: 'T' });
 });
+
+test('a page without crypto.randomUUID (plain http, an older browser) still gets a session', () => {
+  const had = crypto.randomUUID;
+  Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true });
+  try {
+    expect(new Clock().session).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  } finally {
+    Object.defineProperty(crypto, 'randomUUID', { value: had, configurable: true });
+  }
+});

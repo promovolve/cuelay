@@ -1,13 +1,15 @@
 // A screen's two clocks. The wall clock may be wrong after a power cut (a Fire TV has no time until it is online)
 // and jump when it is set; the steady clock (performance.now) never jumps but starts over with the page. Each
 // thing a screen records keeps both, so when the wall clock jumps what this page recorded is re-timed from it.
+import { newPlayId } from '../src/player/play-events'; // randomUUID is missing on plain http
+
 export type Stamp = { at: number; m: number; s: string };
 
 const JUMP_MS = 60_000;
 
 export class Clock {
   private offset: number;
-  constructor(private wall = Date.now, private mono = () => performance.now(), readonly session: string = crypto.randomUUID()) {
+  constructor(private wall = Date.now, private mono = () => performance.now(), readonly session: string = newPlayId()) {
     this.offset = wall() - mono();
   }
   stamp(): Stamp { return { at: this.wall(), m: this.mono(), s: this.session }; }
