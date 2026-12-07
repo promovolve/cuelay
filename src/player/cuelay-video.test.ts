@@ -56,6 +56,35 @@ test('a playlist plays each ad to its end, then the next, round and round', asyn
   expect(live).toBe(1);
 });
 
+describe('a playlist asks the page for each ad’s files at its turn', () => {
+  type Local = El & { localize: ((a: Ad) => Promise<Ad>) | undefined };
+  test('it plays what the page gives', async () => {
+    (el as Local).localize = async a => ({ ...a, videoUrl: `blob:${a.booking}` });
+    el.playlist = [ad('a')];
+    document.body.append(el);
+    await flush();
+    expect(playing()).toBe('blob:a');
+  });
+  test('when the page fails, the ad as it came', async () => {
+    (el as Local).localize = async () => { throw new Error('no cache'); };
+    el.playlist = [ad('a')];
+    document.body.append(el);
+    await flush();
+    expect(playing()).toBe('https://cdn.example/a.mp4');
+  });
+  test('again on every turn, so a file saved mid-loop is used from its next turn', async () => {
+    let n = 0;
+    (el as Local).localize = async a => ({ ...a, videoUrl: `blob:${++n}` });
+    el.playlist = [ad('a')];
+    document.body.append(el);
+    await flush();
+    video().dispatchEvent(new Event('ended'));
+    await flush();
+    expect(n).toBe(2);
+    expect(playing()).toBe('blob:2');
+  });
+});
+
 test('a playlist is a store screen, which has no links: it draws the screen layers, a slot the web ones', async () => {
   const c = fixture();
   c.layers = [{ ...c.layers[0], id: 'w', placement: 'web' }, { ...c.layers[0], id: 's', placement: 'screen' }];

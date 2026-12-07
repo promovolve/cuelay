@@ -67,6 +67,9 @@ class CuelayVideo extends HTMLElement {
    *  shopper). Filled in this browser as text, so a logged-in shopper's name never leaves the page. Read when
    *  the ad starts: set it before then, e.g. right after the element. */
   vars: Record<string, string> = {};
+  /** A store screen's: the ad with its files where the page saved them (blob: URLs), asked at each turn so a file
+   *  saved mid-loop is used from its next. Failing, the ad as it came. Playlists only. */
+  localize: ((ad: Ad) => Promise<Ad>) | undefined;
   private list: Ad[] | undefined;
   private looping = false; // an ad of the playlist is up, or one is about to be
   private last: { index: number; booking: string | undefined } | undefined; // the playlist ad last played
@@ -127,7 +130,8 @@ class CuelayVideo extends HTMLElement {
       setTimeout(() => { if (this.looping) this.advance(); }, 1000);
     };
     this.stop = () => {}; // mounting
-    this.mount(this.shadowRoot ?? this.shadow(), async () => ad, { index: i, booking: ad.booking, onEnd: () => this.advance(), onError: skip }).catch(skip);
+    const local = this.localize;
+    this.mount(this.shadowRoot ?? this.shadow(), async () => (local ? local(ad).catch(() => ad) : ad), { index: i, booking: ad.booking, onEnd: () => this.advance(), onError: skip }).catch(skip);
   }
 
   private say(line: string): void { this.dispatchEvent(new CustomEvent('cuelay', { detail: line, bubbles: true })); }
