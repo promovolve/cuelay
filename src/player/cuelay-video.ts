@@ -237,9 +237,14 @@ class CuelayVideo extends HTMLElement {
       connect: h => (session = new SimidSession({ post: data => later(() => player.handle({ data })) }, h)),
     });
 
-    sound.onclick = () => { soundOn = true; video.muted = false; sound.remove(); this.beacon('unmute'); };
+    sound.onclick = () => { // a toggle: the viewer can turn the sound off again
+      soundOn = !soundOn;
+      video.muted = !soundOn;
+      sound.textContent = soundOn ? '🔊 Tap to mute' : '🔇 Tap for sound';
+      this.beacon(soundOn ? 'unmute' : 'mute');
+    };
     // Not on a video without sound (a slide show's). Asked again as it plays: sound may decode after the first frame.
-    const offerSound = () => { if (!loop && !soundOn && !sound.isConnected && hasSound(video)) box.appendChild(sound); };
+    const offerSound = () => { if (!loop && !sound.isConnected && hasSound(video)) box.appendChild(sound); };
     video.addEventListener('loadeddata', offerSound);
     video.addEventListener('timeupdate', offerSound);
     video.addEventListener('error', () => {

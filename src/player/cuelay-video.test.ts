@@ -202,6 +202,21 @@ test('a browser that does not say whether a video has sound still offers it', as
   expect(el.shadowRoot!.querySelector('.sound')).not.toBeNull();
 });
 
+test('the sound button turns sound on, then off again, and says which tap does what', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ video: 'cafe.mp4', creative: fixture(), adParameters: '{}' }))));
+  el.setAttribute('src', 'https://cdn.example/ads/x/ad.json');
+  document.body.append(el);
+  await flush();
+  video().dispatchEvent(new Event('loadeddata'));
+  const badge = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.sound')!;
+  badge().click();
+  expect([video().muted, badge().textContent, lines.at(-1)]).toEqual([false, '🔊 Tap to mute', 'unmute']);
+  badge().click();
+  expect([video().muted, badge().textContent, lines.at(-1)]).toEqual([true, '🔇 Tap for sound', 'mute']);
+  video().dispatchEvent(new Event('timeupdate')); // offered again: still the one button
+  expect(el.shadowRoot!.querySelectorAll('.sound')).toHaveLength(1);
+});
+
 describe('play events', () => {
   type Ev = { play: string; event: string; index?: number; booking?: string; position?: number; reason?: string };
   let evs: Ev[] = [];
