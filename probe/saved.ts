@@ -4,7 +4,7 @@
 import type { Ad } from '../src/player/slot';
 
 /** `at`: when it came, by this device's clock; `until`: `at` plus the seconds the server said it lasts. */
-export type Saved = { ads: Ad[]; at: number; until: number };
+export type Saved = { ads: Ad[]; at: number; until: number; name?: string }; // name: shown when nothing plays
 /** What a screen plays with no connection: its saved list, only its own videos, or nothing. */
 export type Kind = 'saved' | 'own' | 'none';
 
