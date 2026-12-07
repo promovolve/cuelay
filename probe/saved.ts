@@ -1,0 +1,29 @@
+// A store screen's last list, kept so a restart with no network still plays: what of it may play depends on
+// whether it is still current. Brands booked the hours it was for, so once those are over only the store's own
+// videos (no booking) play.
+import type { Ad } from '../src/player/slot';
+
+/** `at`: when it came, by this device's clock; `until`: `at` plus the seconds the server said it lasts. */
+export type Saved = { ads: Ad[]; at: number; until: number };
+/** What a screen plays with no connection: its saved list, only its own videos, or nothing. */
+export type Kind = 'saved' | 'own' | 'none';
+
+/** A clock before `at` (a device that lost power and its time) counts as out of date too. */
+export function playable(s: Saved | undefined, now: number): { ads: Ad[]; kind: Kind } {
+  if (!s) return { ads: [], kind: 'none' };
+  if (s.at <= now && now < s.until) return { ads: s.ads, kind: 'saved' };
+  const own = s.ads.filter(a => a.booking === undefined);
+  return own.length ? { ads: own, kind: 'own' } : { ads: [], kind: 'none' };
+}
+
+export class SavedList {
+  constructor(private store: { get(): string | null; set(v: string): void }) {}
+  get(): Saved | undefined {
+    try {
+      const v = JSON.parse(this.store.get() ?? 'null') as Saved | null;
+      return v && Array.isArray(v.ads) && typeof v.at === 'number' && typeof v.until === 'number' ? v : undefined;
+    } catch { return undefined; }
+  }
+  put(s: Saved): void { try { this.store.set(JSON.stringify(s)); } catch { /* full or private: memory still plays it */ } }
+  clear(): void { try { this.store.set('null'); } catch { /* as put */ } }
+}
