@@ -424,3 +424,14 @@ describe('bands', () => {
     expect(STAGE_CSS).toContain('container-type:size');
   });
 });
+
+test('a layer that lasts to the video’s end starts its exit 0.3 s early, so the exit is seen', () => {
+  const c = fixture();
+  c.layers[0] = { ...c.layers[0], timing: { in: 0, out: c.duration } };
+  c.layers.push({ ...c.layers[0], id: 'n', exit: 'none' }, { ...c.layers[0], id: 'mid', timing: { in: 0, out: 10 } });
+  const s = new Stage(c, root);
+  const at = (t: number) => { s.update(t, never); return ['t1', 'n', 'mid'].map(id => el(id).dataset.phase); };
+  expect(at(9.8)).toEqual(['on', 'on', 'on']); // one ending before the video does exits at its End
+  expect(at(c.duration - 0.5)).toEqual(['on', 'on', 'after']);
+  expect(at(c.duration - 0.2)).toEqual(['after', 'on', 'after']); // with no exit it stays to the end
+});

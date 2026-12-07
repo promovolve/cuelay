@@ -147,8 +147,8 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void; scanned()
         const offset = params.skipOffset ?? DEFAULT_SKIP_OFFSET;
         skip = { button: skipButton(opts.root, requestSkip), offset, label: '' };
       }
-      // Render only: no track.tick here. session.env is set once init resolves, and events fire after start.
-      stage.update(0, id => tr.phase(id, 0));
+      // Render only, every layer in its enter pose: the first frame after start shows those from 0 s entering.
+      // No track.tick here: session.env is set once init resolves, and events fire after start.
       updateSkip(0);
     },
     startCreative: () => { interval = setInterval(frame, FRAME_MS); },

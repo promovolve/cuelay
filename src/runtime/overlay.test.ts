@@ -445,3 +445,14 @@ describe('the answer link', () => {
     } finally { vi.unstubAllGlobals(); }
   });
 });
+
+test('a layer on from the first frame waits in its enter pose until the ad starts, so its entrance is seen', async () => {
+  const c = fixture();
+  c.layers[0] = { ...c.layers[0], timing: { in: 0, out: c.duration } };
+  const { player, layer } = await setup(c);
+  expect((await player.init('{}')).type).toBe('resolve');
+  expect(layer('t1').dataset.phase).toBe('before');
+  expect((await player.startCreative()).type).toBe('resolve');
+  await vi.advanceTimersByTimeAsync(100);
+  expect(layer('t1').dataset.phase).toBe('on');
+});

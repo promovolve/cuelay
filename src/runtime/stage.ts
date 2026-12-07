@@ -17,6 +17,7 @@ const POSES: Record<string, [enter: string, exit: string]> = {
 const L = '.cuelay-layer';
 const HIDDEN = `${L}[data-phase=before],${L}[data-phase=after]`;
 
+const EXIT_S = 0.3;
 /** Layers are hidden in `before` (enter preset's pose) and `after` (exit preset's pose), 300 ms. */
 export const STAGE_CSS = [
   // ponytail: container units (the bands' content) need Chrome 105 / Safari 16; an older CTV browser squeezes the content to the band. Upgrade path: px from a ResizeObserver.
@@ -131,7 +132,9 @@ export class Stage {
       if (!this.els.has(layer.id)) continue;
       const b = this.bands.get(layer.inBand ?? layer.id);
       // A band is on while the video is shrunk; whole again (or never granted) it is before the shrink, after otherwise.
-      const phase = this.dismissed.has(layer.id) ? 'after'
+      // One lasting to the video's end leaves EXIT_S early: after the end there is no video to see its exit on.
+      const toEnd = !('event' in layer.timing) && layer.exit !== 'none' && layer.timing.out >= this.creative.duration;
+      const phase = this.dismissed.has(layer.id) || (toEnd && t >= this.creative.duration - EXIT_S) ? 'after'
         : !b ? layerPhase(layer, t, eventPhase)
         : (this.scales.get(b.shrink.id) ?? 1) < 1 ? 'on'
         : eventPhase(b.shrink.id) === 'before' ? 'before' : 'after';
