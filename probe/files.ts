@@ -35,6 +35,7 @@ export type FileCache = {
 
 export class Files {
   private blobs = new Map<string, string>(); // a saved file's blob: URL, made once
+  private cleared = 0; // a save that began before the last clear keeps nothing more
   constructor(
     private cache: FileCache,
     private store: { get(): string | null; set(v: string): void }, // {url: when a list last named it}
@@ -50,6 +51,7 @@ export class Files {
   /** Saves what the list names and isn't saved yet, one file at a time; one that fails is skipped (it plays
    *  from the network). Then deletes what no list has named for KEEP_MS. */
   async save(ads: Ad[], now: number): Promise<void> {
+    const gen = this.cleared;
     const n = this.needed();
     const urls = [...new Set(ads.flatMap(fileUrls))];
     for (const u of urls) n[u] = now;
@@ -59,6 +61,7 @@ export class Files {
       try {
         const r = await this.get(u);
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        if (gen !== this.cleared) return;
         await this.cache.put(u, r);
       } catch (e) {
         this.log(`not saved: ${u}: ${e instanceof Error ? e.message : e}`);
@@ -69,7 +72,7 @@ export class Files {
       await this.drop(u);
       delete n[u];
     }
-    this.keep(n);
+    if (gen === this.cleared) this.keep(n);
   }
 
   /** The ad with each saved file as a blob: URL; a file not saved keeps its network URL. */
@@ -83,6 +86,7 @@ export class Files {
   }
 
   async clear(): Promise<void> {
+    this.cleared++;
     for (const u of Object.keys(this.needed())) await this.drop(u);
     for (const u of [...this.blobs.keys()]) await this.drop(u);
     this.keep({});

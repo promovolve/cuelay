@@ -40,7 +40,7 @@ class NotPaired extends Error {}
 const OUTBOX_KEY = `endcapt-screen-outbox ${market}`;
 const outbox = new Outbox({
   get: () => { try { return localStorage.getItem(OUTBOX_KEY); } catch { return null; } },
-  set: v => { try { localStorage.setItem(OUTBOX_KEY, v); } catch { /* full or private: the outbox keeps them in memory */ } },
+  set: v => { try { localStorage.setItem(OUTBOX_KEY, v); } catch (e) { log(`play events kept in memory only: ${e}`); } },
 });
 
 async function call(path: string): Promise<Response> {
@@ -72,7 +72,7 @@ async function send(path: string, body: unknown): Promise<Response> {
 // (Cache Storage, where the browser has it), and when this screen had no connection, until Endcapt confirms them.
 const kv = (key: string) => ({
   get: () => { try { return localStorage.getItem(key); } catch { return null; } },
-  set: (v: string) => { try { localStorage.setItem(key, v); } catch { /* full or private */ } },
+  set: (v: string) => { try { localStorage.setItem(key, v); } catch (e) { log(`not kept, ${key}: ${e}`); } },
 });
 const saved = new SavedList(kv(`endcapt-screen-list ${market}`));
 const periods = new Periods(kv(`endcapt-screen-periods ${market}`));
@@ -101,7 +101,7 @@ Object.assign(dot.style, { position: 'fixed', right: '12px', bottom: '12px', wid
 
 const clock = new Clock();
 let offline = false; // the event stream is down
-let fallback: Kind | undefined; // what of the saved list plays, when not Endcapt's latest
+let fallback: Kind | undefined; // what of the saved list plays (Endcapt's latest is all of it); undefined: nothing yet
 let flipAt: ReturnType<typeof setTimeout> | undefined;
 let ads: Ad[] = [];
 let loop: LoopState;
@@ -148,7 +148,7 @@ function show(list: Ad[], name: string): void {
 function fallBack(): void {
   const s = saved.get();
   const p = playable(s, Date.now());
-  if (p.kind !== (fallback ?? 'saved')) show(p.ads, s?.name ?? '');
+  if (p.kind !== fallback) show(p.ads, s?.name ?? '');
   fallback = p.kind;
   if (offline) periods.begin(p.kind, clock.stamp(), newPlayId);
   clearTimeout(flipAt);
@@ -162,7 +162,7 @@ async function refresh(): Promise<void> {
   if (state.token) token.set(state.token); // the old one works until this one is used
   for (const why of state.skipped) log(`ad skipped: ${why}`);
   show(state.ads, state.name);
-  fallback = undefined;
+  fallback = 'saved';
   clearTimeout(flipAt);
   const at = Date.now();
   saved.put({ ads: state.ads, at, until: at + state.seconds * 1000, name: state.name });
@@ -258,6 +258,8 @@ form.addEventListener('submit', async e => {
     });
     const body = await r.json();
     if (!r.ok) { message.value = body.error ?? `HTTP ${r.status}`; return; }
+    outbox.clear(); // nothing of the screen this was goes with the new one
+    await forget({ saved, files, periods });
     token.set(body.token);
     // start over as the new screen: a screen paired before still holds its stream open
     try { sessionStorage.setItem(JUST_PAIRED, typeof body.name === 'string' ? body.name : ''); } catch { /* private mode */ }
@@ -276,8 +278,7 @@ if (paired && just) {
 }
 if (token.get()) {
   periods.reopen(); // a period a power cut left open ends where it was last seen
-  const s = saved.get();
-  if (s) { const p = playable(s, Date.now()); fallback = p.kind; show(p.ads, s.name ?? ''); } // before the network answers, or with none
+  if (saved.get()) fallBack(); // before the network answers, or with none
   void run();
 }
 else form.hidden = false;

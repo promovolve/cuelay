@@ -91,3 +91,13 @@ test('clear empties the cache and the record', async () => {
   await files.save([adWith()], 1);
   expect(got).toHaveLength(6);
 });
+
+test('a save running when the files are cleared stops: nothing it fetches afterwards is kept', async () => {
+  const { cache, files } = setup();
+  const saving = files.save([adWith()], 0);
+  await files.clear(); // unpaired while the first file downloads
+  await saving;
+  expect(cache.m.size).toBe(0);
+  await files.save([], KEEP_MS + 1); // the next pairing's first save finds no old file named
+  expect(cache.m.size).toBe(0);
+});

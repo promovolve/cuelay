@@ -73,3 +73,30 @@ test('a failed list fetch while online is tried again', async () => {
   await vi.advanceTimersByTimeAsync(30_000);
   expect(calls).toBe(2);
 });
+
+test('a restart whose first connection hangs still stops brand ads when their hours end', async () => {
+  const booked = { videoUrl: 'https://cdn.example/v.mp4', creative: fixture(), adParameters: '{}', booking: 'b1' };
+  const now = Date.now();
+  localStorage.setItem(`endcapt-screen-list ${M}`, JSON.stringify({ ads: [booked], at: now, until: now + 5000, name: 'Till 1' }));
+  await load(() => new Promise<Response>(() => {})); // a network that neither answers nor fails
+  expect(document.getElementById('idle')!.hidden).toBe(true);
+  await vi.advanceTimersByTimeAsync(7000);
+  expect(document.getElementById('idle')!.hidden).toBe(false);
+});
+
+test('pairing an idle screen as another keeps nothing of the one it was', async () => {
+  localStorage.setItem(`endcapt-screen-list ${M}`, JSON.stringify({ ads: [], at: 0, until: 1, name: 'Till 1' }));
+  localStorage.setItem(`endcapt-screen-outbox ${M}`, JSON.stringify([{ event: 'start', at: 0 }]));
+  await load(async url => {
+    if (url.endsWith('/screen/pair')) return Response.json({ token: 'U', name: 'Till 2' });
+    throw new TypeError('offline');
+  });
+  const reload = vi.spyOn(location, 'reload').mockImplementation(() => {});
+  (document.getElementById('code') as HTMLInputElement).value = 'ABCD-EFGH';
+  document.getElementById('pair')!.dispatchEvent(new Event('submit', { cancelable: true }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(reload).toHaveBeenCalled();
+  expect(localStorage.getItem(`endcapt-screen-token ${M}`)).toBe('U');
+  expect(JSON.parse(localStorage.getItem(`endcapt-screen-list ${M}`)!)).toBeNull();
+  expect(JSON.parse(localStorage.getItem(`endcapt-screen-outbox ${M}`)!)).toEqual([]);
+});

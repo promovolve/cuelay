@@ -1,7 +1,7 @@
 // The store screen's service worker, served by Endcapt at /screen-sw.js for the scope /screen. It keeps the page
 // itself, network first, so a screen restarted with no network still opens /screen; its list and files are kept
 // by the page (probe/screen.ts). Built as a classic worker: nothing is imported at run time.
-import { answer, handles } from './sw-route';
+import { answer, handles, prune } from './sw-route';
 
 // The little of the worker scope this uses (the project's types are the DOM's, not the webworker lib's).
 type Waits = Event & { waitUntil(p: Promise<unknown>): void };
@@ -20,6 +20,6 @@ self.addEventListener('fetch', e => {
   const page = caches.open(CACHE);
   e.respondWith(answer(req, r => fetch(r), {
     match: async r => (await page).match(r),
-    put: async (r, res) => (await page).put(r, res),
+    put: async (r, res) => { const c = await page; await c.put(r, res); await prune(c, 50); }, // a page loads ~20
   }, p => e.waitUntil(p)));
 });

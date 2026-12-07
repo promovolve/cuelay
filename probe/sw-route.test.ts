@@ -1,4 +1,4 @@
-import { answer, handles } from './sw-route';
+import { answer, handles, prune } from './sw-route';
 
 const O = 'https://endcapt.example';
 const at = (path: string, origin = O) => new URL(path, origin);
@@ -46,4 +46,11 @@ describe('the page, network first', () => {
     const { c } = cache(true);
     expect(await (await answer(req, async () => { throw new TypeError('offline'); }, c, p => p)).text()).toBe('saved page');
   });
+});
+
+test('prune keeps the newest entries: the files an older build loaded go first', async () => {
+  const keys = ['a', 'b', 'c', 'd'].map(p => new Request(`https://m.example/static/design/${p}`));
+  const gone: string[] = [];
+  await prune({ keys: async () => keys, delete: async r => { gone.push(new URL(r.url).pathname); return true; } }, 2);
+  expect(gone).toEqual(['/static/design/a', '/static/design/b']);
 });

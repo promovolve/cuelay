@@ -16,3 +16,9 @@ export async function answer(
   if (r.ok) { keep(cache.put(req, r.clone())); return r; }
   return (await cache.match(req)) ?? r;
 }
+
+/** Keeps the newest `max` entries. A put moves its entry last, so the files an older build loaded go first. */
+export async function prune(c: { keys(): Promise<readonly Request[]>; delete(r: Request): Promise<boolean> }, max: number): Promise<void> {
+  const k = await c.keys();
+  for (const r of k.slice(0, Math.max(0, k.length - max))) await c.delete(r);
+}

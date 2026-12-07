@@ -48,3 +48,27 @@ test('retime moves this page’s times; clear forgets everything', () => {
   p.clear();
   expect(p.batch(0)).toEqual([]);
 });
+
+test('a reload during an outage continues its period rather than splitting it', () => {
+  const s = mem();
+  new Periods(s).begin('saved', st(0), id); // dropped, then reloaded before the first touch
+  const after = new Periods(s);
+  after.reopen();
+  after.begin('saved', st(5_000), id);
+  after.end(st(9_000));
+  expect(after.batch(9_000)).toEqual([{ id: 'P1', kind: 'saved', start_age: 9, end_age: 0 }]);
+});
+
+test('once sent, or after a long gap, the next outage is a period of its own', () => {
+  const s = mem();
+  new Periods(s).begin('saved', st(0), id);
+  const sent = new Periods(s);
+  sent.reopen();
+  sent.batch(1_000); // handed to an upload: confirming it must not drop a continued period
+  sent.begin('saved', st(2_000), id);
+  const late = new Periods(mem());
+  late.begin('own', st(0), id);
+  late.reopen();
+  late.begin('own', st(120_000), id);
+  expect([sent.batch(3_000).length, late.batch(130_000).length]).toEqual([1, 1]);
+});
