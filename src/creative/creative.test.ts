@@ -300,3 +300,9 @@ describe('parseCreative placement', () => {
     expect(() => parseCreative(two('web', 'web'))).toThrow('an ad has one member scan');
   });
 });
+
+test('a layer’s enter and exit take its transition, 0.1–3 s; absent is 0.3 s', () => {
+  const at = (transition: unknown) => { const c = fixture(); (c.layers[0] as Record<string, unknown>).transition = transition; return () => parseCreative(c); };
+  expect(at(1.2)).not.toThrow();
+  for (const bad of [0, 3.5, 'slow']) expect(at(bad)).toThrow('layers[0].transition');
+});

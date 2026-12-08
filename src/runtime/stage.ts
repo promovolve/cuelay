@@ -13,25 +13,32 @@ const POSES: Record<string, [enter: string, exit: string]> = {
   'slide-left': ['opacity:0;transform:translateX(20px)', 'opacity:0;transform:translateX(-20px)'],
   'slide-right': ['opacity:0;transform:translateX(-20px)', 'opacity:0;transform:translateX(20px)'],
   pop: ['opacity:0;transform:scale(.8)', 'opacity:0;transform:scale(.8)'],
+  // Promovolve's: rise floats away as it leaves; stamp is a hanko press, arriving large and settling.
+  rise: ['opacity:0;transform:translateY(12px) scale(.96)', 'opacity:0;transform:translateY(-12px) scale(.96)'],
+  stamp: ['opacity:0;transform:scale(1.18)', 'opacity:0;transform:scale(1.18)'],
 };
+/** An entrance's curve, where it isn't the plain ease: the curve of the style a transition goes to is the one used. */
+const ENTER_CURVES: Record<string, string> = { pop: 'cubic-bezier(.34,1.56,.64,1)', stamp: 'cubic-bezier(.5,0,.2,1)' };
 const L = '.cuelay-layer';
 const HIDDEN = `${L}[data-phase=before],${L}[data-phase=after]`;
 
-const EXIT_S = 0.3;
-/** Layers are hidden in `before` (enter preset's pose) and `after` (exit preset's pose), 300 ms. */
+const TRANSITION_S = 0.3; // a layer's enter and exit, unless it sets its own
+/** Layers are hidden in `before` (enter preset's pose) and `after` (exit preset's pose), over the layer's
+ *  --cuelay-t: set on every layer, so one in a band never takes the band's. */
 export const STAGE_CSS = [
   // ponytail: container units (the bands' content) need Chrome 105 / Safari 16; an older CTV browser squeezes the content to the band. Upgrade path: px from a ResizeObserver.
   '.cuelay-stage{position:absolute;inset:0;overflow:hidden;pointer-events:none;container-type:size}',
   `${L}[data-band]{overflow:hidden}`,
   `${L}[data-band]>.cuelay-inner{position:absolute;width:auto;height:auto}`,
-  `${L}{position:absolute;box-sizing:border-box;pointer-events:auto;transition:opacity .3s,transform .3s,visibility 0s}`,
+  `${L}{position:absolute;box-sizing:border-box;pointer-events:auto;transition:opacity var(--cuelay-t,.3s),transform var(--cuelay-t,.3s),visibility 0s}`,
   `${L}[data-click]{cursor:pointer}`,
-  `${HIDDEN}{visibility:hidden;pointer-events:none;transition:opacity .3s,transform .3s,visibility 0s .3s}`,
+  `${HIDDEN}{visibility:hidden;pointer-events:none;transition:opacity var(--cuelay-t,.3s),transform var(--cuelay-t,.3s),visibility 0s var(--cuelay-t,.3s)}`,
   `${L}[data-phase=before][data-enter=none],${L}[data-phase=after][data-exit=none]{transition:none}`,
   ...Object.entries(POSES).flatMap(([name, [enter, exit]]) => [
     `${L}[data-phase=before][data-enter=${name}]{${enter}}`,
     `${L}[data-phase=after][data-exit=${name}]{${exit}}`,
   ]),
+  ...Object.entries(ENTER_CURVES).map(([name, curve]) => `${L}[data-phase=on][data-enter=${name}]{transition-timing-function:${curve}}`),
   '.cuelay-inner{width:100%;height:100%;box-sizing:border-box;overflow:hidden}',
   `.cuelay-card{display:flex;flex-direction:column;gap:${u(8)};padding:${u(12)}}`,
   '.cuelay-card p{margin:0}',
@@ -132,9 +139,9 @@ export class Stage {
       if (!this.els.has(layer.id)) continue;
       const b = this.bands.get(layer.inBand ?? layer.id);
       // A band is on while the video is shrunk; whole again (or never granted) it is before the shrink, after otherwise.
-      // One lasting to the video's end leaves EXIT_S early: after the end there is no video to see its exit on.
+      // One lasting to the video's end leaves its transition early: after the end there is no video to see its exit on.
       const toEnd = !('event' in layer.timing) && layer.exit !== 'none' && layer.timing.out >= this.creative.duration;
-      const phase = this.dismissed.has(layer.id) || (toEnd && t >= this.creative.duration - EXIT_S) ? 'after'
+      const phase = this.dismissed.has(layer.id) || (toEnd && t >= this.creative.duration - (layer.transition ?? TRANSITION_S)) ? 'after'
         : !b ? layerPhase(layer, t, eventPhase)
         : (this.scales.get(b.shrink.id) ?? 1) < 1 ? 'on'
         : eventPhase(b.shrink.id) === 'before' ? 'before' : 'after';
@@ -178,6 +185,7 @@ export class Stage {
     const outer = document.createElement('div');
     outer.className = 'cuelay-layer';
     Object.assign(outer.dataset, { layer: layer.id, enter: layer.enter, exit: layer.exit, phase: 'before' });
+    outer.style.setProperty('--cuelay-t', `${layer.transition ?? TRANSITION_S}s`);
     const shrink = layer.band && 'event' in layer.timing
       ? this.creative.events.find((e): e is Shrink => e.id === (layer.timing as { event: string }).event && e.type === 'shrink')
       : undefined;

@@ -7,8 +7,8 @@ export type Seconds = number;
 export type Pin = 'start' | 'end' | 'both' | 'center' | 'scale';
 /** Design-frame px. */
 export type Box = { x: number; y: number; width: number; height: number; h: Pin; v: Pin };
-export type Preset = 'none' | 'fade' | 'slide-up' | 'slide-down' | 'slide-left' | 'slide-right' | 'pop';
-export const PRESETS: readonly Preset[] = ['none', 'fade', 'slide-up', 'slide-down', 'slide-left', 'slide-right', 'pop'];
+export type Preset = 'none' | 'fade' | 'slide-up' | 'slide-down' | 'slide-left' | 'slide-right' | 'pop' | 'rise' | 'stamp';
+export const PRESETS: readonly Preset[] = ['none', 'fade', 'slide-up', 'slide-down', 'slide-left', 'slide-right', 'pop', 'rise', 'stamp'];
 export type TextStyle = { family: string; size: number; weight: number; color: string; align: 'left' | 'center' | 'right'; lineHeight: number };
 export type BoxStyle = { fill?: string; radius?: number; borderWidth?: number; borderColor?: string; opacity?: number };
 export type Content =
@@ -27,6 +27,8 @@ export type Timing = { in: Seconds; out: Seconds } | { event: string };
 /** `click` present, or a QR layer = clickable; no `url` = the VAST click-through. */
 export type Layer = {
   id: string; name: string; box: Box; timing: Timing; enter: Preset; exit: Preset;
+  /** How long its enter and its exit take, 0.1–3 s; absent = 0.3 s. */
+  transition?: Seconds;
   style: BoxStyle; content: Content; click?: { url?: string };
   /** One piece of the L the shrunk video leaves; only on a layer bound to a shrink. Absent = a free layer. */
   band?: BandPiece;
@@ -176,6 +178,7 @@ function layer(v: unknown, p: string, shrinks: Map<string, BandLayout | undefine
   }
   oneOf(l.enter, PRESETS, `${p}.enter`);
   oneOf(l.exit, PRESETS, `${p}.exit`);
+  optional(l, 'transition', (x, q) => { if (num(x, q) < 0.1 || (x as number) > 3) fail(q, 'must be 0.1-3'); }, p);
   const s = obj(l.style, `${p}.style`);
   optional(s, 'fill', colour, `${p}.style`);
   optional(s, 'radius', (x, q) => num(x, q, 'nonneg'), `${p}.style`);

@@ -173,7 +173,7 @@ div.cuelay-layer          position and size from the box's pins, in design pixel
        └─ the kind's own content
 ```
 
-Showing and hiding is all CSS: each draw, `stage.update(t)` works out every layer's phase at the video's time and writes `data-phase`; the stylesheet (`STAGE_CSS`) hides `before` and `after` in the enter or exit pose, with a 300 ms transition.
+Showing and hiding is all CSS: each draw, `stage.update(t)` works out every layer's phase at the video's time and writes `data-phase`; the stylesheet (`STAGE_CSS`) hides `before` and `after` in the enter or exit pose, over the layer's own transition (0.3 s unless its 切り替え sets 0.1–3 s).
 
 | Kind | What goes inside the inner div |
 | --- | --- |

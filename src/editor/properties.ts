@@ -29,7 +29,7 @@ const FAMILIES = (): Options => [['system-ui, sans-serif', w('Sans')], ['Georgia
 const ALIGN = (): Options => [['left', w('Left')], ['center', w('Centre')], ['right', w('Right')]];
 const FIT = (): Options => [['contain', w('Contain')], ['cover', w('Cover')], ['fill', w('Stretch')]];
 const PRESET_NAMES = (): Record<(typeof PRESETS)[number], string> => ({
-  none: w('None'), fade: w('Fade'), 'slide-up': w('Slide up'), 'slide-down': w('Slide down'), 'slide-left': w('Slide left'), 'slide-right': w('Slide right'), pop: w('Pop'),
+  none: w('None'), fade: w('Fade'), 'slide-up': w('Slide up'), 'slide-down': w('Slide down'), 'slide-left': w('Slide left'), 'slide-right': w('Slide right'), pop: w('Pop'), rise: w('Rise'), stamp: w('Stamp'),
 });
 const SAME = (): Options => PRESETS.map(x => [x, PRESET_NAMES()[x]] as const);
 const CORNERS = (): readonly (readonly [Corner, string])[] => [['top-left', w('Top left')], ['top-right', w('Top right')], ['bottom-left', w('Bottom left')], ['bottom-right', w('Bottom right')]];
@@ -356,7 +356,8 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
     ${section(w('Where it shows'), shownIn(p, l, on))}
     ${section(w('Enter and exit'), html`
       ${select('enter', w('Enter'), l.enter, SAME(), v => set(x => ({ ...x, enter: v as Layer['enter'] })))}
-      ${select('exit', w('Exit'), l.exit, SAME(), v => set(x => ({ ...x, exit: v as Layer['exit'] })))}`, true)}
+      ${select('exit', w('Exit'), l.exit, SAME(), v => set(x => ({ ...x, exit: v as Layer['exit'] })))}
+      ${number('transition', w('Takes (s)'), l.transition ?? 0.3, { min: 0.1, max: 3, step: 0.1 }, n => set(x => ({ ...x, transition: n })))}`, true)}
     ${section(w('Box'), html`
       <label class="field check"><input type="checkbox" data-field="fill-on" .checked=${live(s.fill !== undefined)}
         @change=${(e: Event) => {

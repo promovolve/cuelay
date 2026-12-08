@@ -435,3 +435,24 @@ test('a layer that lasts to the video’s end starts its exit 0.3 s early, so th
   expect(at(c.duration - 0.5)).toEqual(['on', 'on', 'after']);
   expect(at(c.duration - 0.2)).toEqual(['after', 'on', 'after']); // with no exit it stays to the end
 });
+
+test('a layer’s transition sets how long it enters and exits, and how early one lasting to the end leaves', () => {
+  const c = fixture();
+  c.layers[0] = { ...c.layers[0], timing: { in: 0, out: c.duration }, transition: 1.2 };
+  const s = new Stage(c, root);
+  expect(el('t1').style.getPropertyValue('--cuelay-t')).toBe('1.2s');
+  s.update(c.duration - 1.3, never);
+  expect(el('t1').dataset.phase).toBe('on');
+  s.update(c.duration - 1.1, never);
+  expect(el('t1').dataset.phase).toBe('after');
+  expect(STAGE_CSS).toContain('var(--cuelay-t,.3s)');
+});
+
+test('Promovolve’s rise and stamp, and pop’s springy entrance', () => {
+  expect(PRESETS).toEqual(expect.arrayContaining(['rise', 'stamp']));
+  expect(STAGE_CSS).toContain('[data-phase=before][data-enter=rise]{opacity:0;transform:translateY(12px) scale(.96)}');
+  expect(STAGE_CSS).toContain('[data-phase=after][data-exit=rise]{opacity:0;transform:translateY(-12px) scale(.96)}'); // floats away
+  expect(STAGE_CSS).toContain('[data-phase=before][data-enter=stamp]{opacity:0;transform:scale(1.18)}');
+  expect(STAGE_CSS).toContain('[data-phase=on][data-enter=pop]{transition-timing-function:cubic-bezier(.34,1.56,.64,1)}');
+  expect(STAGE_CSS).toContain('[data-phase=on][data-enter=stamp]{transition-timing-function:cubic-bezier(.5,0,.2,1)}');
+});

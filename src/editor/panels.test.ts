@@ -1256,3 +1256,20 @@ test('the Ad panel edits the ad', () => {
   change('ad-click', 'shop.example/y');
   expect(store.state.clickThrough).toBe('https://shop.example/y');
 });
+
+test('a layer’s enter and exit take its 切り替え, in seconds', () => {
+  mount(three(), ['box-2']);
+  expect(field('transition').value).toBe('0.3'); // absent: the default
+  change('transition', '1.2');
+  expect(layer('box-2').transition).toBe(1.2);
+  change('transition', '5');
+  expect(layer('box-2').transition).toBe(1.2); // out of range: kept, with a message
+  expect(errorOf('transition')).toMatch(/3/);
+});
+
+test('rise and stamp are offered for 登場 and 退場', () => {
+  mount(three(), ['box-2']);
+  for (const f of ['enter', 'exit']) expect([...field<HTMLSelectElement>(f).options].map(o => o.value)).toEqual(expect.arrayContaining(['rise', 'stamp']));
+  change('enter', 'stamp');
+  expect(layer('box-2').enter).toBe('stamp');
+});
