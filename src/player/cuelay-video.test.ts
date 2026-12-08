@@ -456,15 +456,17 @@ describe('play events', () => {
 describe('sticky', () => {
   /** The viewport, by hand: see(r) tells the player r of it is in view. */
   let see: (ratio: number) => void = () => {};
+  let sees: ((ratio: number) => void)[] = []; // one per player, in the order they started observing
   class Viewport {
     constructor(private cb: (e: { intersectionRatio: number }[]) => void) {}
-    observe(): void { see = r => this.cb([{ intersectionRatio: r }]); queueMicrotask(() => see(1)); }
+    observe(): void { see = r => this.cb([{ intersectionRatio: r }]); sees.push(see); queueMicrotask(() => see(1)); }
     disconnect(): void {}
   }
   const q = (sel: string) => el.shadowRoot!.querySelector<HTMLElement>(sel);
   const floating = () => !!q('.box')?.classList.contains('floating');
   const start = async () => { document.body.append(el); await flush(); await vi.advanceTimersByTimeAsync(200); };
   beforeEach(() => {
+    sees = [];
     vi.stubGlobal('IntersectionObserver', Viewport);
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ video: 'cafe.mp4', creative: fixture(), adParameters: '{}' }))));
     el.setAttribute('src', 'https://cdn.example/ads/x/ad.json');
@@ -530,6 +532,40 @@ describe('sticky', () => {
     see(0);
     expect(floating()).toBe(false);
     expect(video().paused).toBe(true);
+  });
+  test('a video error while floating docks it', async () => {
+    await start();
+    see(0);
+    video().dispatchEvent(new Event('error'));
+    expect(floating()).toBe(false);
+  });
+  test('an extended ad whose video ended does not play it again as the page scrolls on', async () => {
+    await start();
+    see(0);
+    grants.granted!('Creative:requestChangeAdDuration', {});
+    Object.defineProperty(video(), 'ended', { value: true, configurable: true });
+    video().dispatchEvent(new Event('ended'));
+    const replayed = vi.spyOn(video(), 'play');
+    see(0.2);
+    expect(floating()).toBe(true); // the end card stays in the corner
+    expect(replayed).not.toHaveBeenCalled();
+  });
+  test('one at a time: a second player floating docks the first, which pauses out of view', async () => {
+    const first = el;
+    await start();
+    el = document.createElement('cuelay-video') as El;
+    el.setAttribute('src', 'https://cdn.example/ads/x/ad.json');
+    el.setAttribute('sticky', '');
+    await start();
+    const second = el;
+    const isFloating = (p: El) => p.shadowRoot!.querySelector('.box')!.classList.contains('floating');
+    sees[0](0);
+    expect(isFloating(first)).toBe(true);
+    sees[1](0);
+    expect(isFloating(second)).toBe(true);
+    expect(isFloating(first)).toBe(false);
+    expect(first.shadowRoot!.querySelector('video')!.paused).toBe(true);
+    first.remove();
   });
   test('a playlist ignores sticky', async () => {
     el.removeAttribute('src');

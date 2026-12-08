@@ -65,6 +65,9 @@ function hasSound(video: HTMLVideoElement): boolean {
   return v.mozHasAudio ?? (v.audioTracks ? v.audioTracks.length > 0 : (v.webkitAudioDecodedByteCount ?? 1) > 0);
 }
 
+/** The sticky player floating now, as its dock: one floats at a time, so a second docks the first. */
+let floatingNow: (() => void) | undefined;
+
 class CuelayVideo extends HTMLElement {
   private stop: (() => void) | undefined;
   /** The page's values for the creative's {variables}, over the tag's own (its defaults, e.g. for a signed-out
@@ -195,7 +198,15 @@ class CuelayVideo extends HTMLElement {
     spacer.hidden = true;
     spacer.style.aspectRatio = `${W} / ${H}`;
     let floating = false, closed = false, ratio = 0;
-    const float = (on: boolean) => { floating = on; box.classList.toggle('floating', on); spacer.hidden = !on; };
+    const float = (on: boolean) => {
+      if (on && floatingNow !== dock) { floatingNow?.(); floatingNow = dock; }
+      if (!on && floatingNow === dock) floatingNow = undefined;
+      floating = on;
+      box.classList.toggle('floating', on);
+      spacer.hidden = !on;
+    };
+    // Back in its place, it plays only if that place is in view.
+    const dock = () => { float(false); inView = ratio >= VIEW_RATIO; if (!inView) video.pause(); };
     const sound = document.createElement('button'); // put up by `offerSound`, once the video is known to have sound
     sound.className = 'sound';
     sound.textContent = '🔇 Tap for sound';
@@ -210,7 +221,7 @@ class CuelayVideo extends HTMLElement {
     let ended = false; // the video reached its end (a creative that stops or skips itself earlier did not complete the ad)
     let inView = false, heldByAd = false, soundOn = false, extended = false, over = false;
     let progressFrom = -1; // the position of the last progress raised
-    const play = () => { if (inView && !heldByAd && !over) video.play()?.catch(e => this.say(`could not play: ${e instanceof Error ? e.message : e}`)); };
+    const play = () => { if (inView && !heldByAd && !over && !video.ended) video.play()?.catch(e => this.say(`could not play: ${e instanceof Error ? e.message : e}`)); };
     const finish = () => {
       if (over) return;
       over = true;
@@ -267,6 +278,7 @@ class CuelayVideo extends HTMLElement {
     video.addEventListener('error', () => {
       if (over) return;
       over = true;
+      float(false);
       raise('error', { reason: errorReason(video.error?.code) });
       loop?.onError('the video did not load');
     });
@@ -302,7 +314,7 @@ class CuelayVideo extends HTMLElement {
       close.className = 'close';
       close.textContent = '✕';
       close.setAttribute('aria-label', 'Close');
-      close.onclick = () => { closed = true; float(false); inView = ratio >= VIEW_RATIO; if (!inView) video.pause(); };
+      close.onclick = () => { closed = true; dock(); };
     }
     const viewing = setInterval(() => {
       const playing = inView && !video.paused;
@@ -336,6 +348,7 @@ class CuelayVideo extends HTMLElement {
       video.pause();
       video.removeAttribute('src');
       video.load(); // lets go of the download
+      float(false);
       box.remove();
       spacer.remove();
     };

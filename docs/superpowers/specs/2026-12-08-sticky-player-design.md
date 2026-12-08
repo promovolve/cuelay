@@ -11,6 +11,8 @@ Longer attention. On a web page, the ad keeps playing in a small box in the bott
 - **Dock:** the box goes back to its place in the page when that place is half in view again.
 - **✕** on the floating box docks it and stops it floating for the rest of this play. After that, the old rule applies: out of view, it pauses.
 - **End:** when the ad finishes while floating, it docks. Replay shows in its place in the page.
+- **One at a time** (owner, 2026-12-09): when a second sticky player floats, the first docks, and out of view it pauses. Two in one corner would hide one while it still counted.
+- **A video error** while floating docks it too.
 - **Its place in the page keeps its height** while the box floats, so the page doesn't jump.
 - **Corner box:** `position: fixed`, 16 px from the right and bottom edges, `min(320px, 45vw)` wide, the creative frame's aspect ratio, rounded, with a shadow and a very high z-index. The overlay, the sound button and click-through all work there unchanged, because they're inside the box.
 
