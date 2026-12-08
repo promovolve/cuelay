@@ -378,6 +378,20 @@ test('a sliding layer’s dot sets where it comes from; dragged off the frame, t
   expect(store.state.creative.layers.find(l => l.id === 'box-1')!.from).toBeUndefined();
 });
 
+test('Shift keeps a slide’s line straight across or straight up and down', () => {
+  mount(updateLayer(project(), 'box-1', l => ({ ...l, enter: 'slide', exit: 'slide' })));
+  click(30, 30);
+  const at = (k: 'from' | 'to') => store.state.creative.layers.find(l => l.id === 'box-1')![k];
+  fire('pointerdown', 70, 65, {}, handle('from')); // box-1's center 70,45; the dot 20 below
+  fire('pointermove', -20, 70, { shiftKey: true });
+  up(-20, 70);
+  expect(at('from')).toEqual({ x: -120, y: 0 }); // mostly sideways: straight across, then out until hidden
+  fire('pointerdown', 70, 25, {}, handle('to')); // 20 above
+  fire('pointermove', 80, -5, { shiftKey: true });
+  up(80, -5);
+  expect(at('to')).toEqual({ x: 0, y: -70 }); // mostly up: straight up, out until hidden
+});
+
 test('resize from the bottom-right handle', () => {
   mount();
   click(30, 30);

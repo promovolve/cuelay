@@ -535,7 +535,9 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
       const k = g.handle;
       if (k === 'from' || k === 'to') {
         const d: Offset = l[k] ?? (k === 'from' ? FROM : TO);
-        const at = clearFrame(l.box, { x: Math.round(d.x + dx), y: Math.round(d.y + dy) }, g.base.creative.frame);
+        let x = Math.round(d.x + dx), y = Math.round(d.y + dy);
+        if (e.shiftKey) { if (Math.abs(x) >= Math.abs(y)) y = 0; else x = 0; } // straight across or up and down
+        const at = clearFrame(l.box, { x, y }, g.base.creative.frame);
         next = updateLayer(g.base, l.id, x => ({ ...x, [k]: at }));
       } else next = setBox(g.base, l.id, resized(l.box, k, dx, dy));
     } else {
