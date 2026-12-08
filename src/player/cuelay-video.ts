@@ -47,7 +47,11 @@ video { position: absolute; object-fit: contain; }
 .box > button { position: absolute; z-index: 2; border: 0; border-radius: 16px; padding: 6px 12px;
   font: 600 13px system-ui, sans-serif; background: rgba(0,0,0,.7); color: #fff; cursor: pointer; }
 .sound { left: 8px; bottom: 8px; }
-.replay { left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 16px; padding: 10px 18px; }`;
+.replay { left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 16px; padding: 10px 18px; }
+.box.floating { position: fixed; right: 16px; bottom: 16px; width: min(320px, 45vw); z-index: 2147483000;
+  border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.4); }
+.close { right: 8px; top: 8px; }
+.box:not(.floating) > .close { display: none; }`;
 
 /** Video ad measurement's bar: half the player on screen for 2 continuous seconds of play. */
 const VIEW_RATIO = 0.5;
@@ -184,6 +188,14 @@ class CuelayVideo extends HTMLElement {
     video.preload = 'auto';
     const root = box.appendChild(document.createElement('div'));
     root.className = 'overlay';
+    // sticky: scrolled past once started, the box floats in a corner; the spacer keeps its place in the page.
+    const sticky = !loop && this.hasAttribute('sticky');
+    const spacer = shadow.appendChild(document.createElement('div'));
+    spacer.className = 'spacer';
+    spacer.hidden = true;
+    spacer.style.aspectRatio = `${W} / ${H}`;
+    let floating = false, closed = false, ratio = 0;
+    const float = (on: boolean) => { floating = on; box.classList.toggle('floating', on); spacer.hidden = !on; };
     const sound = document.createElement('button'); // put up by `offerSound`, once the video is known to have sound
     sound.className = 'sound';
     sound.textContent = '🔇 Tap for sound';
@@ -202,6 +214,7 @@ class CuelayVideo extends HTMLElement {
     const finish = () => {
       if (over) return;
       over = true;
+      float(false);
       video.pause();
       // The 5-s signals stop short of the end: one last one covers the tail since the one before.
       if (loop && video.currentTime > Math.max(0, progressFrom)) { progressFrom = video.currentTime; raise('progress', { position: video.currentTime }); }
@@ -279,9 +292,18 @@ class CuelayVideo extends HTMLElement {
     let progressAt = Date.now();
     let started = false, seen = 0, viewed = false, still = 0, at = -1;
     const io = new IntersectionObserver(([e]) => {
-      inView = e.intersectionRatio >= VIEW_RATIO;
+      ratio = e.intersectionRatio;
+      if (sticky && !closed && !over && started) float(ratio < VIEW_RATIO);
+      inView = ratio >= VIEW_RATIO || floating;
       if (inView) play(); else if (!video.paused) video.pause();
     }, { threshold: [0, VIEW_RATIO, 1] });
+    if (sticky) {
+      const close = box.appendChild(document.createElement('button'));
+      close.className = 'close';
+      close.textContent = '✕';
+      close.setAttribute('aria-label', 'Close');
+      close.onclick = () => { closed = true; float(false); inView = ratio >= VIEW_RATIO; if (!inView) video.pause(); };
+    }
     const viewing = setInterval(() => {
       const playing = inView && !video.paused;
       if (playing && !started) { started = true; this.beacon('start'); }
@@ -315,6 +337,7 @@ class CuelayVideo extends HTMLElement {
       video.removeAttribute('src');
       video.load(); // lets go of the download
       box.remove();
+      spacer.remove();
     };
 
     video.src = ad.videoUrl;

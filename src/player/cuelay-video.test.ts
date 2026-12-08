@@ -452,3 +452,90 @@ describe('play events', () => {
     });
   });
 });
+
+describe('sticky', () => {
+  /** The viewport, by hand: see(r) tells the player r of it is in view. */
+  let see: (ratio: number) => void = () => {};
+  class Viewport {
+    constructor(private cb: (e: { intersectionRatio: number }[]) => void) {}
+    observe(): void { see = r => this.cb([{ intersectionRatio: r }]); queueMicrotask(() => see(1)); }
+    disconnect(): void {}
+  }
+  const q = (sel: string) => el.shadowRoot!.querySelector<HTMLElement>(sel);
+  const floating = () => !!q('.box')?.classList.contains('floating');
+  const start = async () => { document.body.append(el); await flush(); await vi.advanceTimersByTimeAsync(200); };
+  beforeEach(() => {
+    vi.stubGlobal('IntersectionObserver', Viewport);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ video: 'cafe.mp4', creative: fixture(), adParameters: '{}' }))));
+    el.setAttribute('src', 'https://cdn.example/ads/x/ad.json');
+    el.setAttribute('sticky', '');
+  });
+
+  test('a started ad scrolled out of view floats, keeps its place and keeps playing', async () => {
+    await start();
+    see(0);
+    expect(floating()).toBe(true);
+    expect(q('.spacer')!.hidden).toBe(false);
+    expect(video().paused).toBe(false);
+  });
+  test('not before it started', async () => {
+    document.body.append(el);
+    await flush();
+    see(0);
+    expect(floating()).toBe(false);
+  });
+  test('it docks when its place is half in view again', async () => {
+    await start();
+    see(0);
+    see(0.6);
+    expect(floating()).toBe(false);
+    expect(q('.spacer')!.hidden).toBe(true);
+  });
+  test('✕ docks it for the rest of the play; out of view it pauses', async () => {
+    await start();
+    see(0);
+    q('.close')!.click();
+    expect(floating()).toBe(false);
+    expect(video().paused).toBe(true);
+    see(0.6);
+    see(0);
+    expect(floating()).toBe(false);
+  });
+  test('it docks at the end, Replay in its place; replay starts docked', async () => {
+    await start();
+    see(0);
+    video().dispatchEvent(new Event('ended'));
+    expect(floating()).toBe(false);
+    q('.replay')!.click();
+    await flush();
+    expect(floating()).toBe(false);
+    expect(q('.spacer')?.hidden ?? true).toBe(true);
+  });
+  test('a floating view counts', async () => {
+    await start();
+    see(0);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(lines).toContain('view');
+  });
+  test('removed while floating leaves nothing behind', async () => {
+    await start();
+    see(0);
+    el.remove();
+    expect(q('.box')).toBeNull();
+    expect(q('.spacer')).toBeNull();
+  });
+  test('without sticky, out of view pauses as before', async () => {
+    el.removeAttribute('sticky');
+    await start();
+    see(0);
+    expect(floating()).toBe(false);
+    expect(video().paused).toBe(true);
+  });
+  test('a playlist ignores sticky', async () => {
+    el.removeAttribute('src');
+    el.playlist = [ad('a')];
+    await start();
+    see(0);
+    expect(floating()).toBe(false);
+  });
+});

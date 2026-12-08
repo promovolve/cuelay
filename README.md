@@ -36,7 +36,7 @@ Without `HTTP=1` the dev server uses a self-signed https certificate, so phones 
 
 ## Playing an exported ad
 
-The export's `ad.json` plays in Cuelay's own player, no IMA needed: load `dist/cuelay-video.js` (one script) and write `<cuelay-video src="https://…/ad.json"></cuelay-video>`. The video and any image or font in `ad.json` may be relative to it, so copy a local video next to `ad.json`.
+The export's `ad.json` plays in Cuelay's own player, no IMA needed: load `dist/cuelay-video.js` (one script) and write `<cuelay-video src="https://…/ad.json"></cuelay-video>`. The video and any image or font in `ad.json` may be relative to it, so copy a local video next to `ad.json`. Add `sticky` (`<cuelay-video sticky src=…>`) to keep a started ad playing in a small box in the bottom-right corner while the page is scrolled past it; ✕ or scrolling back returns it.
 
 ## Embedding the editor
 
