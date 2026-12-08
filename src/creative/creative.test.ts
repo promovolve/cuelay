@@ -1,4 +1,4 @@
-import { parseCreative, CreativeError, type Creative, type Layer, type PlayerEvent } from './creative';
+import { clearFrame, offFrame, parseCreative, CreativeError, type Creative, type Layer, type PlayerEvent } from './creative';
 import { fixture } from './fixture';
 
 const shrink = (id: string, at: number, duration: number): Extract<PlayerEvent, { type: 'shrink' }> =>
@@ -299,6 +299,21 @@ describe('parseCreative placement', () => {
     expect(() => parseCreative(two('screen', 'web'))).not.toThrow();
     expect(() => parseCreative(two('web', 'web'))).toThrow('an ad has one member scan');
   });
+});
+
+test('a slide or rise comes from a point and leaves toward one, each an offset in design px', () => {
+  const at = (k: 'from' | 'to', v: unknown) => { const c = fixture(); (c.layers[0] as Record<string, unknown>)[k] = v; return () => parseCreative(c); };
+  expect(at('from', { x: -300, y: 0 })).not.toThrow();
+  for (const bad of [5, { x: 'far', y: 0 }, { x: 0 }]) expect(at('to', bad)).toThrow('layers[0].to');
+});
+
+test('a point dragged off the frame is pushed out until the layer is wholly hidden there', () => {
+  const box = { x: 40, y: 20, width: 160, height: 40, h: 'start', v: 'start' } as const, f = { width: 640, height: 360 };
+  expect(clearFrame(box, { x: 0, y: 20 }, f)).toEqual({ x: 0, y: 20 }); // in the frame: as dragged
+  expect(clearFrame(box, { x: -130, y: 0 }, f)).toEqual({ x: -200, y: 0 }); // its center at -10: the right edge (200) must reach 0
+  expect(clearFrame(box, { x: 600, y: 0 }, f)).toEqual({ x: 600, y: 0 }); // already wholly out
+  expect(offFrame(box, { x: -200, y: 0 }, f)).toBe(true);
+  expect(offFrame(box, { x: -199, y: 0 }, f)).toBe(false); // one px still shows
 });
 
 test('a layer’s enter and exit take its transition, 0.1–3 s; absent is 0.3 s', () => {

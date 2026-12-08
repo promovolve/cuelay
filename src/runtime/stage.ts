@@ -1,6 +1,6 @@
 // The one renderer, shared by the overlay and (plan 4) the editor canvas. Knows nothing about SIMID.
 // Every creative string goes through textContent or a style property; nothing is parsed as HTML.
-import type { BandLayout, BandPiece, Creative, Layer, TextStyle } from '../creative/creative';
+import { FROM, offFrame, TO, type BandLayout, type BandPiece, type Creative, type Layer, type TextStyle } from '../creative/creative';
 import { bandRect } from '../creative/bands';
 import { boxCss, u } from './layout';
 import { clickUrl, renderQrLayer } from './qr';
@@ -8,13 +8,11 @@ import { layerPhase, type Phase, type Shrink } from './timing';
 
 const POSES: Record<string, [enter: string, exit: string]> = {
   fade: ['opacity:0', 'opacity:0'],
-  'slide-up': ['opacity:0;transform:translateY(20px)', 'opacity:0;transform:translateY(-20px)'],
-  'slide-down': ['opacity:0;transform:translateY(-20px)', 'opacity:0;transform:translateY(20px)'],
-  'slide-left': ['opacity:0;transform:translateX(20px)', 'opacity:0;transform:translateX(-20px)'],
-  'slide-right': ['opacity:0;transform:translateX(-20px)', 'opacity:0;transform:translateX(20px)'],
+  // The layer's from and to points (Stage sets them), faded only where it would be seen.
+  slide: ['opacity:var(--cuelay-fa);transform:translate(var(--cuelay-fx),var(--cuelay-fy))', 'opacity:var(--cuelay-ta);transform:translate(var(--cuelay-tx),var(--cuelay-ty))'],
   pop: ['opacity:0;transform:scale(.8)', 'opacity:0;transform:scale(.8)'],
   // Promovolve's: rise floats away as it leaves; stamp is a hanko press, arriving large and settling.
-  rise: ['opacity:0;transform:translateY(12px) scale(.96)', 'opacity:0;transform:translateY(-12px) scale(.96)'],
+  rise: ['opacity:var(--cuelay-fa);transform:translate(var(--cuelay-fx),var(--cuelay-fy)) scale(.96)', 'opacity:var(--cuelay-ta);transform:translate(var(--cuelay-tx),var(--cuelay-ty)) scale(.96)'],
   stamp: ['opacity:0;transform:scale(1.18)', 'opacity:0;transform:scale(1.18)'],
 };
 /** An entrance's curve, where it isn't the plain ease: the curve of the style a transition goes to is the one used. */
@@ -186,6 +184,11 @@ export class Stage {
     outer.className = 'cuelay-layer';
     Object.assign(outer.dataset, { layer: layer.id, enter: layer.enter, exit: layer.exit, phase: 'before' });
     outer.style.setProperty('--cuelay-t', `${layer.transition ?? TRANSITION_S}s`);
+    for (const [k, d] of [['f', layer.from ?? FROM], ['t', layer.to ?? TO]] as const) {
+      outer.style.setProperty(`--cuelay-${k}x`, u(d.x));
+      outer.style.setProperty(`--cuelay-${k}y`, u(d.y));
+      outer.style.setProperty(`--cuelay-${k}a`, offFrame(layer.box, d, this.creative.frame) ? '1' : '0');
+    }
     const shrink = layer.band && 'event' in layer.timing
       ? this.creative.events.find((e): e is Shrink => e.id === (layer.timing as { event: string }).event && e.type === 'shrink')
       : undefined;

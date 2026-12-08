@@ -7,8 +7,27 @@ export type Seconds = number;
 export type Pin = 'start' | 'end' | 'both' | 'center' | 'scale';
 /** Design-frame px. */
 export type Box = { x: number; y: number; width: number; height: number; h: Pin; v: Pin };
-export type Preset = 'none' | 'fade' | 'slide-up' | 'slide-down' | 'slide-left' | 'slide-right' | 'pop' | 'rise' | 'stamp';
-export const PRESETS: readonly Preset[] = ['none', 'fade', 'slide-up', 'slide-down', 'slide-left', 'slide-right', 'pop', 'rise', 'stamp'];
+export type Preset = 'none' | 'fade' | 'slide' | 'pop' | 'rise' | 'stamp';
+export const PRESETS: readonly Preset[] = ['none', 'fade', 'slide', 'pop', 'rise', 'stamp'];
+/** Where a slide or rise is when hidden: design px from where the layer rests. */
+export type Offset = { x: number; y: number };
+export const FROM: Offset = { x: 0, y: 20 }; // absent: up from just below
+export const TO: Offset = { x: 0, y: -20 };
+export const travels = (p: Preset) => p === 'slide' || p === 'rise';
+
+/** Whether the box, moved by `d`, is wholly outside the frame. */
+export const offFrame = (b: Box, d: Offset, f: { width: number; height: number }): boolean =>
+  b.x + d.x >= f.width || b.x + b.width + d.x <= 0 || b.y + d.y >= f.height || b.y + b.height + d.y <= 0;
+
+/** `d`, or, when it puts the box's center off the frame, `d` stretched until no edge of the box shows. */
+export function clearFrame(b: Box, d: Offset, f: { width: number; height: number }): Offset {
+  const cx = b.x + b.width / 2 + d.x, cy = b.y + b.height / 2 + d.y;
+  if ((cx >= 0 && cx <= f.width && cy >= 0 && cy <= f.height) || offFrame(b, d, f)) return d;
+  const need = (v: number, at: number, size: number, frame: number) => (v > 0 ? (frame - at) / v : v < 0 ? -(at + size) / v : Infinity);
+  const t = Math.min(need(d.x, b.x, b.width, f.width), need(d.y, b.y, b.height, f.height));
+  const out = (v: number) => v && Math.sign(v) * Math.ceil(Math.abs(v * t) - 1e-6);
+  return { x: out(d.x), y: out(d.y) };
+}
 export type TextStyle = { family: string; size: number; weight: number; color: string; align: 'left' | 'center' | 'right'; lineHeight: number };
 export type BoxStyle = { fill?: string; radius?: number; borderWidth?: number; borderColor?: string; opacity?: number };
 export type Content =
@@ -29,6 +48,8 @@ export type Layer = {
   id: string; name: string; box: Box; timing: Timing; enter: Preset; exit: Preset;
   /** How long its enter and its exit take, 0.1–3 s; absent = 0.3 s. */
   transition?: Seconds;
+  /** A slide's or rise's way in and way out; absent = FROM and TO. */
+  from?: Offset; to?: Offset;
   style: BoxStyle; content: Content; click?: { url?: string };
   /** One piece of the L the shrunk video leaves; only on a layer bound to a shrink. Absent = a free layer. */
   band?: BandPiece;
@@ -178,6 +199,7 @@ function layer(v: unknown, p: string, shrinks: Map<string, BandLayout | undefine
   }
   oneOf(l.enter, PRESETS, `${p}.enter`);
   oneOf(l.exit, PRESETS, `${p}.exit`);
+  for (const k of ['from', 'to'] as const) optional(l, k, (x, q) => { const o = obj(x, q); num(o.x, `${q}.x`); num(o.y, `${q}.y`); }, p);
   optional(l, 'transition', (x, q) => { if (num(x, q) < 0.1 || (x as number) > 3) fail(q, 'must be 0.1-3'); }, p);
   const s = obj(l.style, `${p}.style`);
   optional(s, 'fill', colour, `${p}.style`);

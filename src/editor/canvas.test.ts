@@ -363,6 +363,21 @@ test('pointercancel ends the gesture', () => {
   expect(guides()).toEqual([]);
 });
 
+test('a sliding layer’s dot sets where it comes from; dragged off the frame, the layer starts wholly hidden', () => {
+  mount(updateLayer(project(), 'box-1', l => ({ ...l, enter: 'slide', exit: 'fade' })));
+  click(30, 30);
+  expect(host.querySelector('[data-handle="to"]')).toBeNull(); // a fade leaves where it is
+  expect(host.querySelector('.cuelay-path')).not.toBeNull(); // the line from the layer to its dot
+  // box-1 is 20,20 100×50: its center 70,45, and the dot 20 below that by default
+  fire('pointerdown', 70, 65, {}, handle('from'));
+  move(-20, 65);
+  up(-20, 65);
+  // the center at -20 is off the frame, but the right edge (120 − 90) would still show: out along the line until it doesn't
+  expect(store.state.creative.layers.find(l => l.id === 'box-1')!.from).toEqual({ x: -120, y: 27 });
+  store.undo();
+  expect(store.state.creative.layers.find(l => l.id === 'box-1')!.from).toBeUndefined();
+});
+
 test('resize from the bottom-right handle', () => {
   mount();
   click(30, 30);

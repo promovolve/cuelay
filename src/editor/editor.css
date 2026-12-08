@@ -233,6 +233,11 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 [data-handle=s] { left: 50%; top: 100%; cursor: ns-resize; }
 [data-handle=sw] { left: 0; top: 100%; cursor: nesw-resize; }
 [data-handle=w] { left: 0; top: 50%; cursor: ew-resize; }
+/* A slide's way in (filled) and way out (hollow): dots on a dashed line from the layer's center, off the frame too. */
+.cuelay-outline [data-handle=from], .cuelay-outline [data-handle=to] { border-radius: 50%; cursor: grab; width: calc(11px / var(--k, 1)); height: calc(11px / var(--k, 1)); }
+.cuelay-outline [data-handle=from] { background: var(--accent); }
+.cuelay-path { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.cuelay-path path { fill: none; stroke: var(--accent); stroke-width: calc(1.5px / var(--k, 1)); stroke-dasharray: calc(4px / var(--k, 1)); }
 .cuelay-guide { position: absolute; background: var(--guide); pointer-events: none; }
 .cuelay-guide[data-axis=x] { top: 0; bottom: 0; width: calc(1px / var(--k, 1)); }
 .cuelay-guide[data-axis=y] { left: 0; right: 0; height: calc(1px / var(--k, 1)); }

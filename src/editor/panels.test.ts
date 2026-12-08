@@ -291,9 +291,9 @@ test('constraints and presets', () => {
   expect([...field<HTMLSelectElement>('h').options].map(o => o.value)).toEqual(['start', 'end', 'both', 'center', 'scale']);
   change('h', 'end');
   change('v', 'scale');
-  change('enter', 'slide-up');
+  change('enter', 'slide');
   change('exit', 'none');
-  expect(layer('box-2')).toMatchObject({ box: { h: 'end', v: 'scale' }, enter: 'slide-up', exit: 'none' });
+  expect(layer('box-2')).toMatchObject({ box: { h: 'end', v: 'scale' }, enter: 'slide', exit: 'none' });
   expect(field<HTMLSelectElement>('h').value).toBe('end');
   expect(store.version).toBe(4);
   store.undo(); store.undo(); store.undo();

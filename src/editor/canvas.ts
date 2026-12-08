@@ -2,7 +2,7 @@
 // by the runtime's Stage (one render path); this file adds the backdrop, the selection overlay and the
 // pointer gestures. A gesture is one undo step: the first move commits, the rest replace.
 import { html, nothing, render } from 'lit-html';
-import type { Box, Corner, Creative, Layer, Orientation, Placement, PlayerEvent } from '../creative/creative';
+import { clearFrame, FROM, TO, travels, type Box, type Corner, type Creative, type Layer, type Offset, type Orientation, type Placement, type PlayerEvent } from '../creative/creative';
 import { forPlayer, playerShape, shapeOf, whereOf } from '../creative/orientation';
 import type { Where } from '../creative/orientation';
 import { hasPlace } from '../creative/bands';
@@ -67,7 +67,7 @@ export type CanvasOptions = {
 
 const MARGIN = 24; // px around the fitted frame
 const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const;
-type Handle = (typeof HANDLES)[number];
+type Handle = (typeof HANDLES)[number] | 'from' | 'to';
 type Gesture = {
   pointer: number; x: number; y: number;
   /** The project when the gesture began: every move is computed from it, not from the last move. */
@@ -417,12 +417,20 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
           ${note(bands[0]) ? html`<span class="cuelay-when">${note(bands[0])}</span>` : nothing}
         </div>`;
     };
+    /** A slide's or rise's way in and way out: a line from the layer's center to each dot, dragged to move it. */
+    const trail = (l: Layer) => {
+      const ends = ([['from', l.enter, l.from ?? FROM], ['to', l.exit, l.to ?? TO]] as const).filter(([, p]) => travels(p));
+      const cx = l.box.width / 2, cy = l.box.height / 2;
+      return ends.length ? html`
+        <svg class="cuelay-path"><path d=${ends.map(([, , d]) => `M${cx} ${cy}l${d.x} ${d.y}`).join('')}></path></svg>
+        ${ends.map(([k, , d]) => html`<i data-handle=${k} title=${k === 'from' ? w('Where it comes from') : w('Where it leaves to')} style="left:${cx + d.x}px;top:${cy + d.y}px"></i>`)}` : nothing;
+    };
     render(html`
       ${[...ls].map(lOutline)}
       ${selected.filter(l => !(l.band && 'event' in l.timing)).map(l => html`
         <div class="cuelay-outline" data-selected=${l.id} ?data-ghost=${ghosts.has(l.id)} ?data-locked=${!!p.locked?.includes(l.id)}
           style="left:${l.box.x}px;top:${l.box.y}px;width:${l.box.width}px;height:${l.box.height}px">
-          ${selected.length === 1 && pressable(l) && !l.band ? HANDLES.map(h => html`<i data-handle=${h}></i>`) : nothing}
+          ${selected.length === 1 && pressable(l) && !l.band ? [HANDLES.map(h => html`<i data-handle=${h}></i>`), trail(l)] : nothing}
           ${note(l) ? html`<span class="cuelay-when">${note(l)}</span>` : nothing}
         </div>`)}
       ${guides.map(g => html`<div class="cuelay-guide" data-axis=${g.axis} data-at=${g.at} style="${g.axis === 'x' ? 'left' : 'top'}:${g.at}px"></div>`)}
@@ -524,7 +532,12 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     if (g.handle) {
       const l = layers.find(l => l.id === g.ids[0]);
       if (!l) return end();
-      next = setBox(g.base, l.id, resized(l.box, g.handle, dx, dy));
+      const k = g.handle;
+      if (k === 'from' || k === 'to') {
+        const d: Offset = l[k] ?? (k === 'from' ? FROM : TO);
+        const at = clearFrame(l.box, { x: Math.round(d.x + dx), y: Math.round(d.y + dy) }, g.base.creative.frame);
+        next = updateLayer(g.base, l.id, x => ({ ...x, [k]: at }));
+      } else next = setBox(g.base, l.id, resized(l.box, k, dx, dy));
     } else {
       const moving = layers.filter(l => g.ids.includes(l.id) && !g.base.locked?.includes(l.id)); // a locked layer stays put
       if (!moving.length) return end();

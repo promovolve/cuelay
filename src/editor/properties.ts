@@ -29,7 +29,7 @@ const FAMILIES = (): Options => [['system-ui, sans-serif', w('Sans')], ['Georgia
 const ALIGN = (): Options => [['left', w('Left')], ['center', w('Centre')], ['right', w('Right')]];
 const FIT = (): Options => [['contain', w('Contain')], ['cover', w('Cover')], ['fill', w('Stretch')]];
 const PRESET_NAMES = (): Record<(typeof PRESETS)[number], string> => ({
-  none: w('None'), fade: w('Fade'), 'slide-up': w('Slide up'), 'slide-down': w('Slide down'), 'slide-left': w('Slide left'), 'slide-right': w('Slide right'), pop: w('Pop'), rise: w('Rise'), stamp: w('Stamp'),
+  none: w('None'), fade: w('Fade'), slide: w('Slide'), pop: w('Pop'), rise: w('Rise'), stamp: w('Stamp'),
 });
 const SAME = (): Options => PRESETS.map(x => [x, PRESET_NAMES()[x]] as const);
 const CORNERS = (): readonly (readonly [Corner, string])[] => [['top-left', w('Top left')], ['top-right', w('Top right')], ['bottom-left', w('Bottom left')], ['bottom-right', w('Bottom right')]];
