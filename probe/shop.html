@@ -16,7 +16,7 @@
     /* A retailer's own rules like these can't reach inside the ad: <cuelay-video> keeps its parts in a shadow root. */
     button { all: unset; }
     cuelay-video { border-radius: 6px; }
-    #log { position: fixed; right: 8px; bottom: 8px; width: min(420px, calc(100% - 16px)); max-height: 30vh; overflow: auto;
+    #log { position: fixed; left: 8px; bottom: 8px; /* left: the sticky player floats bottom right */ width: min(420px, calc(100% - 16px)); max-height: 30vh; overflow: auto;
       margin: 0; padding: 8px; background: rgba(17,24,39,.9); color: #e5e7eb; font: 11px ui-monospace, monospace; border-radius: 6px; }
   </style>
 </head>
@@ -31,8 +31,8 @@
     <div class="product"><i></i>Matcha cookies<b>¥450</b></div>
     <div class="product"><i></i>Dried mango<b>¥380</b></div>
     <div class="product"><i></i>Rice crackers, soy<b>¥328</b></div>
-    <!-- Sponsored slot: one exported tag, or an Endcapt slot with ?slot=http://127.0.0.1:8140/slot/<id>. -->
-    <div class="ad"><small>Sponsored</small><cuelay-video pixels tag="sample.xml"></cuelay-video></div>
+    <!-- Sponsored slot: sample.xml, or ?slot=http://127.0.0.1:8140/slot/<id> (Endcapt), ?src=…/ad.json or ?tag=…/vast/<id>.xml (/demo/). -->
+    <div class="ad"><small>Sponsored</small><cuelay-video pixels sticky tag="sample.xml"></cuelay-video></div>
     <div class="product"><i></i>Almond fish<b>¥268</b></div>
     <div class="product"><i></i>Sweet potato sticks<b>¥310</b></div>
     <div class="product"><i></i>Gummy grapes<b>¥128</b></div>
@@ -44,9 +44,11 @@
   </main>
   <pre id="log"></pre>
   <script type="module">
-    // Before the element is defined (a static import would run first), so it starts with the slot, not the tag.
-    const slot = new URLSearchParams(location.search).get('slot');
-    if (slot) { const el = document.querySelector('cuelay-video'); el.removeAttribute('tag'); el.setAttribute('slot', slot); }
+    // Before the element is defined (a static import would run first), so it starts with the page's source, not sample.xml.
+    // The first of slot, src, tag that is set (a link from /demo/ sets one).
+    const query = new URLSearchParams(location.search);
+    const source = ['slot', 'src', 'tag'].find(k => query.get(k));
+    if (source) { const el = document.querySelector('cuelay-video'); el.removeAttribute('tag'); el.setAttribute(source, query.get(source)); }
     await import('../src/player/cuelay-video.ts');
     // A logged-in shopper: the shop fills the ad's {name} in this browser. Signed out, the tag's own value shows.
     document.querySelector('cuelay-video').vars = { name: '太郎' };

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Daily Demo</title>
+  <style>
+    body { margin: 0; font: 17px/1.6 Georgia, serif; color: #111827; background: #fff; }
+    header { border-bottom: 3px double #111827; text-align: center; padding: 12px; font: 800 28px Georgia, serif; letter-spacing: .02em; }
+    article { max-width: 680px; margin: 0 auto; padding: 16px; }
+    h1 { font-size: 30px; line-height: 1.2; margin: 16px 0 4px; }
+    .byline { color: #6b7280; font: 13px system-ui, sans-serif; margin-bottom: 16px; }
+    #player { position: relative; width: 640px; max-width: 100%; aspect-ratio: 16 / 9; background: #000; }
+    #content, #ads { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #play { margin: 8px 0 16px; font: 600 15px system-ui, sans-serif; padding: 8px 20px; border-radius: 6px; border: 0; background: #111827; color: #fff; cursor: pointer; }
+    details { max-width: 680px; margin: 24px auto; padding: 0 16px; font: 13px system-ui, sans-serif; }
+    pre { white-space: pre-wrap; font-size: 12px; background: #f4f4f4; padding: 8px; }
+  </style>
+</head>
+<body>
+  <header>The Daily Demo</header>
+  <article>
+    <h1>Harbour town's night market returns for the winter</h1>
+    <div class="byline">By the Daily Demo staff · 4 min read</div>
+    <p>After a two-year pause, the night market by the old ferry pier is back. Forty stalls line the waterfront every Friday and Saturday from six until late, selling grilled squid, roasted chestnuts and hand-made lanterns.</p>
+    <p>Organisers say the new layout leaves more room between stalls, and a shuttle bus now runs from the station every fifteen minutes.</p>
+    <div id="player">
+      <video id="content" playsinline src="https://storage.googleapis.com/gvabox/media/samples/stock.mp4"></video>
+      <div id="ads"></div>
+    </div>
+    <button id="play">▶ Play</button>
+    <p>Stallholders were chosen by lottery this year, with a third of the places kept for first-time traders. "We wanted new faces," one organiser said.</p>
+    <p>Local schools will run a lantern-making corner on the first weekend, and the harbour master has agreed to light the breakwater each night.</p>
+    <p>Visitors are asked to bring their own cups: a deposit scheme replaces disposable ones, and returned cups are washed on site.</p>
+    <p>The market runs until the end of February. Parking near the pier is limited, so the organisers recommend the shuttle.</p>
+  </article>
+  <details>
+    <summary>IMA log</summary>
+    <button id="copy">Copy</button>
+    <pre id="log"></pre>
+    <pre id="report"></pre>
+  </details>
+  <script src="https://imasdk.googleapis.com/js/sdkloader/ima3.js"></script>
+  <script type="module" src="../probe/host.ts"></script>
+</body>
+</html>

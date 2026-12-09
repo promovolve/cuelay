@@ -9,5 +9,6 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["src", "probe"]
+  "include": ["src", "probe", "demo"],
+  "exclude": ["demo/exports.ts", "demo/exports.test.ts"]
 }
