@@ -20,8 +20,8 @@ HTTP=1 npm run dev -- --host 127.0.0.1
 1. Open `http://127.0.0.1:5173/editor/`.
 2. **Add tag** with `http://127.0.0.1:5173/probe/agency-inline.xml`, a sample agency VAST that plays Google's demo video.
 3. Add a layer, move it on the timeline, preview.
-4. **Export** with Base URL `http://127.0.0.1:5173/export/`, unzip into `dist/export/`.
-5. Play it in the probe: `http://127.0.0.1:5173/probe/index.html?tag=/export/vast/<tag>.xml`.
+4. Open `http://127.0.0.1:5173/demo/` and follow it: **Export** with the Base URL it shows, unzip into `dist/export/`, reload.
+5. Play each tag in IMA (a news article) or in Cuelay's player (Fake Mart, sticky).
 
 Without `HTTP=1` the dev server uses a self-signed https certificate, so phones on your network can load the probe. A phone warns about that certificate and won't use it for an ad's https links; set `TLS_CERT` and `TLS_KEY` to the PEM paths of a certificate they do trust, such as one from [mkcert](https://github.com/FiloSottile/mkcert) for your Wi-Fi address: `TLS_CERT=cert.pem TLS_KEY=key.pem npm run dev -- --host 0.0.0.0`.
 

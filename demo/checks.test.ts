@@ -24,9 +24,15 @@ test('tags and ad.json, all good', async () => {
   expect(await inspect(Object.keys(files), base, host(files))).toEqual({ tags: ['tag-1'], adJson: true, problems: [] });
 });
 
-test('no ad.json', async () => {
-  const files = { 'overlay.html': '', 'vast/tag-1.xml': vast(base + 'overlay.html') };
-  expect((await inspect(Object.keys(files), base, host(files))).problems).toEqual(['No ad.json: the export left it out; its README.txt says why.']);
+test('no ad.json for an ad with no video of its own: its tags play, nothing to fix', async () => {
+  const files = { 'README.txt': 'Cuelay export. Base URL: …', 'overlay.html': '', 'vast/tag-1.xml': vast(base + 'overlay.html') };
+  expect(await inspect(Object.keys(files), base, host(files))).toEqual({ tags: ['tag-1'], adJson: false, problems: [] });
+});
+
+test('no ad.json because of a QR code: the README.txt line says so', async () => {
+  const why = 'ad.json was not written: QR "Code" has no URL. Give the layer a click URL or the ad a click-through.';
+  const files = { 'README.txt': `${why}\n\nCuelay export. Base URL: …`, 'overlay.html': '', 'vast/tag-1.xml': vast(base + 'overlay.html') };
+  expect((await inspect(Object.keys(files), base, host(files))).problems).toEqual([why]);
 });
 
 test('a local video not copied, its name decoded', async () => {

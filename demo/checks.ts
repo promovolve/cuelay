@@ -10,8 +10,13 @@ export async function inspect(files: string[], base: string, get: (url: string) 
   const tags = files.flatMap(f => TAG.exec(f)?.[1] ?? []);
   const adJson = files.includes('ad.json');
   const problems: string[] = [];
-  if (!adJson) problems.push('No ad.json: the export left it out; its README.txt says why.');
-  else {
+  if (!adJson) {
+    // Left out for an ad with no video of its own (its tags still play: nothing to fix), or for a QR code
+    // with no URL, which the export's README.txt says in a line of its own.
+    const readme = files.includes('README.txt') ? await get(base + 'README.txt') : '';
+    const why = readme.split('\n').find(l => l.startsWith('ad.json was not written'));
+    if (why) problems.push(why);
+  } else {
     const { video } = JSON.parse(await get(base + 'ad.json')) as { video?: unknown };
     if (typeof video === 'string' && !/^https?:\/\//.test(video)) {
       const name = decodeURIComponent(video);
