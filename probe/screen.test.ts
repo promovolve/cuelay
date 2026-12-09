@@ -19,7 +19,7 @@ function memory(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
 async function load(route: Route): Promise<void> {
   (window as unknown as { happyDOM: { setURL(u: string): void } }).happyDOM.setURL(`http://localhost/screen?market=${M}`);
   document.body.innerHTML = `<form id="pair" hidden><input id="code" /><output id="message"></output></form>
-    <p id="idle" data-text="{name}" hidden></p><cuelay-video></cuelay-video>`;
+    <p id="idle" data-text="{name}" hidden></p><p id="which" hidden></p><cuelay-video></cuelay-video>`;
   vi.stubGlobal('fetch', vi.fn(route));
   vi.stubGlobal('caches', undefined); // no Cache Storage: these tests are about the list, the dot and periods
   vi.resetModules();
@@ -99,4 +99,16 @@ test('pairing an idle screen as another keeps nothing of the one it was', async 
   expect(localStorage.getItem(`endcapt-screen-token ${M}`)).toBe('U');
   expect(JSON.parse(localStorage.getItem(`endcapt-screen-list ${M}`)!)).toBeNull();
   expect(JSON.parse(localStorage.getItem(`endcapt-screen-outbox ${M}`)!)).toEqual([]);
+});
+
+test('which screen this is shows in a corner for 10 s on start and on a touch, never for good', async () => {
+  await load(async url => (url.endsWith('/screen/events') ? stream('event: changed\ndata: \n\n') : state()));
+  const which = document.getElementById('which')!;
+  expect([which.textContent, which.hidden]).toEqual(['Till 1', false]);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(which.hidden).toBe(true);
+  document.dispatchEvent(new Event('pointermove'));
+  expect(which.hidden).toBe(false);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(which.hidden).toBe(true);
 });

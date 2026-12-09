@@ -23,6 +23,9 @@ const message = document.getElementById('message') as HTMLOutputElement;
 // Endcapt's page words these, in its language; "{name}" is this screen's name
 const paired = document.getElementById('paired') as HTMLElement | null; // just paired, for PAIRED_MS
 const idle = document.getElementById('idle') as HTMLElement | null; // paired, with nothing to play
+// Which screen this is ("name · ID"), small in a corner for PAIRED_MS: on start and on a touch, never over the
+// ads for good. Its owner looks the ID up in Endcapt.
+const which = document.getElementById('which') as HTMLElement | null;
 const PAIRED_MS = 10_000;
 const JUST_PAIRED = 'endcapt-screen-just-paired';
 const say = (el: HTMLElement, name: string) => { el.textContent = (el.dataset.text ?? '{name}').replace('{name}', name); };
@@ -134,6 +137,15 @@ setInterval(() => {
   upload().catch(failed);
 }, 30_000);
 
+let whichAt: ReturnType<typeof setTimeout> | undefined;
+function flash(): void {
+  if (!which?.textContent) return;
+  which.hidden = false;
+  clearTimeout(whichAt);
+  whichAt = setTimeout(() => { which.hidden = true; }, PAIRED_MS);
+}
+for (const e of ['pointermove', 'pointerdown', 'keydown']) document.addEventListener(e, flash);
+
 /** Plays a list: Endcapt's, or what of the saved one may play. Nothing to play: which screen this is, and the
  *  code box to pair it as another. */
 function show(list: Ad[], name: string): void {
@@ -141,6 +153,7 @@ function show(list: Ad[], name: string): void {
   restart(player, ads, () => { loop = undefined; }); // the player starts over: a loop cut off here is never finished
   if (idle) { say(idle, name); idle.hidden = ads.length > 0; }
   form.hidden = ads.length > 0;
+  if (which && which.textContent !== name) { which.textContent = name; flash(); } // started, or another screen
 }
 
 /** No list from Endcapt: what of the saved one may play now (its own videos only, once it is out of date). The
@@ -230,6 +243,7 @@ function unpair(): void {
   restart(player, ads, () => { loop = undefined; });
   clearTimeout(refetchAt);
   if (idle) idle.hidden = true;
+  if (which) { which.textContent = ''; which.hidden = true; }
   form.hidden = false;
 }
 
