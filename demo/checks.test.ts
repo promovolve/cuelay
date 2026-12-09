@@ -55,3 +55,37 @@ test('a tag with no SIMID file is listed, no problem', async () => {
   const files = { 'ad.json': adJson('https://cdn.example/v.mp4'), 'vast/tag-1.xml': vast() };
   expect(await inspect(Object.keys(files), base, host(files))).toEqual({ tags: ['tag-1'], adJson: true, problems: [] });
 });
+
+test('only a leftover like .DS_Store counts as nothing yet', async () => {
+  expect((await inspect(['.DS_Store'], base, host({}))).problems).toEqual(['Nothing in dist/export/ yet: export, then unzip the zip there.']);
+});
+
+test('an export unzipped into a subfolder says to move it up', async () => {
+  const files = ['cuelay-export/ad.json', 'cuelay-export/vast/tag-1.xml'];
+  expect(await inspect(files, base, host({}))).toEqual({
+    tags: [], adJson: false,
+    problems: ['The export is in dist/export/cuelay-export/: move what is inside it up into dist/export/.'],
+  });
+});
+
+test('an ad.json that does not parse is a problem, not a blank page', async () => {
+  const files = { 'ad.json': '{"video": "cafe', 'vast/tag-1.xml': vast(base + 'overlay.html') };
+  const found = await inspect(Object.keys(files), base, host(files));
+  expect(found.tags).toEqual(['tag-1']);
+  expect(found.problems).toHaveLength(1);
+  expect(found.problems[0]).toMatch(/^ad\.json can't be read: /);
+});
+
+test('a tag that cannot be fetched is a problem, and the rest is still checked', async () => {
+  const files = { 'ad.json': adJson('https://cdn.example/v.mp4'), 'vast/gone.xml': vast(base + 'overlay.html') };
+  const { 'vast/gone.xml': _, ...served } = files;
+  const found = await inspect(Object.keys(files), base, host(served));
+  expect(found.tags).toEqual(['gone']);
+  expect(found.problems).toEqual([`vast/gone.xml can't be read: 404 ${base}vast/gone.xml`]);
+});
+
+test('a video name in the other Unicode form still counts as there', async () => {
+  const name = 'ビデオ.mp4';
+  const files = { 'ad.json': adJson(encodeURIComponent(name.normalize('NFC'))), [name.normalize('NFD')]: '' };
+  expect((await inspect(Object.keys(files), base, host(files))).problems).toEqual([]);
+});

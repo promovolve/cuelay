@@ -45,7 +45,7 @@
   <pre id="log"></pre>
   <script type="module">
     // Before the element is defined (a static import would run first), so it starts with the page's source, not sample.xml.
-    // The first of slot, src, tag that is set: the element's own precedence.
+    // The first of slot, src, tag that is set (a link from /demo/ sets one).
     const query = new URLSearchParams(location.search);
     const source = ['slot', 'src', 'tag'].find(k => query.get(k));
     if (source) { const el = document.querySelector('cuelay-video'); el.removeAttribute('tag'); el.setAttribute(source, query.get(source)); }
