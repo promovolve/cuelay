@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cuelayPlugins } from './vite.plugins';
+import { listExports } from './demo/exports';
 import { defineConfig, type Plugin } from 'vitest/config';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 
@@ -40,6 +41,12 @@ const probeVast = (): Plugin => ({
       if (!file.startsWith(ROOT + 'dist/export/') || !existsSync(file)) { res.statusCode = 404; return res.end(); }
       res.setHeader('Content-Type', TYPES[extname(file)] ?? 'application/octet-stream');
       res.end(readFileSync(file));
+    });
+    // The demo's list of what was unzipped into dist/export/ (demo/index.html).
+    server.middlewares.use('/demo/exports.json', (_req, res) => {
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(JSON.stringify({ files: listExports(ROOT + 'dist/export') }));
     });
     server.middlewares.use('/probe/px/', (req, res) => {
       console.log(`px ${req.url} origin=${req.headers.origin ?? '-'}`);
