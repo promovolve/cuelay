@@ -45,4 +45,4 @@ test('the input is not changed, and the same input gives the same bytes', () => 
   const first = subset(inter, 'Hello');
   for (let i = 0; i < 20; i++) expect(subset(inter, 'Hello')).toEqual(first);
   expect(inter).toEqual(before);
-});
+}, 30_000); // 21 subsets of Inter: ~5.6 s on a GitHub runner
