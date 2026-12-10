@@ -49,7 +49,7 @@ test('scan() shows the layers of a scanned event, as a store screen does', async
   preview!.scan();
   await at(1.5);
   expect(layer('b1').dataset.phase).toBe('on');
-  expect(log).toContain('A shopper scanned: the reply shows for 5 s');
+  expect(log).toContain('A member scanned: the reply shows for 5 s');
 });
 
 describe('a QR layer', () => {
