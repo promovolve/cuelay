@@ -422,7 +422,7 @@ test('zoom keys: Cmd or Ctrl with = and − step, 1 is 100%, 0 fits; not in a fi
   key('=', { metaKey: true }, $('[data-field="name"]')); // a field keeps its keys
   expect(zoom()).toEqual(['Web page · 100%', true]);
   $('[data-place="screen"]').click();
-  expect(zoom()).toEqual(['Store screen · 100%', true]);
+  expect(zoom()).toEqual(['Screen · 100%', true]);
   expect(app.store.version).toBe(0);
 });
 
@@ -2488,7 +2488,7 @@ test('the place switch dims what is for the other place, marks it, and starts th
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
   mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }) });
   // one place to look from (both is a layer's setting, not a view): the web unless the host says a screen
-  expect([...root.querySelectorAll<HTMLElement>('#menu-view [data-place]')].map(o => [o.dataset.place, o.textContent!.trim()])).toEqual([['screen', 'Store screen'], ['web', '✓Web page']]);
+  expect([...root.querySelectorAll<HTMLElement>('#menu-view [data-place]')].map(o => [o.dataset.place, o.textContent!.trim()])).toEqual([['screen', 'Screen'], ['web', '✓Web page']]);
   click('add-box');
   click('add-text');
   app.store.commit(p => { const a = setPlacement(p, 'box-1', 'web'); if ('error' in a) throw new Error(a.error); const b = setPlacement(a, 'text-2', 'screen'); if ('error' in b) throw new Error(b.error); return b; });
@@ -2521,7 +2521,7 @@ test("a host's export label can follow the project", () => {
 test('View: the host picks the place it starts on; no size the design already is, and no in-page player for a store screen', () => {
   mount({ place: 'screen' });
   const sizes = () => [...root.querySelectorAll<HTMLElement>('#menu-view [data-frame]')].map(o => o.dataset.frame);
-  expect(root.querySelector('#menu-view [aria-checked="true"][data-place]')!.textContent!.trim()).toBe('✓Store screen');
+  expect(root.querySelector('#menu-view [aria-checked="true"][data-place]')!.textContent!.trim()).toBe('✓Screen');
   app.store.commit(p => ({ ...p, creative: { ...p.creative, frame: { width: 1280, height: 720 } } }));
   expect(sizes()).toEqual(['design', 'fullscreen', 'vertical']); // a store screen: the design's size, full screen or portrait
   $('[data-place="web"]').click();
