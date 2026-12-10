@@ -97,7 +97,7 @@ export type AppDeps = {
   answers?: boolean;
   /** `false` hides the build and the Refusing player switch, which are for whoever builds or checks a player. Default `true`. */
   devTools?: boolean;
-  /** Where View first shows and previews the ad: a store screen or a web page. Default `'web'`. */
+  /** Where View first shows and previews the ad: a screen (no links) or a web page. Default `'web'`. */
   place?: Placement;
   /** `false` hides the Tags list and panel: no tag is in view or in the export (the project keeps any it has). Default `true`. */
   tags?: boolean;
@@ -940,8 +940,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             ${([['design', w('Design {size}', { size: `${p.creative.frame.width}×${p.creative.frame.height}` })], ...Object.entries(FRAME_SIZES).filter(([k, f]) => (f.width !== p.creative.frame.width || f.height !== p.creative.frame.height) && !(ui.place === 'screen' && IN_PAGE.includes(k))).map(([k, f]) => [k, `${f.label} ${f.width}×${f.height}`])] as [FrameSize, string][]).map(([k, label]) => html`
               <button role="menuitemradio" aria-checked=${ui.frame === k} data-frame=${k} title=${w('See the design in a player of another size')} @click=${() => { setUi({ frame: k }); seekPreview(true); }}><span class="check">${ui.frame === k ? '✓' : ''}</span><span>${label}</span></button>`)}
             <hr>
-            ${([['screen', w('Store screen')], ['web', w('Web page')]] as [Placement, string][]).map(([v, label]) => html`
-              <button role="menuitemradio" aria-checked=${ui.place === v} data-place=${v} title=${w('See and preview the ad as a store screen or a web page shows it')} @click=${() => { setUi({ place: v, frame: v === 'screen' && IN_PAGE.includes(ui.frame) ? 'design' : ui.frame }); seekPreview(true); }}><span class="check">${ui.place === v ? '✓' : ''}</span><span>${label}</span></button>`)}
+            ${([['screen', w('Screen')], ['web', w('Web page')]] as [Placement, string][]).map(([v, label]) => html`
+              <button role="menuitemradio" aria-checked=${ui.place === v} data-place=${v} title=${w('See and preview the ad as a screen that can\'t open links, or a web page, shows it')} @click=${() => { setUi({ place: v, frame: v === 'screen' && IN_PAGE.includes(ui.frame) ? 'design' : ui.frame }); seekPreview(true); }}><span class="check">${ui.place === v ? '✓' : ''}</span><span>${label}</span></button>`)}
             ${deps.devTools === false ? nothing : html`<hr><button role="menuitemcheckbox" aria-checked=${refusing} data-field="refuse" title=${w("Preview with a player that refuses every request (pause, shrink, …), to check each event's fallback")}
               @click=${() => { refusing = !refusing; preview?.refuse(refusing); draw(); }}><span class="check">${refusing ? '✓' : ''}</span><span>${w('Refusing player')}</span></button>`}`)}
           ${menu('add', w('Layers'), w('Add a layer'), html`

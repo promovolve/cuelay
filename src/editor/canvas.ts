@@ -322,7 +322,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     if (view) { place(frame, size, view); scale = view.zoom; } else scale = fitFrame(host, frame, size);
     const percent = `${Math.round(scale * 100)}%`;
     // the place being looked at, beside the zoom: otherwise only a ✓ in View says it
-    fitButton.textContent = ui.place ? `${ui.place === 'screen' ? w('Store screen') : w('Web page')} · ${percent}` : percent;
+    fitButton.textContent = ui.place ? `${ui.place === 'screen' ? w('Screen') : w('Web page')} · ${percent}` : percent;
     fitButton.setAttribute('aria-label', w('Zoom {percent}. Zoom to fit', { percent }));
     fitButton.toggleAttribute('data-fit', !view);
 
