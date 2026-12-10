@@ -119,7 +119,7 @@ export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on:
         }
         case 'requestChangeVolume':
           video.muted = args.muted === true || o.placement === 'screen';
-          say(o.placement === 'screen' ? 'A store screen has no sound' : video.muted ? 'Player muted the sound' : 'Player turned the sound back on');
+          say(o.placement === 'screen' ? 'A screen has no sound' : video.muted ? 'Player muted the sound' : 'Player turned the sound back on');
           break;
         case 'requestStop': video.pause(); say('The ad ended'); finish(); break;
         case 'requestSkip': video.pause(); say('The ad was skipped'); finish(); break;

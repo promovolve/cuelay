@@ -178,15 +178,15 @@ function memberScan(p: Project, l: Layer, on: PanelEvents): TemplateResult {
   return section(w('Member scan'), html`
     <label class="field check"><input type="checkbox" data-field="member-scan" .checked=${live(!!mine)} @change=${turn}>
       <span>${w('Show a reply when a member scans')}</span></label>
-    ${mine ? nothing : html`<p class="props-hint">${w('A member is a shopper signed in on the store\'s own site: when one scans this code on a store screen, a reply can show on that screen.')}</p>`}
-    ${whereOf(p.creative, l).placement === 'web' ? html`<p class="props-hint">${w('Member scans come from store screens; this QR code is Web only, so no scan reaches it.')}</p>` : nothing}
+    ${mine ? nothing : html`<p class="props-hint">${w('A member is someone signed in on the venue\'s own site: when one scans this code on a screen, a reply can show on that screen.')}</p>`}
+    ${whereOf(p.creative, l).placement === 'web' ? html`<p class="props-hint">${w('Member scans come from screens; this QR code is Web only, so no scan reaches it.')}</p>` : nothing}
     ${mine ? html`
       ${number('scan-duration', w('Length (s)'), mine.duration, { min: 0.1, step: 0.1 }, n => {
         const r = updateEvent(p, mine.id, x => (x.type === 'scanned' ? { ...x, duration: n } : x));
         if ('error' in r) return r.error;
         on.commit(() => r);
       })}
-      <p class="props-hint">${w('Set the reply layers\' Shown to “{label}”: they show on a store screen when a member scans this code.', { label: eventLabel(mine) })}</p>` : nothing}`, !mine);
+      <p class="props-hint">${w('Set the reply layers\' Shown to “{label}”: they show on a screen when a member scans this code.', { label: eventLabel(mine) })}</p>` : nothing}`, !mine);
 }
 
 /** The event's own fields (when, how far, which corner, the squeezeback layout): its panel, and its panels' view. */
@@ -395,7 +395,7 @@ const QR_PROBLEMS = (): Record<QrProblem, string> => ({
 const MIN_TYPE = 27 / 1080;
 const smallType = (p: Project, l: Layer, size: number) =>
   whereOf(p.creative, l).placement !== 'web' && size / Math.min(p.creative.frame.width, p.creative.frame.height) < MIN_TYPE
-    ? html`<p class="note" data-field="type-small">${w('Small for a store screen: shoppers a few steps away may not read it. Make the type bigger.')}</p>`
+    ? html`<p class="note" data-field="type-small">${w('Small for a screen: people a few steps away may not read it. Make the type bigger.')}</p>`
     : nothing;
 
 /** A module under this share of the frame's shorter side (4 px of a 1080 px screen) is too small to scan from a

@@ -790,7 +790,7 @@ test('type too small for a store screen says so; a web-only layer is read up clo
   mount(project, ['text-1']);
   expect(root.querySelector('[data-field="type-small"]')).toBeNull(); // the default, drawn for the frame
   change('size', '20');
-  expect(root.querySelector('[data-field="type-small"]')!.textContent).toMatch(/^Small for a store screen/);
+  expect(root.querySelector('[data-field="type-small"]')!.textContent).toMatch(/^Small for a screen: people/);
   document.body.innerHTML = '';
   mount(updateLayer(project, 'text-1', l => ({ ...l, placement: 'web', content: { ...l.content, style: { ...(l.content as { style: TextStyle }).style, size: 20 } } as Layer['content'] })), ['text-1']);
   expect(root.querySelector('[data-field="type-small"]')).toBeNull();
@@ -1189,7 +1189,7 @@ describe('member scan on a Web-only QR code', () => {
     const p = setPlacement(addLayer(three(), 'qr').project, 'qr-4', 'web');
     if ('error' in p) throw new Error(p.error);
     mount(p, ['qr-4']);
-    expect(root.textContent).toContain('Member scans come from store screens; this QR code is Web only, so no scan reaches it.');
+    expect(root.textContent).toContain('Member scans come from screens; this QR code is Web only, so no scan reaches it.');
     mount(addLayer(three(), 'qr').project, ['qr-4']);
     expect(root.textContent).not.toContain('no scan reaches it');
   });
