@@ -79,7 +79,7 @@ const TLS = process.env.TLS_CERT && process.env.TLS_KEY
 export default defineConfig({
   plugins: process.env.HTTP || TLS ? [probeVast(), ...cuelayPlugins()] : [basicSsl(), probeVast(), ...cuelayPlugins()],
   base: './', // the built probe works under any bucket prefix
-  build: { rollupOptions: { input: { probe: 'probe/index.html', creative: 'probe/creative.html', overlay: 'probe/overlay.html', shop: 'probe/shop.html', screen: 'probe/screen.html', editor: 'editor/index.html' } } },
+  build: { rollupOptions: { input: { probe: 'probe/index.html', creative: 'probe/creative.html', overlay: 'probe/overlay.html', shop: 'probe/shop.html', editor: 'editor/index.html' } } },
   // CORS for the VAST is set by probeVast; Vite's own `*` would break IMA's credentialed fetch.
   server: { cors: false, ...(TLS && !process.env.HTTP ? { https: TLS } : {}) },
   // Tests run lit-html's development build (it checks templates); its one-line notice about that is noise.

@@ -1,5 +1,5 @@
 import { fixture } from '../creative/fixture';
-import { loadAdJson, nextIndex, ofThisPlay, parseScanned, parseScreenState, pickAd, type Ad } from './slot';
+import { loadAdJson, nextIndex, ofThisPlay, pickAd, type Ad } from './slot';
 
 const ad = (video: string, over: Record<string, unknown> = {}) => ({
   booking: video, video, clickThrough: 'https://brand.example/', adParameters: '{"skipOffset":5}', creative: fixture(), ...over,
@@ -64,25 +64,6 @@ test('nextIndex in a new list: after the booking last played, else from the star
   expect(nextIndex([], undefined)).toBe(-1);
 });
 
-test('parseScreenState skips a bad ad and keeps the rest', () => {
-  const s = parseScreenState({ slot: 's', until: '2026-11-22T00:00:00+09:00', seconds: 3600, ads: [ad('https://cdn.example/a.mp4'), ad('javascript:x')] });
-  expect(s.ads.map(a => a.videoUrl)).toEqual(['https://cdn.example/a.mp4']);
-  expect(s.until).toBe('2026-11-22T00:00:00+09:00');
-  expect(s.seconds).toBe(3600); // left until then by the server's clock, so a screen's own clock can be off
-  expect(s.skipped).toHaveLength(1);
-  expect(() => parseScreenState({ ads: [] })).toThrow(/^screen: /);
-  expect(() => parseScreenState({ until: 'x' })).toThrow(/^screen: /);
-  expect(() => parseScreenState({ until: 'x', ads: [] })).toThrow(/^screen: no seconds/);
-  expect(() => parseScreenState({ until: 'x', seconds: -1, ads: [] })).toThrow(/^screen: no seconds/);
-});
-
-test('a scanned event gives its booking and how long ago the scan was', () => {
-  expect(parseScanned('{"booking":"b1","age":42.5}')).toEqual({ booking: 'b1', age: 42.5 });
-  for (const bad of ['nope', '{"age":1}', '{"booking":"b1"}', '{"booking":"b1","age":-1}', '{"booking":"b1","age":"3"}', '{"booking":7,"age":1}']) {
-    expect(() => parseScanned(bad)).toThrow();
-  }
-});
-
 test('a scan belongs to this play only if it came after the play began', () => {
   const started = 100_000; // ms, the play put up
   expect(ofThisPlay(started, started + 30_000, 10)).toBe(true); // scanned 20 s into this play
@@ -120,16 +101,4 @@ test('an ad keeps its track URL only if it is an http(s) URL', () => {
   expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { track: 'http://e.test/t/b1' })] }, 0)?.track).toBeUndefined();
   expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { track: 'http://localhost:8141/t/b1' })] }, 0)?.track).toBe('http://localhost:8141/t/b1');
   expect(pickAd({ ads: [ad('https://cdn.example/a.mp4')] }, 0)).not.toHaveProperty('track');
-});
-
-test('parseScreenState carries the screen\'s name, empty when the server sends none', () => {
-  const base = { slot: 's', until: '2026-11-22T00:00:00+09:00', seconds: 60, ads: [] };
-  expect(parseScreenState({ ...base, name: 'Till 1' }).name).toBe('Till 1');
-  expect(parseScreenState(base).name).toBe('');
-});
-
-test('parseScreenState carries a new token when the server sends one', () => {
-  const base = { slot: 's', until: '2026-11-22T00:00:00+09:00', seconds: 60, ads: [] };
-  expect(parseScreenState({ ...base, token: 'abc' }).token).toBe('abc');
-  expect(parseScreenState(base).token).toBeUndefined();
 });
