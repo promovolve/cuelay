@@ -115,6 +115,17 @@ What happens inside the overlay (`src/runtime/overlay.ts`):
 - **Sizes**: the Stage sets `--u`, one design pixel in this player (the design frame fitted into the player). Every length in the design is a multiple of it, so a 640×360 design draws at 0.56 on a 361×203 iPhone player and at 3× on a 1920×1080 one.
 - **Clicks** on a layer with a click URL (or a QR code) send `Creative:clickThru`. Depending on the player, the player or the overlay opens the page.
 
+## Screens: a playlist and member scans
+
+A screen (a TV in a shop, a school's hall display) plays ads in turn with `<cuelay-video>` (`dist/cuelay-video.js`), not with a SIMID player. That player can also show a **member scan**: the reply layers an ad shows when someone scans its QR code on that screen. Nothing in SIMID or IMA reports a scan, so this works only here, and only with a host that does four things:
+
+1. **Turns it on in the editor**: `mountApp(root, { scans: true })`. The QR panel then offers **Member scan**, and the preview **Simulate a scan**.
+2. **Gives the player a playlist**: `el.playlist = [ad, …]`, each an `Ad` (`src/player/slot.ts`: `videoUrl`, `creative`, `adParameters`, and `booking`, the host's own id for that ad on that screen).
+3. **Knows who scanned which code where.** Before the playlist gets an ad, the host points its QR layer (its `click.url`) at its own server, one link per ad and screen, so a scan names both. Whether the scanner is a member (signed in on the host's site, say) is the host's to decide.
+4. **Tells that screen**: over its own channel (server-sent events, a WebSocket), then `el.scanned(booking, age)`, `age` being the seconds since the scan.
+
+The reply shows only if `booking` is the ad playing now, from a scan made during this play: a scan from an earlier round of the same ad shows nothing. Endcapt is a host that does all four (its `/q/` links, the owner's site claiming the scan, `/screen/events`).
+
 ## SIMID wiring
 
 Every SIMID message goes through one of three files: `src/protocol/session.ts` carries them, `src/runtime/overlay.ts` turns the player's into drawing, `src/runtime/player-track.ts` turns the creative's events into requests.
