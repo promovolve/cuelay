@@ -984,7 +984,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             title=${noVideo ? w('Pick the ad\'s video to preview') : w('Preview on the whole screen (Esc to leave)')}
             @click=${fresh(fullScreenPreview)}>${FULL_SCREEN}</button>
           ${p.creative.events.some(e => e.type === 'scanned') ? html`<button data-action="simulate-scan" ?disabled=${!ui.preview}
-            title=${ui.preview ? w('Show the reply a store screen shows when a member scans the QR code, from now') : w('Preview to simulate a scan')}
+            title=${ui.preview ? w('Show the reply a screen shows when a member scans the QR code, from now') : w('Preview to simulate a scan')}
             @click=${() => preview?.scan()}>${w('Simulate a scan')}</button>` : nothing}
         </div>
         <div class="group end">

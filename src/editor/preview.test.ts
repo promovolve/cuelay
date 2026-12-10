@@ -49,7 +49,7 @@ test('scan() shows the layers of a scanned event, as a store screen does', async
   preview!.scan();
   await at(1.5);
   expect(layer('b1').dataset.phase).toBe('on');
-  expect(log).toContain('A shopper scanned: the reply shows for 5 s');
+  expect(log).toContain('A member scanned: the reply shows for 5 s');
 });
 
 describe('a QR layer', () => {
@@ -212,7 +212,7 @@ test('a store screen is silent: its preview never plays sound, and a mute change
   await at(1);
   await at(3.5); // past the mute's end: the sound doesn't come back
   expect(video().muted).toBe(true);
-  expect(log).toEqual(['1.0 s · A store screen has no sound', '3.5 s · A store screen has no sound']);
+  expect(log).toEqual(['1.0 s · A screen has no sound', '3.5 s · A screen has no sound']);
 });
 
 test('mute and the end of an extended ad', async () => {

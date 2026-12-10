@@ -1193,7 +1193,7 @@ test('a QR code turns on the member scan; Simulate a scan shows its reply; delet
   click('preview');
   expect(simulate().disabled).toBe(false);
   click('simulate-scan');
-  await vi.waitFor(() => expect($('.preview-log').textContent).toMatch(/A shopper scanned: the reply shows for 3 s/));
+  await vi.waitFor(() => expect($('.preview-log').textContent).toMatch(/A member scanned: the reply shows for 3 s/));
   click('preview');
   $<HTMLElement>('.layers [data-layer^="qr-"]').click();
   click('delete-layer'); // the panel's 削除: the row has none
