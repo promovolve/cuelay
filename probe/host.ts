@@ -53,11 +53,15 @@ log(`iOS custom playback disabled: ${google.ima.settings.getDisableCustomPlaybac
 const container = new google.ima.AdDisplayContainer($('ads'), video);
 const loader = new google.ima.AdsLoader(container);
 let manager: any;
+let started = false; // Play was pressed: content may play once the ad is done or has failed
 
 loader.addEventListener(google.ima.AdsManagerLoadedEvent.Type.ADS_MANAGER_LOADED, (e: any) => {
   const settings = new google.ima.AdsRenderingSettings();
   manager = e.getAdsManager(video, settings);
   manager.addEventListener(google.ima.AdErrorEvent.Type.AD_ERROR, onError);
+  // The page's own video gives way to the ad and comes back after it.
+  manager.addEventListener(google.ima.AdEvent.Type.CONTENT_PAUSE_REQUESTED, () => video.pause());
+  manager.addEventListener(google.ima.AdEvent.Type.CONTENT_RESUME_REQUESTED, () => video.play());
   for (const type of Object.values(google.ima.AdEvent.Type) as string[]) {
     if (type === google.ima.AdEvent.Type.AD_PROGRESS) continue;
     manager.addEventListener(type, () => log(`AdEvent ${type}`));
@@ -71,6 +75,8 @@ function onError(e: any) {
   const inner = err.getInnerError?.();
   log(`AdError ${err.getErrorCode()} (vast ${err.getVastErrorCode()}): ${err.getMessage()}${inner ? ` | inner: ${inner.message ?? inner}` : ''}`);
   manager?.destroy();
+  manager = undefined;
+  if (started) video.play();
 }
 
 // Dev server: IMA fetches the tag itself, as in production. ?load=response hands IMA the XML text instead.
@@ -110,8 +116,10 @@ $('copy').addEventListener('click', () => {
 });
 
 $('play').addEventListener('click', () => {
+  started = true;
   video.load();
   container.initialize(); // must run inside a user gesture on mobile
+  if (!manager) { video.play(); return; } // no ad (or it failed to load): just the content
   const { clientWidth: w, clientHeight: h } = $('player');
   try {
     manager.init(w, h, google.ima.ViewMode.NORMAL);
