@@ -1169,10 +1169,17 @@ test('the refusing-player switch reaches the preview, and the log shows what the
   vi.restoreAllMocks();
 });
 
+test('without a host that reports scans (SIMID, IMA), a QR code offers no member scan', () => {
+  mount();
+  click('add-qr');
+  expect(document.querySelector('[data-field="qr-url"], .properties')).not.toBeNull(); // its panel shows
+  expect(document.querySelector('[data-field="member-scan"]')).toBeNull();
+});
+
 test('a QR code turns on the member scan; Simulate a scan shows its reply; deleting the code takes the scan', async () => {
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
-  mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }), debug: true });
+  mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }), debug: true, scans: true });
   change('[data-field="reference-url"]', 'https://cdn.example/v.mp4');
   await vi.waitFor(() => expect(app.store.state.reference).not.toBeNull());
   expect([...document.querySelectorAll<HTMLElement>('[data-add-event]')].map(b => b.dataset.addEvent)).not.toContain('scanned');

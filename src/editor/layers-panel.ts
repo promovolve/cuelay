@@ -26,6 +26,8 @@ export type PanelEvents = {
   showThanks?(on: boolean): void;
   /** `false`: the host sets the answer link, so the Ad panel doesn't offer it. */
   answers?: boolean;
+  /** `true`: the host reports member scans, so a QR code's panel offers one (AppDeps.scans). */
+  scans?: boolean;
 };
 
 /** A layer's kind, drawn as the Add menu draws it. */

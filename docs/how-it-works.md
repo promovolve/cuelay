@@ -115,6 +115,17 @@ What happens inside the overlay (`src/runtime/overlay.ts`):
 - **Sizes**: the Stage sets `--u`, one design pixel in this player (the design frame fitted into the player). Every length in the design is a multiple of it, so a 640×360 design draws at 0.56 on a 361×203 iPhone player and at 3× on a 1920×1080 one.
 - **Clicks** on a layer with a click URL (or a QR code) send `Creative:clickThru`. Depending on the player, the player or the overlay opens the page.
 
+## Screens: a playlist and member scans
+
+A screen (a TV in a shop, a school's hall display) plays ads in turn with `<cuelay-video>` (`dist/cuelay-video.js`), not with a SIMID player. That player can also show a **member scan**: the reply layers an ad shows when someone scans its QR code on that screen. Nothing in SIMID or IMA reports a scan, so this works only here, and only with a host that does four things:
+
+1. **Turns it on in the editor**: `mountApp(root, { scans: true })`. The QR panel then offers **Member scan**, and the preview **Simulate a scan**.
+2. **Gives the player a playlist**: `el.playlist = [ad, …]`, each an `Ad` (`src/player/slot.ts`: `videoUrl`, `creative`, `adParameters`, and `booking`, the host's own id for that ad on that screen).
+3. **Knows who scanned which code where.** Before the playlist gets an ad, the host points its QR layer (its `click.url`) at its own server, one link per ad and screen, so a scan names both. Whether the scanner is a member (signed in on the host's site, say) is the host's to decide.
+4. **Tells that screen**: over its own channel (server-sent events, a WebSocket), then `el.scanned(booking, age)`, `age` being the seconds since the scan.
+
+The reply shows only if `booking` is the ad playing now, from a scan made during this play: a scan from an earlier round of the same ad shows nothing. Endcapt is a host that does all four (its `/q/` links, the owner's site claiming the scan, `/screen/events`).
+
 ## SIMID wiring
 
 Every SIMID message goes through one of three files: `src/protocol/session.ts` carries them, `src/runtime/overlay.ts` turns the player's into drawing, `src/runtime/player-track.ts` turns the creative's events into requests.
@@ -154,7 +165,7 @@ Every SIMID message goes through one of three files: `src/protocol/session.ts` c
 | `Creative:clickThru` | A click on a clickable layer or a QR code. With `navigationSupport: adHandles` the overlay opens the page itself first. |
 | `Creative:log` | Refused requests (`refused shrink shrink-1: …`), QR codes not drawn, poll answers. |
 
-A **scanned** event sends no request: its layers show for its `duration` when the host tells the overlay a scan of this ad arrived (`mountOverlay(…).scanned()`; a store screen does, through `<cuelay-video>`). In IMA or SIMID nothing tells it, so its layers never show. It belongs to a QR layer (`qr`), the code the member scans, and an ad has one. In the editor it is turned on in that QR layer's panel (**Member scan → Show a reply when a member scans**); deleting the code deletes it and its reply layers, and a hidden code ships without them. The timeline draws it, and its reply layers, over its QR code's span plus `duration` (when a reply can be on screen), following the code; the canvas shows the reply layers while the QR code, the scan or a reply layer is selected, and in the preview, **Simulate a scan** shows them from that moment, as a store screen would.
+A **scanned** event sends no request: its layers show for its `duration` when the host tells the overlay a scan of this ad arrived (`mountOverlay(…).scanned()`; a store screen does, through `<cuelay-video>`). In IMA or SIMID nothing tells it, so its layers never show. It belongs to a QR layer (`qr`), the code the member scans, and an ad has one. In the editor it is turned on in that QR layer's panel (**Member scan → Show a reply when a member scans**), offered only when the host says it reports scans (`mountApp(…, { scans: true })`); deleting the code deletes it and its reply layers, and a hidden code ships without them. The timeline draws it, and its reply layers, over its QR code's span plus `duration` (when a reply can be on screen), following the code; the canvas shows the reply layers while the QR code, the scan or a reply layer is selected, and in the preview, **Simulate a scan** shows them from that moment, as a store screen would.
 
 A refused request is logged, and the event's fallback decides its layers: **skip this part** hides them, **show anyway** draws them over the full video. Defined in `messages.ts` but never sent yet: `Creative:getMediaState`, `requestNavigation`, `reportTracking`, `Creative:fatalError`.
 
