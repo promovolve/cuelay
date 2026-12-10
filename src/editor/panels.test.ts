@@ -37,6 +37,7 @@ function mount(p = three(), selection: string[] = [], event?: string): void {
   replaced = [];
   show = u => { ui = { ...ui, ...u }; draw(); };
   const on: PanelEvents = {
+    scans: true, // the member scan's panel is under test here; without it, app.test.ts
     select: ids => { ui = { ...ui, selection: ids }; draw(); },
     commit: f => store.commit(f),
     amend: f => store.replace(f),

@@ -323,7 +323,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
       <label class="field stack"><span>${w('URL')}</span>
         <input type="url" data-field="click-url" placeholder=${p.clickThrough ?? w('Empty: uses the click-through')} .value=${live(l.click?.url ?? '')} @change=${clickUrl}></label>
       ${qrNote(p, l, ui)}`) : nothing}
-    ${c.kind === 'qr' ? memberScan(p, l, on) : nothing}
+    ${c.kind === 'qr' && on.scans ? memberScan(p, l, on) : nothing}
     ${l.band ? html`<p class="props-hint">${w('Placed by {event}: it fills the space the video leaves', { event: placer ? eventName(placer) : w('its squeezeback') })}</p>` : html`
     ${section(w('Position'), html`
       <div class="pair">

@@ -95,6 +95,9 @@ export type AppDeps = {
   takeFile?: (file: File, kind: 'video' | 'image') => Promise<Chosen>;
   /** `false` hides the Ad panel's Answer link, for a host that sets it on each booking. Default `true`. */
   answers?: boolean;
+  /** `true` for a host that tells its screens' players when a member scans an ad's QR code (`<cuelay-video>`'s `scanned`):
+   *  the QR panel then offers the member scan. Nothing in SIMID or IMA reports a scan. Default `false`. */
+  scans?: boolean;
   /** `false` hides the build and the Refusing player switch, which are for whoever builds or checks a player. Default `true`. */
   devTools?: boolean;
   /** Where View first shows and previews the ad: a screen (no links) or a web page. Default `'web'`. */
@@ -828,6 +831,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     refuse: message => setUi({ error: message }),
     showThanks: thanks => setUi({ thanks }),
     answers: deps.answers,
+    scans: deps.scans,
   };
   const tagEvents: TagEvents = {
     select: tag => setUi({ tag }),
@@ -983,7 +987,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
           <button data-action="preview-full-screen" aria-label=${w('Preview full screen')} ?disabled=${noVideo || rendering}
             title=${noVideo ? w('Pick the ad\'s video to preview') : w('Preview on the whole screen (Esc to leave)')}
             @click=${fresh(fullScreenPreview)}>${FULL_SCREEN}</button>
-          ${p.creative.events.some(e => e.type === 'scanned') ? html`<button data-action="simulate-scan" ?disabled=${!ui.preview}
+          ${deps.scans && p.creative.events.some(e => e.type === 'scanned') ? html`<button data-action="simulate-scan" ?disabled=${!ui.preview}
             title=${ui.preview ? w('Show the reply a screen shows when a member scans the QR code, from now') : w('Preview to simulate a scan')}
             @click=${() => preview?.scan()}>${w('Simulate a scan')}</button>` : nothing}
         </div>
