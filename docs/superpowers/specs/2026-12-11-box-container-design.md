@@ -99,7 +99,6 @@ The owner picked A.
 - **Canvas:** dragging, nudging or resizing a box moves its contents by the same amount (resizing keeps their offset
   from the box's top-left corner; what falls outside is clipped). A press inside a box picks a content layer under
   the pointer first, as a band does. Contents can be dragged within the box.
-- **Align and distribute** leave contents out (they move with their box), like locked layers and bands.
 - **Hiding or locking a box** hides or locks what is in it (as for a band's contents).
 - **Deleting a box** takes its contents out first (they become free layers with the card's timing), then deletes the
   box. Duplicating a box duplicates it alone.
