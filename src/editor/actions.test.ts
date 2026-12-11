@@ -1,7 +1,7 @@
 import {
   addAsset, addEvent, addLayer, addSqueezeback, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventProblem, eventWindow, moveLayers, placeInBand, reorder, setMemberScan,
   scanClash, setBox, setLayout, setOrientation, setPlacement, setReference, setTiming, updateEvent, updateLayer,
-  addTag, deleteTag, setAd, setBaseUrl, updateTag, eventName, alignLayers, distributeLayers, toggleHidden, toggleLocked, shippedCreative,
+  addTag, deleteTag, setAd, setBaseUrl, updateTag, eventName, toggleHidden, toggleLocked, shippedCreative,
 } from './actions';
 
 describe('hide and lock', () => {
@@ -17,13 +17,11 @@ describe('hide and lock', () => {
     expect(toggleHidden(p, 'nope')).toBe(p);
   });
 
-  test('a locked layer is not moved, aligned or distributed', () => {
+  test('a locked layer is not moved', () => {
     const p = toggleLocked(three(), 'box-2');
     const boxes = (q: Project) => q.creative.layers.map(l => [l.box.x, l.box.y]);
     const at = boxes(p)[1];
     expect(boxes(moveLayers(p, ['text-1', 'box-2'], 5, 5))[1]).toEqual(at);
-    expect(boxes(alignLayers(p, ['text-1', 'box-2', 'box-3'], 'right'))[1]).toEqual(at);
-    expect(boxes(distributeLayers(p, ['text-1', 'box-2', 'box-3'], 'x'))[1]).toEqual(at);
     expect(boxes(moveLayers(p, ['text-1', 'box-2'], 5, 5))[0]).not.toEqual(boxes(p)[0]);
   });
 
@@ -41,40 +39,6 @@ describe('hide and lock', () => {
     expect(shippedCreative(q)).toBe(q.creative); // nothing hidden: the creative itself
     const d = duplicateLayers(p, ['box-2']);
     expect(d.project.hidden).toEqual(['box-2']);
-  });
-});
-
-describe('align and distribute', () => {
-  /** a 100×50 at 0,0; b 50×50 at 200,100; c 20×20 at 50,300 — the selection spans 0–250 by 0–320. */
-  function abc(): Project {
-    let p = emptyProject();
-    for (const kind of ['box', 'box', 'box'] as const) p = addLayer(p, kind).project;
-    p = setBox(p, 'box-1', { x: 0, y: 0, width: 100, height: 50 });
-    p = setBox(p, 'box-2', { x: 200, y: 100, width: 50, height: 50 });
-    return deepFreeze(setBox(p, 'box-3', { x: 50, y: 300, width: 20, height: 20 }));
-  }
-  const all = ['box-1', 'box-2', 'box-3'];
-  const xs = (p: Project) => all.map(id => box(p, id).x);
-  const ys = (p: Project) => all.map(id => box(p, id).y);
-
-  test('to an edge or the middle of the selection', () => {
-    expect(xs(alignLayers(abc(), all, 'left'))).toEqual([0, 0, 0]);
-    expect(xs(alignLayers(abc(), all, 'center'))).toEqual([75, 100, 115]);
-    expect(xs(alignLayers(abc(), all, 'right'))).toEqual([150, 200, 230]);
-    expect(ys(alignLayers(abc(), all, 'top'))).toEqual([0, 0, 0]);
-    expect(ys(alignLayers(abc(), all, 'middle'))).toEqual([135, 135, 150]);
-    expect(ys(alignLayers(abc(), all, 'bottom'))).toEqual([270, 270, 300]);
-    expect(ys(alignLayers(abc(), all, 'left'))).toEqual(ys(abc())); // one axis only
-    const one = abc();
-    expect(alignLayers(one, ['box-1'], 'right')).toBe(one); // one layer: nothing to line up with
-  });
-
-  test('distribute: equal gaps between the first and the last, which stay', () => {
-    const p = distributeLayers(abc(), all, 'x'); // by x: box-1 0–100, box-3 50–70, box-2 200–250; 80 px of gaps
-    expect(xs(p)).toEqual([0, 200, 140]);
-    expect(ys(distributeLayers(abc(), all, 'y'))).toEqual([0, 150, 300]); // 0–50, 100–150, 300–320
-    const two = abc();
-    expect(distributeLayers(two, ['box-1', 'box-2'], 'x')).toBe(two); // needs three
   });
 });
 

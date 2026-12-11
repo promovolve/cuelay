@@ -123,37 +123,7 @@ export function setBox(p: Project, id: string, box: Partial<Box>): Project {
   });
 }
 
-export type Alignment = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
-
-/** Lines the layers up on one edge or the middle of the box around them all. Fewer than two: unchanged. */
-export function alignLayers(p: Project, all: string[], to: Alignment): Project {
-  const ids = movable(p, all);
-  const boxes = p.creative.layers.filter(l => ids.includes(l.id)).map(l => l.box);
-  if (boxes.length < 2) return p;
-  const horizontal = to === 'left' || to === 'center' || to === 'right';
-  const [pos, size] = horizontal ? (['x', 'width'] as const) : (['y', 'height'] as const);
-  const lo = Math.min(...boxes.map(b => b[pos]));
-  const hi = Math.max(...boxes.map(b => b[pos] + b[size]));
-  const at = (b: Box): number => (to === 'left' || to === 'top' ? lo : to === 'right' || to === 'bottom' ? hi - b[size] : (lo + hi - b[size]) / 2);
-  return withLayers(p, p.creative.layers.map(l => (ids.includes(l.id) ? { ...l, box: { ...l.box, [pos]: Math.round(at(l.box)) } } : l)));
-}
-
-/** Equal gaps along one axis; the first and the last stay. Fewer than three: unchanged. */
-export function distributeLayers(p: Project, all: string[], axis: 'x' | 'y'): Project {
-  const ids = movable(p, all);
-  const size = axis === 'x' ? 'width' : 'height';
-  const sorted = p.creative.layers.filter(l => ids.includes(l.id)).sort((a, b) => a.box[axis] - b.box[axis]);
-  if (sorted.length < 3) return p;
-  const first = sorted[0].box;
-  const last = sorted[sorted.length - 1].box;
-  const gap = (last[axis] + last[size] - first[axis] - sorted.reduce((s, l) => s + l.box[size], 0)) / (sorted.length - 1);
-  const at = new Map<string, number>();
-  let next = first[axis];
-  for (const l of sorted) { at.set(l.id, Math.round(next)); next += l.box[size] + gap; }
-  return withLayers(p, p.creative.layers.map(l => (at.has(l.id) ? { ...l, box: { ...l.box, [axis]: at.get(l.id)! } } : l)));
-}
-
-/** A locked layer stays put: a drag, a nudge, align and distribute all leave it out; so does a band, placed by its shrink. */
+/** A locked layer stays put: a drag and a nudge leave it out; so does a band, placed by its shrink. */
 const movable = (p: Project, ids: string[]): string[] =>
   ids.filter(id => !p.locked?.includes(id) && !p.creative.layers.some(l => l.id === id && l.band));
 

@@ -216,32 +216,20 @@ test('Alt+Up/Down move a row, and it keeps the focus; no duplicate or delete on 
   for (const b of row('text-1').querySelectorAll('button')) expect(b.getAttribute('aria-label') || b.textContent!.trim()).toBeTruthy();
 });
 
-test('several selected layers are counted, not edited, and can be lined up', () => {
+test('several selected layers are counted, not edited, and nothing else', () => {
   mount(three(), ['text-1', 'box-2']);
-  expect($('.properties').textContent).toMatch(/2 layers selected/);
-  expect(root.querySelector('.properties [data-field]')).toBeNull();
-  const arrange = [...root.querySelectorAll<HTMLButtonElement>('.properties [data-action^="align-"], .properties [data-action^="distribute-"]')];
-  expect(arrange.map(b => [b.dataset.action, b.getAttribute('aria-label'), b.disabled])).toEqual([
-    ['align-left', 'Align left edges', false], ['align-center', 'Align centres', false], ['align-right', 'Align right edges', false],
-    ['align-top', 'Align top edges', false], ['align-middle', 'Align middles', false], ['align-bottom', 'Align bottom edges', false],
-    ['distribute-x', 'Space evenly across (3 or more)', true], ['distribute-y', 'Space evenly down (3 or more)', true],
-  ]);
-  $('[data-action="align-top"]').click();
-  expect(store.version).toBe(1); // one undo step
-  const tops = store.state.creative.layers.filter(l => ['text-1', 'box-2'].includes(l.id)).map(l => l.box.y);
-  expect(new Set(tops).size).toBe(1);
+  expect($('.properties').textContent!.trim()).toBe('2 layers selected');
+  expect(root.querySelector('.properties [data-field], .properties button')).toBeNull();
 });
 
-test("a shrink's panels show the shrink and one colour for them all; locked-only says why nothing arranges", () => {
+test("a shrink's panels show the shrink and one colour for them all", () => {
   const p = three();
   p.creative.events.push({ id: 'shrink-1', type: 'shrink', at: 0, duration: 5, scale: 0.6, corner: 'top-left', fallback: 'skip', layout: 'corner' });
   p.creative.layers = p.creative.layers.map(l => (l.id === 'box-2' ? { ...l, band: 'vertical' as const, timing: { event: 'shrink-1' } }
     : l.id === 'image-3' ? { ...l, band: 'horizontal' as const, timing: { event: 'shrink-1' }, style: { fill: '#475569' } } : l));
-  const arrange = () => root.querySelectorAll('.properties [data-action^="align-"], .properties [data-action^="distribute-"]').length;
   const title = () => $('.properties .props-title').textContent!.trim();
   mount(p, ['box-2', 'image-3']);
   expect(title()).toBe('Squeezeback 1'); // its bands are the squeezeback: the same panel
-  expect(arrange()).toBe(0);
   expect(field('scale').value).toBe('60'); // the shrink's own fields
   const colours = [...root.querySelectorAll<HTMLInputElement>('.properties input[type=color]')];
   expect(colours.map(c => [c.closest('label')!.textContent!.trim(), c.dataset.field, c.value])).toEqual([
@@ -250,11 +238,6 @@ test("a shrink's panels show the shrink and one colour for them all; locked-only
   change('panels-fill', '#ff0000');
   expect(['box-2', 'image-3'].map(id => layer(id).style.fill)).toEqual(['#ff0000', '#ff0000']); // every panel
   expect(store.version).toBe(1); // one undo step
-  mount({ ...p, locked: ['text-1'] }, ['box-2', 'text-1']);
-  expect(arrange()).toBe(0);
-  expect($('.properties [data-field="arrange-none"]').textContent).toMatch(/Locked layers and bands stay where they are/);
-  mount(p, ['box-2', 'text-1']); // one layer can still move: the buttons stay
-  expect(arrange()).toBe(8);
 });
 const hex = (c?: string) => (c && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : '#000000');
 
