@@ -128,7 +128,7 @@ export function setBox(p: Project, id: string, box: Partial<Box>): Project {
 
 /** A locked layer stays put: a drag and a nudge leave it out; so does a band, placed by its shrink. */
 const movable = (p: Project, ids: string[]): string[] =>
-  ids.filter(id => !p.locked?.includes(id) && !p.creative.layers.some(l => l.id === id && l.band));
+  ids.filter(id => !p.locked?.includes(id) && !p.creative.layers.some(l => l.id === id && (l.band || (l.inBox && p.locked?.includes(l.inBox)))));
 
 export function moveLayers(p: Project, all: string[], dx: number, dy: number): Project {
   const ids = movable(p, all);
@@ -179,7 +179,7 @@ export function shippedCreative(p: Project): Creative {
     hidden = [...hidden, ...p.creative.layers.filter(l => 'event' in l.timing && scans.includes(l.timing.event)).map(l => l.id)];
     p = { ...p, creative: { ...p.creative, events: p.creative.events.filter(e => !scans.includes(e.id)) } };
   }
-  return hidden.length ? { ...p.creative, layers: p.creative.layers.filter(l => !hidden.includes(l.id) && !(l.inBand && hidden.includes(l.inBand))) } : p.creative;
+  return hidden.length ? { ...p.creative, layers: p.creative.layers.filter(l => !hidden.includes(l.id) && !hidden.includes(l.inBand ?? l.inBox ?? '')) } : p.creative;
 }
 
 /**

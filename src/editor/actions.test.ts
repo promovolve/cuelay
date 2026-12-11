@@ -981,3 +981,18 @@ describe('putInBox', () => {
     expect(layer(out, 'text-2').timing).toEqual({ in: 2, out: 4 });
   });
 });
+
+describe('a card hides and locks as one', () => {
+  const card = (): Project => deepFreeze(updateLayer(addLayer(addLayer(emptyProject(), 'box').project, 'text').project, 'text-2', l => ({ ...l, inBox: 'box-1' })));
+
+  test('a hidden box ships without its card', () => {
+    const shipped = shippedCreative(toggleHidden(card(), 'box-1'));
+    expect(shipped.layers.map(l => l.id)).toEqual([]);
+    expect(() => parseCreative(shipped)).not.toThrow();
+  });
+
+  test("a locked box's contents do not move", () => {
+    const p = toggleLocked(card(), 'box-1');
+    expect(box(moveLayers(p, ['text-2'], 5, 5), 'text-2')).toEqual(box(p, 'text-2'));
+  });
+});

@@ -797,6 +797,15 @@ describe('a layer in a box', () => {
     for (const f of ['in', 'out', 'enter', 'exit', 'click', 'placement', 'h']) expect(root.querySelector(`.properties [data-field="${f}"]`)).toBeNull();
   });
 
+  test("the Layers panel lists a box's contents right under it, indented", () => {
+    let p = updateLayer(two(), 'text-2', l => ({ ...l, inBox: 'box-1' }));
+    p = addLayer(p, 'text').project; // text-3, free, on top
+    mount(p);
+    expect(rows().map(r => r.dataset.layer)).toEqual(['text-3', 'box-1', 'text-2']);
+    expect(row('text-2').hasAttribute('data-in-box')).toBe(true);
+    expect(row('box-1').hasAttribute('data-in-box')).toBe(false);
+  });
+
   test('a dropped link is said', () => {
     const p = updateLayer(updateLayer(two(), 'text-2', l => ({ ...l, click: { url: 'https://t.example/' } })), 'box-1', l => ({ ...l, click: { url: 'https://b.example/' } }));
     mount(p, ['text-2']);

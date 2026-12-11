@@ -11,6 +11,7 @@ import { eventName, reorder, toggleHidden, toggleLocked, updateLayer } from './a
 import type { Ui } from './app';
 import { groupOf, moveRow, panelOf, pressSelection, renameGroup, reorderGroup, toggleSelection, wholeGroup, type Row } from './groups';
 import { w } from './words';
+import { contentsOf } from '../creative/boxes';
 
 export type PanelEvents = {
   select(ids: string[]): void;
@@ -50,7 +51,8 @@ const unmark = (e: Event): void =>
   (e.currentTarget as HTMLElement).querySelectorAll('.drop-above, .drop-below').forEach(li => li.classList.remove('drop-above', 'drop-below'));
 
 export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult {
-  const layers = [...p.creative.layers].reverse();
+  // Top first; what is in a box is listed right under it, its own top first.
+  const layers = [...p.creative.layers].reverse().flatMap(l => (l.inBox ? [] : [l, ...contentsOf(p.creative.layers, l.id).reverse()]));
   const viewer = viewing(ui); // a frame size or place showing one viewer's ad greys what is for the other
   if (!layers.length) return html`<p class="empty">${w('No layers yet. Add text, a QR code, a question, a box, an image or a marquee from Layers.')}</p>`;
 
@@ -154,7 +156,7 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
       <button class="row-toggle" data-action=${action} aria-pressed=${String(on_)} aria-label=${aria} title=${title}
         @click=${(e: Event) => { e.stopPropagation(); on.commit(f); }}>${icon}</button>`;
     return html`
-      <li data-layer=${l.id} ?data-panels=${!!shrink} class=${grouped ? 'in-group' : ''} role="option" aria-label=${name} tabindex="0" draggable=${shrink ? 'false' : 'true'}
+      <li data-layer=${l.id} ?data-panels=${!!shrink} ?data-in-box=${!!l.inBox} class=${grouped ? 'in-group' : ''} role="option" aria-label=${name} tabindex="0" draggable=${shrink ? 'false' : 'true'}
         aria-selected=${String(ids.every(id => ui.selection.includes(id)))} ?data-hidden=${hidden} ?data-locked=${locked} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
         ?data-other-shape=${!meets(where, viewer)}
         @click=${r.click} @dblclick=${rename} @keydown=${r.key}>${r.body}${shrink ? nothing : shapeBadge(where.orientation) /* a squeezeback is always landscape: the help says so */}${placeBadge(where.placement)}
