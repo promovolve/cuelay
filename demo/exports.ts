@@ -1,4 +1,4 @@
-// The demo's view of dist/export/: what the dev server lists at /demo/exports.json.
+// The demo's view of export/: what the dev server lists at /demo/exports.json.
 import { readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 

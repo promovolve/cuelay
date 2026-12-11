@@ -265,6 +265,8 @@ The release routine:
 3. Export with the Base URL set to the host's `/export/` folder, upload the zip's contents there.
 4. Play the tag.
 
+Before a host, try an export locally: run the dev server, open `http://127.0.0.1:5173/demo/`, export with the Base URL it shows and unzip into `export/` at the top of the project. The page lists each tag with a button to play it in IMA (a news article) and in Cuelay's player (a shop page, sticky), and names the usual mistakes: a zip unpacked into a subfolder, a tag exported for another Base URL, a video missing next to `ad.json`.
+
 Where to play it:
 
 - **Probe**: `<bucket>/probe/index.html?tag=/export/vast/<tag>.xml`. It logs IMA's events, the inner error of any AdError, and the video's size every 200 ms. On iPhone add `&iosplayback=own`.

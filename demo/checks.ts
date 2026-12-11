@@ -1,4 +1,4 @@
-// What the demo found in dist/export/, and the usual mistakes, in plain words.
+// What the demo found in export/, and the usual mistakes, in plain words.
 
 export type Found = { tags: string[]; adJson: boolean; problems: string[] };
 
@@ -14,8 +14,8 @@ export async function inspect(files: string[], base: string, get: (url: string) 
   if (!tags.length && !adJson) {
     const nested = files.map(f => NESTED.exec(f)?.[1]).find(Boolean);
     return { tags, adJson, problems: [nested
-      ? `The export is in dist/export/${nested}/: move what is inside it up into dist/export/.`
-      : 'Nothing in dist/export/ yet: export, then unzip the zip there.'] };
+      ? `The export is in export/${nested}/: move what is inside it up into export/.`
+      : 'Nothing in export/ yet: export, then unzip the zip there.'] };
   }
   const problems: string[] = [];
   if (!adJson) {
@@ -30,7 +30,7 @@ export async function inspect(files: string[], base: string, get: (url: string) 
       if (typeof video === 'string' && !/^https?:\/\//.test(video)) {
         // NFC both sides: macOS may keep a kana name like ビデオ in the other form.
         const name = decodeURIComponent(video).normalize('NFC');
-        if (!files.some(f => f.normalize('NFC') === name)) problems.push(`ad.json plays ${name}, which isn't in dist/export/: copy the video there.`);
+        if (!files.some(f => f.normalize('NFC') === name)) problems.push(`ad.json plays ${name}, which isn't in export/: copy the video there.`);
       }
     } catch (e) {
       problems.push(`ad.json can't be read: ${why(e)}`);

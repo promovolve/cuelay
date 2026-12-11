@@ -30,23 +30,23 @@ function cors(req: IncomingMessage, res: ServerResponse): void {
 const probeVast = (): Plugin => ({
   name: 'probe-vast',
   configureServer(server) {
-    // Plan 3 e2e: the exported bundle (dist/export/), served raw like a CDN would, logging the Origin
+    // Plan 3 e2e: the exported bundle (export/, kept out of dist/ so a build doesn't empty it), served raw like a CDN would, logging the Origin
     // IMA sends; and the probe agency pixels, logged as "px <name> <query>".
     server.middlewares.use('/export/', (req, res) => {
       const path = new URL(req.url ?? '/', 'http://x').pathname;
       console.log(`export ${path} origin=${req.headers.origin ?? '-'} ${req.method}`);
       cors(req, res);
       if (req.method === 'OPTIONS') return res.end();
-      const file = resolve(ROOT, 'dist/export', '.' + path);
-      if (!file.startsWith(ROOT + 'dist/export/') || !existsSync(file)) { res.statusCode = 404; return res.end(); }
+      const file = resolve(ROOT, 'export', '.' + path);
+      if (!file.startsWith(ROOT + 'export/') || !existsSync(file)) { res.statusCode = 404; return res.end(); }
       res.setHeader('Content-Type', TYPES[extname(file)] ?? 'application/octet-stream');
       res.end(readFileSync(file));
     });
-    // The demo's list of what was unzipped into dist/export/ (demo/index.html).
+    // The demo's list of what was unzipped into export/ (demo/index.html).
     server.middlewares.use('/demo/exports.json', (_req, res) => {
       res.setHeader('Content-Type', 'application/json');
       res.setHeader('Cache-Control', 'no-store');
-      res.end(JSON.stringify({ files: listExports(ROOT + 'dist/export') }));
+      res.end(JSON.stringify({ files: listExports(ROOT + 'export') }));
     });
     server.middlewares.use('/probe/px/', (req, res) => {
       console.log(`px ${req.url} origin=${req.headers.origin ?? '-'}`);

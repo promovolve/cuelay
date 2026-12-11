@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Writes an exported bundle of the probe sample to dist/export/ for the IMA end-to-end run (plan 3, Task 7).
+// Writes an exported bundle of the probe sample to export/ for the IMA end-to-end run (plan 3, Task 7).
 // Skipped unless CUELAY_EXPORT=<base URL>, e.g.
 //   CUELAY_EXPORT=http://127.0.0.1:5173/export/ npx vitest run scripts/export-sample.test.ts
 // CUELAY_ANSWERS=<answer link> sets the tag's answer link, e.g. http://127.0.0.1:5173/probe/px/answer?card={card}&choice={choice}
@@ -26,8 +26,8 @@ test.skipIf(!base)('export the probe sample', async () => {
   console.log('checks', JSON.stringify(checkTag(snap, creative)));
   const bundle = exportBundle({ baseUrl: base, creative, tags: [{ id: 'sample', name: 'Probe sample', snapshot: snap, extraImpressions: [], ...(answers ? { answers } : {}) }], assets: new Map() });
   for (const [path, content] of bundle) {
-    mkdirSync(dirname(`dist/export/${path}`), { recursive: true });
-    writeFileSync(`dist/export/${path}`, content);
+    mkdirSync(dirname(`export/${path}`), { recursive: true });
+    writeFileSync(`export/${path}`, content);
   }
   expect([...bundle.keys()].sort()).toEqual(['README.txt', 'overlay.html', 'vast/sample.xml']);
 });

@@ -16,7 +16,7 @@ const host = (files: Record<string, string>) => async (url: string) => {
 const adJson = (video: string) => JSON.stringify({ video, creative: {}, adParameters: '{}' });
 
 test('an empty folder says what to do', async () => {
-  expect(await inspect([], base, host({}))).toEqual({ tags: [], adJson: false, problems: ['Nothing in dist/export/ yet: export, then unzip the zip there.'] });
+  expect(await inspect([], base, host({}))).toEqual({ tags: [], adJson: false, problems: ['Nothing in export/ yet: export, then unzip the zip there.'] });
 });
 
 test('tags and ad.json, all good', async () => {
@@ -37,7 +37,7 @@ test('no ad.json because of a QR code: the README.txt line says so', async () =>
 
 test('a local video not copied, its name decoded', async () => {
   const files = { 'ad.json': adJson(encodeURIComponent('店 1.mp4')) };
-  expect((await inspect(Object.keys(files), base, host(files))).problems).toEqual(["ad.json plays 店 1.mp4, which isn't in dist/export/: copy the video there."]);
+  expect((await inspect(Object.keys(files), base, host(files))).problems).toEqual(["ad.json plays 店 1.mp4, which isn't in export/: copy the video there."]);
 });
 
 test('an https video needs no copy', async () => {
@@ -57,14 +57,14 @@ test('a tag with no SIMID file is listed, no problem', async () => {
 });
 
 test('only a leftover like .DS_Store counts as nothing yet', async () => {
-  expect((await inspect(['.DS_Store'], base, host({}))).problems).toEqual(['Nothing in dist/export/ yet: export, then unzip the zip there.']);
+  expect((await inspect(['.DS_Store'], base, host({}))).problems).toEqual(['Nothing in export/ yet: export, then unzip the zip there.']);
 });
 
 test('an export unzipped into a subfolder says to move it up', async () => {
   const files = ['cuelay-export/ad.json', 'cuelay-export/vast/tag-1.xml'];
   expect(await inspect(files, base, host({}))).toEqual({
     tags: [], adJson: false,
-    problems: ['The export is in dist/export/cuelay-export/: move what is inside it up into dist/export/.'],
+    problems: ['The export is in export/cuelay-export/: move what is inside it up into export/.'],
   });
 });
 
