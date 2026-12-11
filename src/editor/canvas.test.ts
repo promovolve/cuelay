@@ -940,3 +940,23 @@ describe('landscape and portrait', () => {
     expect(host.querySelector('[data-selected="text-2"] .cuelay-when')?.textContent).toContain('Portrait only');
   });
 });
+
+describe('cropping an image on the canvas', () => {
+  const shown = { x: 0, y: 0, width: 100, height: 60 };
+  test('a crop blocks the canvas\'s own gestures', () => {
+    mount();
+    void canvas.cropImage('blob:x', shown);
+    expect(canvas.cropping()).toBe(true);
+    down(30, 30); // box-1's spot
+    expect(ui.selection).toEqual([]);
+  });
+  test.each([[{ frame: 'small' as const }], [{ preview: true }]])('leaving Design cancels the crop (%j)', async away => {
+    mount();
+    const r = canvas.cropImage('blob:x', shown);
+    ui = { ...ui, ...away };
+    canvas.update();
+    expect(await r).toBeNull();
+    expect(host.querySelector('.cuelay-crop')).toBeNull();
+    expect(canvas.cropping()).toBe(false);
+  });
+});
