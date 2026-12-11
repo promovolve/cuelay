@@ -810,6 +810,17 @@ describe('qr layer panel', () => {
     expect(qr()).toEqual({ kind: 'qr', color: '#112233', background: '#eeeeee' });
   });
 
+  test('a transparent fill: no fill picker while it is on; off again, the fill is white', () => {
+    mount(addLayer(emptyProject(), 'qr').project, ['qr-1']);
+    expect(field<HTMLInputElement>('qr-transparent').checked).toBe(false);
+    change('qr-transparent', true);
+    expect(qr().background).toBe('transparent');
+    expect(root.querySelector('[data-field="qr-background"]')).toBeNull();
+    change('qr-transparent', false);
+    expect(qr().background).toBe('#ffffff');
+    expect(root.querySelector('[data-field="qr-background"]')).not.toBeNull();
+  });
+
   test('click: no checkbox, the URL field always shown', () => {
     mount(addLayer(emptyProject(), 'qr').project, ['qr-1']);
     expect($('.properties [data-field="click"]')).toBeNull();
