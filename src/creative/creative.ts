@@ -55,6 +55,8 @@ export type Layer = {
   band?: BandPiece;
   /** Shown in this band: revealed and clipped with it. The box is in the frame, where it shows once the video has shrunk. */
   inBand?: string;
+  /** In this box: shown, moved and clipped with it, with its timing. The box is in the frame, like any layer's. */
+  inBox?: string;
   /** Only for players of this shape; absent = both. Not on a layer that follows an event or a band (orientation.ts). */
   orientation?: Orientation;
   /** Only for screens or only for the web; absent = both. Follows like orientation. */
@@ -112,6 +114,8 @@ const optional = (o: Obj, k: string, check: (v: unknown, p: string) => unknown, 
 
 const PINS: readonly Pin[] = ['start', 'end', 'both', 'center', 'scale'];
 const KINDS = ['box', 'text', 'image', 'card', 'marquee', 'qr'] as const;
+/** What a box can hold. */
+export const BOX_KINDS = ['text', 'image', 'qr'] as const;
 const EVENT_TYPES = ['shrink', 'pause', 'mute', 'extend', 'scanned'] as const;
 const CORNERS: readonly Corner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 const FALLBACKS: readonly Fallback[] = ['showAnyway', 'skip'];
@@ -190,11 +194,13 @@ function layer(v: unknown, p: string, shrinks: Map<string, BandLayout | undefine
   if (l.orientation !== undefined) {
     oneOf(l.orientation, ORIENTATIONS, `${p}.orientation`);
     if (l.inBand !== undefined) fail(`${p}.orientation`, 'follows its band');
+    if (l.inBox !== undefined) fail(`${p}.orientation`, 'follows its box');
     if ('event' in t) fail(`${p}.orientation`, 'follows its event');
   }
   if (l.placement !== undefined) {
     oneOf(l.placement, PLACEMENTS, `${p}.placement`);
     if (l.inBand !== undefined) fail(`${p}.placement`, 'follows its band');
+    if (l.inBox !== undefined) fail(`${p}.placement`, 'follows its box');
     if ('event' in t) fail(`${p}.placement`, 'follows its event');
   }
   oneOf(l.enter, PRESETS, `${p}.enter`);
@@ -305,6 +311,16 @@ export function parseCreative(v: unknown): Creative {
     if ((l.content as { kind?: unknown }).kind === 'marquee') fail(p, 'a marquee cannot be in a band');
     const t = l.timing as Record<string, unknown>, b = parsed.find(o => o.id === id);
     if (!('event' in t) || !b?.band || (b.timing as Record<string, unknown>).event !== t.event) fail(p, 'must name a band bound to the same shrink');
+  });
+  parsed.forEach((l, i) => {
+    if (l.inBox === undefined) return;
+    const p = `layers[${i}].inBox`, id = str(l.inBox, p), b = parsed.find(o => o.id === id);
+    const kind = (x: Record<string, unknown>) => (x.content as { kind?: unknown }).kind;
+    if (!b || b === l || kind(b) !== 'box') fail(p, 'must name a box');
+    if (!(BOX_KINDS as readonly unknown[]).includes(kind(l))) fail(p, 'only text, an image or a QR code can be in a box');
+    if (l.band !== undefined || l.inBand !== undefined) fail(p, 'a layer in a band cannot be in a box');
+    if (b!.band !== undefined || b!.inBand !== undefined) fail(p, 'its box must not be a band or in one');
+    if (l.click !== undefined && kind(l) !== 'qr') fail(`layers[${i}].click`, 'the box takes the clicks of what is in it');
   });
   // A member scan comes from the ad's QR code: without one, nothing could ever be scanned.
   const events = c.events as { type?: unknown; qr?: unknown }[];
