@@ -97,12 +97,10 @@ export class Stage {
     this.container.style.setProperty('--u', `min(calc(100cqw / ${creative.frame.width}), calc(100cqh / ${creative.frame.height}))`);
     // What is in a band goes inside it (after the bands exist, whatever the array order); one whose band is not in this creative is not drawn.
     for (const layer of creative.layers) if (!layer.inBand && !layer.inBox) this.container.appendChild(this.renderLayer(layer));
+    // What is in a box goes inside it too, which clips it (with its radius) and shows, hides and moves it.
     for (const layer of creative.layers) {
-      if (layer.inBand && this.bands.has(layer.inBand)) this.els.get(layer.inBand)!.querySelector('.cuelay-inner')!.appendChild(this.renderLayer(layer));
-    }
-    // What is in a box goes inside it, which clips it (with its radius) and shows, hides and moves it.
-    for (const layer of creative.layers) {
-      if (layer.inBox && this.els.has(layer.inBox)) this.els.get(layer.inBox)!.querySelector('.cuelay-inner')!.appendChild(this.renderLayer(layer));
+      const host = layer.inBand && this.bands.has(layer.inBand) ? layer.inBand : layer.inBox && this.els.has(layer.inBox) ? layer.inBox : '';
+      if (host) this.els.get(host)!.querySelector('.cuelay-inner')!.appendChild(this.renderLayer(layer));
     }
     root.appendChild(this.container);
   }
