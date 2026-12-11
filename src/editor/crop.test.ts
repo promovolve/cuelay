@@ -34,10 +34,10 @@ describe('mountCrop', () => {
   const shown = { x: 100, y: 50, width: 200, height: 100 };
   let parent: HTMLElement;
   afterEach(() => parent.remove());
-  const open = (scale = 1) => {
+  const open = (scale = 1, at = shown, frame = { width: 640, height: 360 }) => {
     parent = document.createElement('div');
     document.body.append(parent);
-    return mountCrop(parent, { url: 'blob:x', shown, scale: () => scale });
+    return mountCrop(parent, { url: 'blob:x', shown: at, frame, scale: () => scale });
   };
   const fire = (target: Element, type: string, x: number, y: number) =>
     target.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true, pointerId: 1, button: 0 }));
@@ -71,6 +71,21 @@ describe('mountCrop', () => {
   it("Use whole resolves 'whole'", async () => { const r = open(); press('crop-whole'); expect(await r).toBe('whole'); });
   it('Cancel resolves null', async () => { const r = open(); press('crop-cancel'); expect(await r).toBeNull(); });
   it('Esc resolves null', async () => { const r = open(); key('Escape'); expect(await r).toBeNull(); });
+  it('Enter with focus on Cancel is Cancel, not Done', async () => {
+    const r = open();
+    q('[data-action="crop-cancel"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    press('crop-cancel');
+    expect(await r).toBeNull();
+  });
+  it('the buttons sit below the image when there is room', () => {
+    void open();
+    expect(q('.cuelay-crop-bar').style.top).toBe('150px');
+  });
+  it("the buttons sit inside the image's bottom edge when the image reaches the frame's bottom", () => {
+    void open(1, { x: 0, y: 0, width: 640, height: 360 });
+    const s = q('.cuelay-crop-bar').style;
+    expect([s.top, s.bottom]).toEqual(['', '0px']);
+  });
   it('Enter resolves the box', async () => { const r = open(); key('Enter'); expect(await r).toEqual(shown); });
   it('a press inside does not reach the parent', () => {
     void open();

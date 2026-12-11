@@ -56,7 +56,7 @@ const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const;
  * The image at `shown` on `parent` (the canvas frame, frame units) with a crop box to drag.
  * Resolves the box on Done or Enter, 'whole' on Use whole, null on Cancel or Esc; then removes itself.
  */
-export function mountCrop(parent: HTMLElement, o: { url: string; shown: Rect; scale: () => number }): Promise<Rect | 'whole' | null> {
+export function mountCrop(parent: HTMLElement, o: { url: string; shown: Rect; frame: { width: number; height: number }; scale: () => number; signal?: AbortSignal }): Promise<Rect | 'whole' | null> {
   const { shown } = o;
   const root = document.createElement('div');
   root.className = 'cuelay-crop';
@@ -72,17 +72,22 @@ export function mountCrop(parent: HTMLElement, o: { url: string; shown: Rect; sc
       resolve(v);
     };
     const onKey = (e: KeyboardEvent) => {
+      if ((e.target as Element | null)?.closest?.('button')) return; // the button's own click acts
       if (e.key === 'Enter') finish(box);
       else if (e.key === 'Escape') finish(null);
     };
     document.addEventListener('keydown', onKey);
+    o.signal?.addEventListener('abort', () => finish(null), { once: true });
 
+    // Below the image when the bar fits there, else inside the image's bottom edge: always in the frame.
+    const bottom = shown.y + shown.height;
+    const barAt = o.frame.height - bottom >= 36 / (o.scale() || 1) ? `top:${bottom}px` : `bottom:${o.frame.height - bottom}px`;
     const draw = () => render(html`
       <img src=${o.url} style=${px(shown)} draggable="false" alt="">
       <div class="cuelay-crop-box" style=${px(box)}>
         ${HANDLES.map(h => html`<i data-handle=${h}></i>`)}
       </div>
-      <div class="cuelay-crop-bar" style=${`left:${shown.x}px;top:${shown.y + shown.height}px`}>
+      <div class="cuelay-crop-bar" style=${`left:${shown.x}px;${barAt}`}>
         <button type="button" data-action="crop-done" @click=${() => finish(box)}>${w('Done')}</button>
         <button type="button" data-action="crop-whole" @click=${() => finish('whole')}>${w('Use whole')}</button>
         <button type="button" data-action="crop-cancel" @click=${() => finish(null)}>${w('Cancel')}</button>
