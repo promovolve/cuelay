@@ -894,3 +894,43 @@ test('setAd sets, clears and refuses', () => {
   expect('clickThrough' in (setAd(p, { clickThrough: '' }) as Project)).toBe(false);
   expect(setAd(p, { clickThrough: 'ftp://x' })).toEqual({ error: 'Click-through: must be an http(s) URL' });
 });
+
+describe('a card (a box holding layers)', () => {
+  /** box-1, and text-2 in it. */
+  function card(): Project {
+    let p = addLayer(emptyProject(), 'box').project;
+    p = addLayer(p, 'text').project;
+    return deepFreeze(updateLayer(p, 'text-2', l => ({ ...l, inBox: 'box-1' })));
+  }
+  const layer = (p: Project, id: string) => p.creative.layers.find(l => l.id === id)!;
+
+  test('moving a box moves its card; moving both moves each once', () => {
+    const p = card(), t = box(p, 'text-2');
+    expect(box(moveLayers(p, ['box-1'], 10, 0), 'text-2').x).toBe(t.x + 10);
+    expect(box(moveLayers(p, ['box-1', 'text-2'], 10, 0), 'text-2').x).toBe(t.x + 10);
+    expect(box(setBox(p, 'box-1', { x: box(p, 'box-1').x - 5 }), 'text-2').x).toBe(t.x - 5);
+  });
+
+  test("what is in a box takes its timing as soon as it changes", () => {
+    const q = setTiming(card(), 'box-1', { in: 2, out: 4 });
+    expect(layer(q, 'text-2').timing).toEqual({ in: 2, out: 4 });
+  });
+
+  test("deleting a box frees its contents with the card's timing", () => {
+    const p = setTiming(card(), 'box-1', { in: 2, out: 4 });
+    const q = deleteLayers(p, ['box-1']);
+    expect(ids(q)).toEqual(['text-2']);
+    expect('inBox' in layer(q, 'text-2')).toBe(false);
+    expect(layer(q, 'text-2').timing).toEqual({ in: 2, out: 4 });
+  });
+
+  test('duplicating a box copies it alone; a copy of what is in it stays in the card', () => {
+    const d = duplicateLayers(card(), ['box-1']);
+    expect(d.project.creative.layers.filter(l => l.inBox).map(l => [l.id, l.inBox])).toEqual([['text-2', 'box-1']]);
+    const e = duplicateLayers(card(), ['text-2']);
+    expect(e.project.creative.layers.filter(l => l.inBox).map(l => l.inBox)).toEqual(['box-1', 'box-1']);
+    const both = duplicateLayers(card(), ['box-1', 'text-2']);
+    const copyOfBox = both.ids.find(id => id.startsWith('box'))!;
+    expect(both.project.creative.layers.filter(l => l.inBox === copyOfBox)).toHaveLength(1);
+  });
+});

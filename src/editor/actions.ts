@@ -11,13 +11,15 @@ import { isHttpUrl } from '../protocol/messages';
 import type { Snapshot } from '../vast/snapshot';
 import { parseTag, TagError, type Tag } from '../vast/tag';
 import { w } from './words';
+import { syncBoxes } from '../creative/boxes';
 
 export const MIN_SIZE = 8;
 const DUPLICATE_OFFSET = 16;
 
-/** Every change to the layers comes through here: a squeezeback's bands stay under every other layer, whatever is added or moved later. */
+/** Every change to the layers comes through here: a squeezeback's bands stay under every other layer, whatever is
+ *  added or moved later, and every card stays whole (syncBoxes). */
 export const withLayers = (p: Project, layers: Layer[]): Project =>
-  ({ ...p, creative: { ...p.creative, layers: [...layers.filter(l => l.band), ...layers.filter(l => !l.band)] } });
+  ({ ...p, creative: { ...p.creative, layers: syncBoxes(p.creative.layers, [...layers.filter(l => l.band), ...layers.filter(l => !l.band)]) } });
 
 /** One past the highest number any of these ids ends with, so an id is never handed out twice. */
 export const nextNumber = (items: { id: string }[]): number =>
@@ -194,6 +196,8 @@ export function duplicateLayers(p: Project, ids: string[]): { project: Project; 
     made.push(id);
     copies.set(l.id, { ...l, id, name: w('{name} copy', { name: l.name }), box: { ...l.box, x: l.box.x + DUPLICATE_OFFSET, y: l.box.y + DUPLICATE_OFFSET } });
   }
+  // A copy of what is in a box goes in the box's copy when there is one, else in the same box.
+  for (const [id, c] of copies) if (c.inBox && copies.has(c.inBox)) copies.set(id, { ...c, inBox: copies.get(c.inBox)!.id });
   const whole = p.groups.filter(x => x.layers.every(l => copies.has(l)));
   const wholeOf = (id: string) => whole.find(x => x.layers.includes(id));
   const top = new Map(whole.map(x => [x, p.creative.layers.filter(l => x.layers.includes(l.id)).at(-1)!.id]));
