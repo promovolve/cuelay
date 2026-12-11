@@ -1,6 +1,8 @@
 // Cropping an image before it is stored: the box maths (frame units) and the pixel cut (browser only).
+import { html, render } from 'lit-html';
 import { MIN_SIZE } from './actions';
 import type { Rect } from './snap';
+import { w } from './words';
 
 export type CropHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'move';
 
@@ -46,4 +48,65 @@ export async function cutImage(file: File, px: Rect): Promise<File> {
   const blob = await canvas.convertToBlob({ type: file.type, quality: 0.92 });
   const base = file.name.replace(/\.[^.]*$/, '');
   return new File([blob], `${base}.${EXT[blob.type] ?? 'png'}`, { type: blob.type });
+}
+
+const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const;
+
+/**
+ * The image at `shown` on `parent` (the canvas frame, frame units) with a crop box to drag.
+ * Resolves the box on Done or Enter, 'whole' on Use whole, null on Cancel or Esc; then removes itself.
+ */
+export function mountCrop(parent: HTMLElement, o: { url: string; shown: Rect; scale: () => number }): Promise<Rect | 'whole' | null> {
+  const { shown } = o;
+  const root = document.createElement('div');
+  root.className = 'cuelay-crop';
+  parent.append(root);
+  let box = { ...shown };
+  let drag: { handle: CropHandle; x: number; y: number; start: Rect } | null = null;
+  const px = (r: Rect) => `left:${r.x}px;top:${r.y}px;width:${r.width}px;height:${r.height}px`;
+
+  return new Promise(resolve => {
+    const finish = (v: Rect | 'whole' | null) => {
+      document.removeEventListener('keydown', onKey);
+      root.remove();
+      resolve(v);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Enter') finish(box);
+      else if (e.key === 'Escape') finish(null);
+    };
+    document.addEventListener('keydown', onKey);
+
+    const draw = () => render(html`
+      <img src=${o.url} style=${px(shown)} draggable="false" alt="">
+      <div class="cuelay-crop-box" style=${px(box)}>
+        ${HANDLES.map(h => html`<i data-handle=${h}></i>`)}
+      </div>
+      <div class="cuelay-crop-bar" style=${`left:${shown.x}px;top:${shown.y + shown.height}px`}>
+        <button type="button" data-action="crop-done" @click=${() => finish(box)}>${w('Done')}</button>
+        <button type="button" data-action="crop-whole" @click=${() => finish('whole')}>${w('Use whole')}</button>
+        <button type="button" data-action="crop-cancel" @click=${() => finish(null)}>${w('Cancel')}</button>
+      </div>`, root);
+    draw();
+
+    root.addEventListener('pointerdown', e => {
+      e.stopPropagation();
+      const t = e.target as HTMLElement;
+      if (t.closest('button')) return;
+      const h = t.closest<HTMLElement>('[data-handle]')?.dataset.handle as CropHandle | undefined;
+      if (!h && !t.closest('.cuelay-crop-box')) return;
+      drag = { handle: h ?? 'move', x: e.clientX, y: e.clientY, start: box };
+      try { root.setPointerCapture(e.pointerId); } catch { /* synthetic pointers can't be captured */ }
+      e.preventDefault();
+    });
+    root.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const k = o.scale() || 1;
+      box = resizeCrop(drag.start, drag.handle, (e.clientX - drag.x) / k, (e.clientY - drag.y) / k, shown);
+      draw();
+    });
+    const end = () => { drag = null; };
+    root.addEventListener('pointerup', end);
+    root.addEventListener('pointercancel', end);
+  });
 }
