@@ -379,7 +379,8 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         }}><span>${w('Opens a page when clicked')}</span></label>`}
       ${l.click === undefined ? nothing : html`
         <label class="field stack"><span>${w('URL')}</span>
-          <input type="url" data-field="click-url" placeholder=${w('Empty: uses the click-through')} .value=${live(l.click?.url ?? '')} @change=${clickUrl}></label>`}`)}
+          <input type="url" data-field="click-url" placeholder=${w('Empty: uses the click-through')} .value=${live(l.click?.url ?? '')} @change=${clickUrl}></label>
+        ${(() => { const tag = tagInView(p, ui), over = tag?.click ?? p.click; return over ? html`<p class="props-hint" data-field="click-from-ad">${w('Taps go to the click URL in {where}: {url}', { where: tag?.click ? tag.name : w('Ad settings'), url: over })}</p>` : nothing; })()}`}`)}
     <section class="props"><button data-action="delete-layer" @click=${() => on.commit(q => deleteLayers(q, [l.id]))}>${w('Delete')}</button></section>
     ${adSettings(p, on)}`;
 }
@@ -415,7 +416,7 @@ function qrNote(p: Project, l: Layer, ui: Ui): TemplateResult {
   const tag = tagInView(p, ui);
   const ct = tag ? tagClickThrough(tag) : p.clickThrough;
   const qr = tag?.qr ?? p.qr;
-  const r = qrFor(qrClickUrl(l, ct, qr));
+  const r = qrFor(qrClickUrl(l, ct, { qr }));
   const px = 'modules' in r ? Math.min(l.box.width, l.box.height) / (r.modules.length + 8) : 0;
   const small = px / Math.min(p.creative.frame.width, p.creative.frame.height) < QR_MIN_MODULE;
   return html`

@@ -76,6 +76,16 @@ test('the QR URL: committed, refused with the reason, cleared', () => {
   expect('qr' in tag()).toBe(false);
 });
 
+test('the click URL: committed, refused with the reason, cleared', () => {
+  mount();
+  change('tag-layer-click', 'http://x.example/');
+  expect(field('tag-layer-click').closest('label')!.dataset.error).toBe('must be https (http only for localhost)');
+  change('tag-layer-click', 'https://x.example/tap');
+  expect(tag().click).toBe('https://x.example/tap');
+  change('tag-layer-click', '');
+  expect('click' in tag()).toBe(false);
+});
+
 test('tag fields commit, and refuse with the reason, on the field', () => {
   mount();
   /** The reason shown under the field, as the properties' fields show theirs. */

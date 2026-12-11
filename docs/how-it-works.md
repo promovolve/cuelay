@@ -75,7 +75,7 @@ A font file is named by a checksum of its bytes, so a CDN that cached an older s
 - Every measurement URL of the snapshot, verbatim: Impression (plus the tag's extra ones), Error, ViewableImpression, AdVerifications, TrackingEvents, ClickTracking.
 - The agency's `<MediaFile>`s, unchanged: the video still comes from the agency.
 - One `<InteractiveCreativeFile apiFramework="SIMID">` pointing at `<Base URL>overlay.html`; `variableDuration="true"` when the creative can extend the ad.
-- `<AdParameters>`: JSON with the skip offset, the tag's text variables, its answer link and its QR URL, e.g. `{"skipOffset":5,"vars":{"price":"¥980"},"qr":"https://shop.example/scan"}`. A QR code shows `qr` first, then its layer's own URL, then the `ClickThrough`; ad ops can change `qr` in the tag without Cuelay.
+- `<AdParameters>`: JSON with the skip offset, the tag's text variables, its answer link and its QR URL, e.g. `{"skipOffset":5,"vars":{"price":"¥980"},"qr":"https://shop.example/scan"}`. A QR code shows `qr` first, then its layer's own URL, then the `ClickThrough`; any other clickable layer opens `click` first, the same way. Ad ops can change either in the tag without Cuelay.
 - The click-through (the tag's own, else the snapshot's), and the skip offset as `skipoffset`.
 
 Before writing anything, export checks the Base URL (https, ending in `/`), the tag ids, every URL, and that each QR layer has a URL short enough to encode.

@@ -84,6 +84,10 @@ describe('parseTag', () => {
     expect(() => parseTag(changed(o => { o.qr = 'http://shop.example/'; }), 't')).toThrow('t.qr: must be https (http only for localhost)');
     expect(() => parseTag(changed(o => { o.qr = 3; }), 't')).toThrow('t.qr: must be a string');
   });
+  test('a click URL is kept when the ad can load it, refused with the reason otherwise', () => {
+    expect(parseTag(changed(o => { o.click = 'https://shop.example/tap'; }), 't').click).toBe('https://shop.example/tap');
+    expect(() => parseTag(changed(o => { o.click = 'http://shop.example/'; }), 't')).toThrow('t.click: must be https (http only for localhost)');
+  });
   test('an agency click-through may start with a macro', () => {
     for (const u of ['[CLICK]https://brand.example/a', '%%CLICK_URL_UNESC%%https://brand.example/a', 'HTTPS://brand.example/a'])
       expect(parseTag(changed(o => { o.snapshot.linear.clickThrough = u; }), 't').snapshot.linear.clickThrough).toBe(u);

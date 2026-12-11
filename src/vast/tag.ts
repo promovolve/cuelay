@@ -21,6 +21,8 @@ export type Tag = {
   answers?: string;
   /** Where the ad's QR codes go in this tag (over the ad's): written into its AdParameters as `qr`. */
   qr?: string;
+  /** Where the ad's other clickable layers go in this tag (over the ad's): written into its AdParameters as `click`. */
+  click?: string;
 };
 
 /** The click-through a tag's VAST carries: the designer's override, else the agency's. */
@@ -97,7 +99,7 @@ export function parseTag(v: unknown, path: string): Tag {
   optional(t, 'clickThrough', (x, p) => { if (!/^https?:\/\//i.test(str(x, p))) fail(p, 'must be an http(s) URL'); }, path);
   list(t.extraImpressions, `${path}.extraImpressions`, url);
   optional(t, 'answers', (x, p) => { const why = answerLinkProblem(str(x, p)); if (why) fail(p, why); }, path);
-  optional(t, 'qr', (x, p) => { const why = urlProblem(str(x, p)); if (why) fail(p, why); }, path);
+  for (const k of ['qr', 'click']) optional(t, k, (x, p) => { const why = urlProblem(str(x, p)); if (why) fail(p, why); }, path);
   optional(t, 'variables', (x, p) => {
     for (const [k, val] of Object.entries(obj(x, p))) {
       if (!NAME.test(k)) fail(p, `"${k}" is not a variable name`);

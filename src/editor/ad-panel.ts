@@ -51,6 +51,11 @@ function adFields(p: Project, on: PanelEvents): TemplateResult {
           <input type="url" data-field="ad-qr" spellcheck="false" placeholder=${w('Empty: each code uses its own URL, else the click-through')}
             .value=${live(p.qr ?? '')} @change=${(e: Event) => set(e, { qr: text(e) }, p.qr ?? '')}></label>
         <p class="props-hint" data-field="ad-qr-hint">${w("Where every QR code goes, over each code's own URL. Export writes it into the tag's AdParameters, where ad ops can change it.")}</p>` : nothing}
+        ${p.creative.layers.some(l => l.click && l.content.kind !== 'qr') || p.click ? html`
+        <label class="field stack"><span>${w('Click URL')}</span>
+          <input type="url" data-field="ad-layer-click" spellcheck="false" placeholder=${w("Empty: each layer uses its own URL, else the click-through")}
+            .value=${live(p.click ?? '')} @change=${(e: Event) => set(e, { click: text(e) }, p.click ?? '')}></label>
+        <p class="props-hint">${w("Where every clickable layer goes (not QR codes), over each one's own URL. Export writes it into the tag's AdParameters.")}</p>` : nothing}
         ${section(w('Text variables'), html`<label class="field stack">
           <small class="props-hint">${w('One per line, as name = value; a name in braces in a text shows its value')}</small>
           <textarea data-field="ad-variables" rows="3" spellcheck="false" placeholder=${w('e.g. price = ¥980')} aria-label=${w('Text variables')}

@@ -109,6 +109,11 @@ describe('QR layers', () => {
     i.ad = { qr: 'http://x.example/' };
     expect(() => exportBundle(i, 'js')).toThrow(new ExportError('qr: must be https (http only for localhost)'));
   });
+  test("a click URL the ad can't load is refused", () => {
+    const i = withQr({ url: 'https://x.example/' });
+    i.ad = { click: 'http://x.example/' };
+    expect(() => exportBundle(i, 'js')).toThrow(new ExportError('click: must be https (http only for localhost)'));
+  });
   test('a URL too long for a code is refused', () => {
     const i = withQr({ url: `https://x.example/${'a'.repeat(2400)}` });
     expect(() => exportBundle(i, 'js')).toThrow(new ExportError('tags[0] "Spring – Osaka": QR "Offer code" URL is too long for a QR code'));

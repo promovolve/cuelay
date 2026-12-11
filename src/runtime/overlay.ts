@@ -52,7 +52,7 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void; scanned()
   // no-store: a replay's identical answer must reach the server, not a cached pixel.
   const send = opts.send ?? ((url: string) => fetch(url, { mode: 'no-cors', credentials: 'omit', keepalive: true, cache: 'no-store' }));
   let answerLink: string | undefined;
-  let qrUrl: string | undefined; // AdParameters' qr
+  let urls: { qr?: string; click?: string } = {}; // AdParameters' qr and click
   /** A link the tag carries that the ad can't use is said once, in the player's log: else it looks like no answers. */
   const ignored = (adParameters: string) => {
     let raw: unknown;
@@ -93,7 +93,7 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void; scanned()
   };
 
   const click = (layer: Layer, e: MouseEvent) => {
-    const url = clickUrl(layer, init?.creativeData.clickThruUrl, qrUrl);
+    const url = clickUrl(layer, init?.creativeData.clickThruUrl, urls);
     const nav = session.env?.environmentData.navigationSupport;
     if (!url || !nav || nav === 'notSupported') return;
     if (nav === 'adHandles') openWindow(url); // synchronously, inside the viewer's gesture
@@ -133,7 +133,7 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void; scanned()
     init: args => {
       const params = parseAdParameters(args.creativeData.adParameters);
       answerLink = params.answers;
-      qrUrl = params.qr;
+      urls = { qr: params.qr, click: params.click };
       if (!answerLink) ignored(args.creativeData.adParameters);
       // The player's shape and whether it can open links, once, at start: what is for another is dropped for the whole ad.
       const c = forPlayer(fillVariables(parseCreative(opts.read()), params.vars ?? {}), {
@@ -142,7 +142,7 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void; scanned()
       });
       creative = c;
       init = args;
-      stage = new Stage(c, opts.root, { click, answer, log: line => session.log(line) }, { clickThrough: args.creativeData.clickThruUrl, qr: params.qr });
+      stage = new Stage(c, opts.root, { click, answer, log: line => session.log(line) }, { clickThrough: args.creativeData.clickThruUrl, ...urls });
       const tr = new PlayerTrack(c.events, { session, clock, now, videoDuration: () => videoDuration ?? c.duration, onVideo: (id, s) => stage?.video(id, s) });
       track = tr;
       if (args.environmentData.skippableState === 'adHandles') {

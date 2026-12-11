@@ -1,3 +1,8 @@
+test('a click URL is kept when the ad can load it, dropped otherwise', () => {
+  expect(parseAdParameters('{"click":"https://shop.example/tap"}')).toEqual({ click: 'https://shop.example/tap' });
+  expect(parseAdParameters('{"click":"javascript:alert(1)"}')).toEqual({});
+});
+
 test('a QR URL is kept when the ad can load it, dropped otherwise', () => {
   expect(parseAdParameters('{"qr":"https://shop.example/scan"}')).toEqual({ qr: 'https://shop.example/scan' });
   expect(parseAdParameters('{"qr":"http://shop.example/scan"}')).toEqual({});

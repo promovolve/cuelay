@@ -9,4 +9,5 @@ test('a tag overrides the ad', () => {
   expect(tagAdParameters(tag, ad)).toMatchObject({ vars: { price: '¥1,080', shop: 'A' }, answers: ad.answers });
   expect(adParameters({})).toEqual({});
   expect(adParameters({ qr: 'https://ad.example/' })).toEqual({ qr: 'https://ad.example/' });
+  expect(adParameters({ click: 'https://ad.example/' })).toEqual({ click: 'https://ad.example/' });
 });

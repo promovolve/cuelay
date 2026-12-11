@@ -40,8 +40,10 @@ export type Project = {
   clickThrough?: string; variables?: Record<string, string>; answers?: string;
   /** Where the ad's QR codes go (a tag's own wins): over each QR layer's URL. */
   qr?: string;
+  /** Where the ad's other clickable layers go (a tag's own wins): over each one's URL. */
+  click?: string;
 };
-export type AdSettings = Pick<Project, 'clickThrough' | 'variables' | 'answers' | 'qr'>;
+export type AdSettings = Pick<Project, 'clickThrough' | 'variables' | 'answers' | 'qr' | 'click'>;
 
 /** The message is `<path>: <problem>`. */
 export class ProjectError extends Error {}
@@ -190,7 +192,7 @@ export function parseProject(text: string): Project {
   const locked = layerList(p.locked, 'locked', creative);
   if (p.clickThrough !== undefined) out.clickThrough = isHttpUrl(p.clickThrough) ? p.clickThrough : fail('clickThrough', 'must be an http(s) URL');
   if (p.answers !== undefined) out.answers = answerLinkProblem(str(p.answers, 'answers')) ? fail('answers', answerLinkProblem(p.answers as string)!) : (p.answers as string);
-  if (p.qr !== undefined) out.qr = urlProblem(str(p.qr, 'qr')) ? fail('qr', urlProblem(p.qr as string)!) : (p.qr as string);
+  for (const k of ['qr', 'click'] as const) if (p[k] !== undefined) out[k] = urlProblem(str(p[k], k)) ? fail(k, urlProblem(p[k] as string)!) : (p[k] as string);
   if (p.variables !== undefined) {
     const vars: Record<string, string> = {};
     for (const [k, val] of Object.entries(obj(p.variables, 'variables'))) {

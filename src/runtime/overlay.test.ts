@@ -170,6 +170,11 @@ describe('click', () => {
     expect(b.clicks).toEqual([expect.objectContaining({ url: 'https://layer.example/' })]);
   });
 
+  test("AdParameters' click wins on any other clickable layer", async () => {
+    const r = await clickAt(clickable('https://layer.example/'), 'playerHandles', 'https://brand.example/', '{"click":"https://shop.example/tap"}');
+    expect(r.clicks).toEqual([expect.objectContaining({ url: 'https://shop.example/tap' })]);
+  });
+
   test("a layer's own url wins", async () => {
     const r = await clickAt(clickable('https://layer.example/'), 'playerHandles', 'https://vast.example/');
     expect(r.clicks).toEqual([expect.objectContaining({ url: 'https://layer.example/' })]);
