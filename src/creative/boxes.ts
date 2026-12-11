@@ -6,7 +6,7 @@ export const contentsOf = (layers: Layer[], id: string): Layer[] => layers.filte
 
 /**
  * `after` with every card made whole again, `before` being the layers the edit started from: a layer whose box is
- * gone goes free; what is in a box takes its timing, entrance, exit and transition, moves when only the box moved,
+ * gone goes free, for the shape and placement its box was for; what is in a box takes its timing, entrance, exit and transition, moves when only the box moved,
  * and comes right after it. With nothing in a box, `after` itself.
  */
 export function syncBoxes(before: Layer[], after: Layer[]): Layer[] {
@@ -15,7 +15,11 @@ export function syncBoxes(before: Layer[], after: Layer[]): Layer[] {
   const synced = after.map(l => {
     if (l.inBox === undefined) return l;
     const b = now.get(l.inBox);
-    if (b?.content.kind !== 'box') { const { inBox: _, ...free } = l; return free; }
+    if (b?.content.kind !== 'box') {
+      // Free, and still only where its card showed (a box bound to an event has no shape or placement of its own to hand on).
+      const { inBox: _, ...free } = l, { orientation, placement } = was.get(l.inBox) ?? {};
+      return { ...free, ...(orientation && { orientation }), ...(placement && { placement }) };
+    }
     const ob = was.get(b.id)?.box, ol = was.get(l.id)?.box;
     const onlyBoxMoved = ob && ol && (ob.x !== b.box.x || ob.y !== b.box.y) && ol.x === l.box.x && ol.y === l.box.y;
     const box = onlyBoxMoved ? { ...l.box, x: l.box.x + b.box.x - ob.x, y: l.box.y + b.box.y - ob.y } : l.box;

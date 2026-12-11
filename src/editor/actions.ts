@@ -229,37 +229,42 @@ export function duplicateLayers(p: Project, ids: string[]): { project: Project; 
   return { project: { ...withLayers(p, layers), groups }, ids: made };
 }
 
-/** Swaps the block holding layer `id` (its group's layers, or the layer alone) with the block above or below. */
-export function moveBlock(p: Project, id: string, to: 'up' | 'down'): Project {
+/** Swaps the block holding layer `id` (its group's layers, or the layer alone, a box with what is in it) with the block
+ *  above or below. `inside` a group, its members are the blocks, and none leaves it. */
+export function moveBlock(p: Project, id: string, to: 'up' | 'down', inside?: Group): Project {
   const blocks: Layer[][] = [];
   let open: Group | undefined; // the group of the block being filled
   for (const l of p.creative.layers) {
     const g = p.groups.find(x => x.layers.includes(l.id));
-    if ((g && g === open) || l.inBox) blocks[blocks.length - 1].push(l); // what is in a box steps with it
+    if ((g && g === open && g !== inside) || l.inBox) blocks[blocks.length - 1].push(l); // what is in a box steps with it
     else blocks.push([l]);
     open = g;
   }
   const from = blocks.findIndex(b => b.some(l => l.id === id));
   const target = from + (to === 'up' ? 1 : -1);
-  if (from < 0 || target < 0 || target >= blocks.length) return p;
+  if (from < 0 || target < 0 || target >= blocks.length || (inside && !inside.layers.includes(blocks[target][0].id))) return p;
   [blocks[from], blocks[target]] = [blocks[target], blocks[from]];
   return withLayers(p, blocks.flat());
 }
 
 /**
  * Layers are bottom-to-top: `up` is towards the viewer. A grouped layer moves only inside its group;
- * any other layer steps over a whole group at once.
+ * any other layer steps over a whole group at once. A box steps with what is in it; what is in a box
+ * moves only among the box's other contents (the spec: a content row reorders only within its run).
  */
 export function reorder(p: Project, id: string, to: 'up' | 'down' | 'top' | 'bottom'): Project {
   const layers = p.creative.layers;
   const from = layers.findIndex(l => l.id === id);
   if (from < 0) return p;
   const group = p.groups.find(g => g.layers.includes(id));
-  if (!group && (to === 'up' || to === 'down')) return moveBlock(p, id, to);
+  if (to === 'up' || to === 'down') {
+    const box = layers[from].inBox, next = from + (to === 'up' ? 1 : -1);
+    if (!box) return moveBlock(p, id, to, group);
+    if (layers[next]?.inBox !== box) return p; // the card's edge
+    return withLayers(p, layers.map((l, i) => (i === from ? layers[next] : i === next ? layers[from] : l)));
+  }
   const members = layers.flatMap((l, i) => (!group || group.layers.includes(l.id) ? [i] : []));
-  const low = members[0];
-  const high = members[members.length - 1];
-  const target = { up: Math.min(from + 1, high), down: Math.max(from - 1, low), top: high, bottom: low }[to];
+  const target = to === 'top' ? members[members.length - 1] : members[0];
   if (target === from) return p;
   const rest = layers.filter(l => l.id !== id);
   return withLayers(p, [...rest.slice(0, target), layers[from], ...rest.slice(target)]);

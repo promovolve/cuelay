@@ -810,7 +810,21 @@ describe('a layer in a box', () => {
     const p = updateLayer(updateLayer(two(), 'text-2', l => ({ ...l, click: { url: 'https://t.example/' } })), 'box-1', l => ({ ...l, click: { url: 'https://b.example/' } }));
     mount(p, ['text-2']);
     change('timing', 'box:box-1');
-    expect(field('link-dropped').textContent).toMatch(/https:\/\/t\.example\//);
+    expect(layer('text-2').inBox).toBe('box-1');
+    expect(refused).toEqual(['Its link (https://t.example/) was dropped: Box 1 already opens a page.']); // after the commit: in the banner
+  });
+
+  test("a hidden or locked box's content rows show as hidden and locked, and their toggles say whose it is", () => {
+    mount({ ...updateLayer(two(), 'text-2', l => ({ ...l, inBox: 'box-1' })), hidden: ['box-1'], locked: ['box-1'] });
+    const btn = (action: string) => row('text-2').querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!;
+    expect([row('text-2').hasAttribute('data-hidden'), row('text-2').hasAttribute('data-locked')]).toEqual([true, true]);
+    expect([btn('hide').getAttribute('aria-pressed'), btn('hide').disabled, btn('hide').title]).toEqual(['true', true, 'Hidden with Box 1']);
+    expect([btn('lock').disabled, btn('lock').title]).toEqual([true, 'Locked with Box 1']);
+    btn('hide').click();
+    btn('lock').click();
+    expect([store.state.hidden, store.state.locked, store.version]).toEqual([['box-1'], ['box-1'], 0]);
+    act('box-1', 'hide'); // shown again: the content's own toggle is its own
+    expect([row('text-2').hasAttribute('data-hidden'), btn('hide').disabled, btn('hide').getAttribute('aria-label')]).toEqual([false, false, 'Hide Text 1']);
   });
 });
 

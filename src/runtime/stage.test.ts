@@ -528,6 +528,30 @@ describe('a card', () => {
     expect([el('b').dataset.phase, el('t').dataset.phase]).toEqual(['after', 'on']);
   });
 
+  test('a QR code in a box is clickable only while its box is on', () => {
+    const clicked: string[] = [];
+    const s = new Stage(fixture({ layers: [b, q] }), root, { click: l => clicked.push(l.id) });
+    s.update(0.5, never);
+    el('q').click(); // before the card
+    s.update(6, never);
+    el('q').click(); // while it leaves
+    expect(clicked).toEqual([]);
+    s.update(2, never);
+    el('q').click();
+    expect(clicked).toEqual(['q']);
+  });
+
+  test('contents are pinned as their box is: they stretch with one pinned to scale or both', () => {
+    const rel = { ...t.box, x: 20, y: 10 };
+    new Stage(fixture({ layers: [{ ...b, box: { ...b.box, h: 'scale', v: 'both' } }, t] }), root);
+    const css = boxCss({ ...rel, h: 'scale', v: 'both' }, b.box); // 10% across a quarter of it; 10 from its top, 70 from its bottom
+    expect([el('t').style.left, el('t').style.width, el('t').style.top, el('t').style.bottom, el('t').style.height]).toEqual([css.left, css.width, css.top, css.bottom, '']);
+    root.innerHTML = '';
+    new Stage(fixture({ layers: [{ ...b, box: { ...b.box, h: 'end', v: 'center' } }, t] }), root); // a box that keeps its size: from its corner
+    const corner = boxCss(rel, b.box);
+    expect([el('t').style.left, el('t').style.width, el('t').style.top, el('t').style.height]).toEqual([corner.left, corner.width, corner.top, corner.height]);
+  });
+
   test('a QR code in a clickable box keeps its own click', () => {
     const clicked: string[] = [];
     const s = new Stage(fixture({ layers: [{ ...b, click: {} }, q] }), root, { click: l => clicked.push(l.id) });

@@ -491,6 +491,19 @@ describe('groups', () => {
     click('add-text'); click('add-box'); click('add-box');
   }
 
+  test('a link a box could not keep is said in the banner, after the change', () => {
+    mount();
+    click('add-box'); click('add-text'); // box-1, text-2 selected
+    app.store.commit(p => ({ ...p, creative: { ...p.creative, layers: p.creative.layers.map(l => ({ ...l, click: { url: `https://${l.id}.example/` } })) } }));
+    const shown = $<HTMLSelectElement>('[data-field="timing"]');
+    shown.value = 'box:box-1';
+    shown.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(layers().find(l => l.id === 'text-2')!.inBox).toBe('box-1');
+    expect($('[role="alert"]').textContent).toMatch(/Its link \(https:\/\/text-2\.example\/\) was dropped: Box 1 already opens a page\./);
+    app.store.undo();
+    expect(root.querySelector('[role="alert"]')).toBeNull(); // gone with the change it was about
+  });
+
   test('a Group the panel refuses is explained in the banner', () => {
     three();
     shiftClick(row('box-2'));

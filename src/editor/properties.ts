@@ -242,9 +242,6 @@ function eventPanel(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResult
     }}>${w('Delete')}</button></section>`;
 }
 
-/** A link putInBox could not keep, said under the layer's Shown until another layer's panel shows. */
-let dropped: { layer: string; url: string } | undefined;
-
 function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
   const set = (f: (l: Layer) => Layer): void => on.commit(q => updateLayer(q, l.id, f));
   const box = (b: Partial<Box>): void => on.commit(q => setBox(q, l.id, b));
@@ -260,8 +257,6 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
   const { timing: t, content: c, style: s } = l;
   const inBand = l.inBand ? p.creative.layers.find(x => x.id === l.inBand) : undefined;
   const inBox = l.inBox ? p.creative.layers.find(x => x.id === l.inBox) : undefined;
-  const lost = dropped?.layer === l.id && inBox ? dropped.url : undefined;
-  if (dropped && dropped.layer !== l.id) dropped = undefined; // said once, for the layer it happened to
   const placer = l.band && 'event' in t ? p.creative.events.find(e => e.id === t.event) : undefined;
 
   const clickUrl = (e: Event): void => {
@@ -356,8 +351,10 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
             if ('error' in r) return r.error;
             const clash = scanClash(r.project);
             if (clash) return clash;
-            dropped = r.dropped ? { layer: l.id, url: r.dropped } : undefined;
-            return on.commit(() => r.project);
+            on.commit(() => r.project);
+            // After the commit (a change clears the banner): said once, and gone with the next change or an undo.
+            if (r.dropped) on.refuse?.(w('Its link ({url}) was dropped: {box} already opens a page.', { url: r.dropped, box: p.creative.layers.find(x => x.id === v.slice(4))!.name }));
+            return;
           }
           const q = v.startsWith('band:') ? placeInBand(p, l.id, v.slice(5)) : bindLayer(p, l.id, v || null);
           const clash = scanClash(q); // a QR code with a member scan, now in a shape another scan's QR shows in
@@ -366,7 +363,6 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         })}
       ${inBand ? html`<p class="props-hint">${w('Shown with {band}: revealed and clipped with it', { band: inBand.name })}</p>` : nothing}
       ${inBox ? html`<p class="props-hint" data-field="in-box">${w('Shown with {box}: moves and is clipped with it', { box: inBox.name })}</p>` : nothing}
-      ${lost ? html`<p class="note" data-field="link-dropped">${w('Its link ({url}) was dropped: {box} already opens a page.', { url: lost, box: inBox!.name })}</p>` : nothing}
       ${'event' in t || inBox ? nothing : html`
         <div class="pair">
           ${number('in', w('Start'), Math.round(t.in * 10) / 10, { min: 0, step: 0.1 }, n => (n >= t.out ? w('Start must be before End') : set(x => ({ ...x, timing: { in: n, out: t.out } }))))}

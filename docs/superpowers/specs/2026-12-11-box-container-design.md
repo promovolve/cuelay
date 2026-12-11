@@ -69,7 +69,8 @@ The owner picked A.
   drawn inside their band. One whose box is not in this creative (dropped for the player's shape or placement) is
   not drawn.
 - A content layer's position: its frame box minus the box's frame corner, in design units (`--u`), so it moves with
-  the box at every player size. Its own pins are ignored.
+  the box at every player size. Its own pins are ignored. On an axis where the box stretches (pinned `scale` or
+  `both`), the content is pinned the same way inside the box, so the card stretches as one. *(Amended 2026-12-11.)*
 - The box clips what is in it (`overflow: hidden`, keeping the box's corner radius).
 - A content layer's phase is always `on`: the box's phase (and its entrance and exit) shows and hides it, since it
   is inside the box's element.

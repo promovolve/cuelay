@@ -162,6 +162,25 @@ describe('cards and groups', () => {
     if ('error' in r) throw new Error(r.error);
     expect(r.project.groups[0].layers.sort()).toEqual(['b', 'c', 'd']);
   });
+  test('a drop on a content row lands beside the card, where it is seen to; a content restacks among its siblings', () => {
+    /** a, box b holding c and d, e: the rows, top first, are e, b, d, c, a. */
+    const two = (groups: Group[] = []): Project => {
+      const p = withCard();
+      const c = p.creative.layers.find(l => l.id === 'c')!;
+      return deepFreeze({ ...p, creative: { ...p.creative, layers: [...p.creative.layers.slice(0, 3), { ...c, id: 'd', name: 'd' }, { ...p.creative.layers[3], id: 'e', name: 'e' }] }, groups });
+    };
+    const p = two();
+    expect(order(moveRow(p, { layer: 'e' }, { layer: 'c' }, 'below'))).toBe('a e b c d'); // under the card's last row: under the card
+    expect(order(moveRow(p, { layer: 'a' }, { layer: 'd' }, 'above'))).toBe('b c d a e'); // anywhere else on it: over the card
+    expect(order(moveRow(p, { layer: 'a' }, { layer: 'c' }, 'above'))).toBe('b c d a e');
+    expect(order(moveRow(p, { layer: 'd' }, { layer: 'c' }, 'below'))).toBe('a b d c e'); // a sibling: inside the card
+    expect(moveRow(p, { layer: 'c' }, { layer: 'e' }, 'above')).toBe(p); // never out of its card
+    expect(moveRow(p, { layer: 'd' }, { layer: 'b' }, 'above')).toBe(p);
+    expect(order(moveRow(p, { layer: 'c' }, { layer: 'b' }, 'below'))).toBe('a b d c e'); // under its box's row: the top of the card
+    expect(moveRow(p, { layer: 'd' }, { layer: 'b' }, 'below')).toBe(p); // there already
+    const g = moveRow(two([{ id: 'g', name: 'G', layers: ['b', 'c', 'd'] }]), { layer: 'e' }, { layer: 'c' }, 'below');
+    expect([order(g), [...g.groups[0].layers].sort().join(' ')]).toEqual(['a e b c d', 'b c d e']); // and into the card's group
+  });
   test('what is in a box cannot be grouped apart from it', () => {
     expect(groupLayers(withCard(), ['c', 'd'])).toHaveProperty('error');
   });

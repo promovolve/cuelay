@@ -4,6 +4,7 @@
 // ponytail: the timeline has one bar per layer and none per group; add group rows there if designers
 // want to move a group in time.
 import { hasPlace } from '../creative/bands';
+import { contentsOf } from '../creative/boxes';
 import type { Layer } from '../creative/creative';
 import type { Group, Project } from '../project/project';
 import { cardGroups, moveBlock, nextNumber, withLayers } from './actions';
@@ -67,10 +68,23 @@ export type Row = { layer: string } | { group: string };
  * Moves `source` to just above or below `target`, as the layers panel shows them (above = towards the viewer).
  * A group row moves its whole group and lands beside the target's group, never inside it. A layer row leaves
  * its group and joins the target layer's group, or the target group when dropped on the lower half of its row.
+ * A card stays whole: a drop on one of its content rows lands beside the card, and a content row only restacks in its card.
  * Returns `p` itself when nothing would change.
  */
 export function moveRow(p: Project, source: Row, target: Row, place: 'above' | 'below'): Project {
   const { layers } = p.creative;
+  const find = (r: Row) => ('layer' in r ? layers.find(l => l.id === r.layer) : undefined);
+  const from = find(source), onto = find(target);
+  if (from?.inBox) {
+    // What is in a box moves only among the box's contents: onto a sibling's row, or under its box's row (their top).
+    if (onto?.id === from.inBox && place === 'below') [target, place] = [{ layer: contentsOf(layers, from.inBox).at(-1)!.id }, 'above'];
+    else if (onto?.inBox !== from.inBox) return p;
+  } else if (onto?.inBox) {
+    // Onto a content row from outside the card: nothing goes in by a drag, so it lands beside the card, under it from
+    // below its last row (the card's rows are its box, then its contents top first), over it otherwise.
+    place = place === 'below' && contentsOf(layers, onto.inBox)[0] === onto ? 'below' : 'above';
+    target = { layer: onto.inBox };
+  }
   const ids = layers.map(l => l.id);
   const rowLayers = (r: Row): string[] =>
     'group' in r ? (p.groups.find(g => g.id === r.group)?.layers ?? []) : ids.includes(r.layer) ? [r.layer] : [];

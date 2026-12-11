@@ -40,3 +40,10 @@ test('contents come right after their box, in their order', () => {
   expect(syncBoxes([t, x, b, u], [t, x, b, u]).map(l => l.id)).toEqual(['x', 'b', 't', 'u']);
   expect(contentsOf([b, t, x, u], 'b').map(l => l.id)).toEqual(['t', 'u']);
 });
+
+test('a layer whose box is gone still shows only where its card did', () => {
+  const screen: Layer = { ...b, placement: 'screen', orientation: 'portrait' };
+  const out = syncBoxes([screen, t], [{ ...t, timing: b.timing }]);
+  expect(out[0]).toMatchObject({ placement: 'screen', orientation: 'portrait' });
+  expect('placement' in syncBoxes([b, t], [{ ...t, timing: b.timing }])[0]).toBe(false);
+});

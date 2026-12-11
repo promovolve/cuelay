@@ -1,6 +1,6 @@
 // The one renderer, shared by the overlay and (plan 4) the editor canvas. Knows nothing about SIMID.
 // Every creative string goes through textContent or a style property; nothing is parsed as HTML.
-import { FROM, offFrame, TO, type BandLayout, type BandPiece, type Creative, type Layer, type TextStyle } from '../creative/creative';
+import { FROM, offFrame, TO, type BandLayout, type BandPiece, type Creative, type Layer, type Pin, type TextStyle } from '../creative/creative';
 import { bandRect } from '../creative/bands';
 import { boxCss, u } from './layout';
 import { clickUrl, renderQrLayer } from './qr';
@@ -60,6 +60,9 @@ export type StageHandlers = {
 
 /** A fraction as a percentage number, without float dust (0.2 → 20, not 19.999999999999996). */
 const pct = (f: number): number => Math.round(f * 1e6) / 1e4;
+
+/** The pin of what is in a box, from its box's: only a box that stretches stretches what is in it. */
+const stretch = (p: Pin): Pin => (p === 'scale' || p === 'both' ? p : 'start');
 
 function applyText(el: HTMLElement, s: TextStyle): void {
   Object.assign(el.style, {
@@ -180,7 +183,8 @@ export class Stage {
     this.els.clear();
   }
 
-  private on(layer: Layer): boolean { return this.phases.get(layer.id) === 'on'; }
+  /** What is in a box is on while its box is. */
+  private on(layer: Layer): boolean { return this.phases.get(layer.inBox ?? layer.id) === 'on'; }
 
   private renderLayer(layer: Layer): HTMLElement {
     const outer = document.createElement('div');
@@ -201,8 +205,9 @@ export class Stage {
     const host = layer.inBand ? this.bands.get(layer.inBand) : undefined;
     const holder = layer.inBox ? this.creative.layers.find(l => l.id === layer.inBox) : undefined;
     if (band) this.bands.set(layer.id, band);
-    // In a box: from the box's corner, in design units, so it moves with the box at every player size.
-    else if (holder) Object.assign(outer.style, boxCss({ ...layer.box, x: layer.box.x - holder.box.x, y: layer.box.y - holder.box.y, h: 'start', v: 'start' }, holder.box));
+    // In a box: from the box's corner, in design units, so it moves with the box at every player size; where the box
+    // stretches (scale, both) it is pinned the same way, so the card stretches as one. Its own pins are ignored.
+    else if (holder) Object.assign(outer.style, boxCss({ ...layer.box, x: layer.box.x - holder.box.x, y: layer.box.y - holder.box.y, h: stretch(holder.box.h), v: stretch(holder.box.v) }, holder.box));
     else if (host) {
       // In a band: % of the band's final rect (a frame-px size), from the band's corner, so it moves with the band.
       const f = bandRect(host.piece, host.layout, host.shrink.corner, host.shrink.scale), fr = this.creative.frame;

@@ -21,7 +21,7 @@ export type PanelEvents = {
   amend?(f: (p: Project) => Project): void;
   /** Pick another image for an image layer (the app owns the file dialog and the assets). */
   replaceImage?(id: string): void;
-  /** Why a change was not made, for the banner. */
+  /** Why a change was not made, or what one that was made cost (a link a box could not keep), for the banner. */
   refuse?(message: string): void;
   /** Show the selected card's thank-you on the canvas, or its question again. */
   showThanks?(on: boolean): void;
@@ -146,14 +146,19 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
       name => on.commit(q => updateLayer(q, l.id, x => ({ ...x, name }))), html``,
       (q, dir) => (shrink ? q : reorder(q, l.id, dir)));
     const where = whereOf(p.creative, l);
-    const hidden = every.every(id => p.hidden?.includes(id));
-    const locked = every.every(id => p.locked?.includes(id));
+    // What is in a hidden or locked box is so with it (shippedCreative, the canvas): its row shows it, and its
+    // toggle, which could not undo it, says whose it is.
+    const holder = p.creative.layers.find(x => x.id === l.inBox);
+    const withBox = (list?: string[]) => (holder && list?.includes(holder.id) ? holder.name : undefined);
+    const hiddenWith = withBox(p.hidden), lockedWith = withBox(p.locked);
+    const hidden = !!hiddenWith || every.every(id => p.hidden?.includes(id));
+    const locked = !!lockedWith || every.every(id => p.locked?.includes(id));
     /** Each of the row's layers not already so, so they all end up the same. */
     const all = (f: (q: Project, id: string) => Project, now: (id: string) => boolean, on_: boolean) => (q: Project) =>
       every.filter(id => now(id) === on_).reduce(f, q);
     // Always there when on, so a hidden or locked layer can be told at a glance; on hover otherwise.
-    const toggle = (action: string, on_: boolean, aria: string, title: string, icon: TemplateResult, f: (q: Project) => Project) => html`
-      <button class="row-toggle" data-action=${action} aria-pressed=${String(on_)} aria-label=${aria} title=${title}
+    const toggle = (action: string, on_: boolean, aria: string, title: string, icon: TemplateResult, f: (q: Project) => Project, off = false) => html`
+      <button class="row-toggle" data-action=${action} aria-pressed=${String(on_)} aria-label=${aria} title=${title} ?disabled=${off}
         @click=${(e: Event) => { e.stopPropagation(); on.commit(f); }}>${icon}</button>`;
     return html`
       <li data-layer=${l.id} ?data-panels=${!!shrink} ?data-in-box=${!!l.inBox} class=${grouped ? 'in-group' : ''} role="option" aria-label=${name} tabindex="0" draggable=${shrink ? 'false' : 'true'}
@@ -161,10 +166,12 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
         ?data-other-shape=${!meets(where, viewer)}
         @click=${r.click} @dblclick=${rename} @keydown=${r.key}>${r.body}${shrink ? nothing : shapeBadge(where.orientation) /* a squeezeback is always landscape: the help says so */}${placeBadge(where.placement)}
         <span class="row-toggles">
-          ${toggle('hide', hidden, hidden ? w('Show {name}', { name }) : w('Hide {name}', { name }), hidden ? w('Hidden: not in the ad. Show') : w('Hide: leave it out of the ad'), hidden ? EYE_OFF : EYE,
-            all(toggleHidden, id => !!p.hidden?.includes(id), hidden))}
-          ${locked ? toggle('lock', true, w('Unlock {name}', { name }), w('Locked on the canvas. Unlock'), LOCK, // only to undo a lock a file came with
-            all(toggleLocked, id => !!p.locked?.includes(id), true)) : nothing}
+          ${hiddenWith ? toggle('hide', true, w('Hidden with {box}', { box: hiddenWith }), w('Hidden with {box}', { box: hiddenWith }), EYE_OFF, q => q, true)
+            : toggle('hide', hidden, hidden ? w('Show {name}', { name }) : w('Hide {name}', { name }), hidden ? w('Hidden: not in the ad. Show') : w('Hide: leave it out of the ad'), hidden ? EYE_OFF : EYE,
+              all(toggleHidden, id => !!p.hidden?.includes(id), hidden))}
+          ${lockedWith ? toggle('lock', true, w('Locked with {box}', { box: lockedWith }), w('Locked with {box}', { box: lockedWith }), LOCK, q => q, true)
+            : locked ? toggle('lock', true, w('Unlock {name}', { name }), w('Locked on the canvas. Unlock'), LOCK, // only to undo a lock a file came with
+              all(toggleLocked, id => !!p.locked?.includes(id), true)) : nothing}
         </span></li>`;
   };
 

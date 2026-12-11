@@ -1049,4 +1049,30 @@ describe('cards: review fixes', () => {
     const out = ok(putInBox(p, 'text-3', 'box-5'));
     expect(g(out)).toEqual([['box-1', 'text-2']]);
   });
+
+  test('deleting a box leaves its contents showing only where the card did', () => {
+    const q = deleteLayers(ok(setPlacement(card(), 'box-1', 'screen')), ['box-1']);
+    expect(layer(q, 'text-2').placement).toBe('screen');
+    reopens(q);
+    // bound to a portrait pause: the freed layer still follows the pause, with no shape of its own
+    const bound = deleteLayers(bindLayer(ok(addEvent(card(), 'pause', 4, 'portrait')), 'box-1', 'pause-1'), ['box-1']);
+    expect(layer(bound, 'text-2')).toMatchObject({ timing: { event: 'pause-1' } });
+    expect('orientation' in layer(bound, 'text-2')).toBe(false);
+    reopens(bound);
+  });
+
+  test('a card steps as one inside its group; a content restacks among its siblings', () => {
+    const p = ok(putInBox(addLayer(card(), 'text').project, 'text-4', 'box-1')); // box-1 [text-2 text-4] text-3
+    expect(ids(p)).toEqual(['box-1', 'text-2', 'text-4', 'text-3']);
+    const g = ok(groupLayers(p, ['box-1', 'text-3']));
+    expect(ids(reorder(g, 'box-1', 'up'))).toEqual(['text-3', 'box-1', 'text-2', 'text-4']);
+    expect(ids(reorder(g, 'text-3', 'down'))).toEqual(['text-3', 'box-1', 'text-2', 'text-4']);
+    expect(reorder(g, 'box-1', 'down')).toBe(g); // the group's edge
+    for (const q of [p, g]) { // a content, grouped or not: among its siblings, stopping at the card's edges
+      expect(ids(reorder(q, 'text-2', 'up'))).toEqual(['box-1', 'text-4', 'text-2', 'text-3']);
+      expect(ids(reorder(q, 'text-4', 'down'))).toEqual(['box-1', 'text-4', 'text-2', 'text-3']);
+      expect(reorder(q, 'text-4', 'up')).toBe(q);
+      expect(reorder(q, 'text-2', 'down')).toBe(q);
+    }
+  });
 });
