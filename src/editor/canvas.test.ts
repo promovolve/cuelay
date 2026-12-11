@@ -950,6 +950,15 @@ describe('cropping an image on the canvas', () => {
     down(30, 30); // box-1's spot
     expect(ui.selection).toEqual([]);
   });
+  test('a second crop is refused and leaves the open one alone', async () => {
+    mount();
+    const first = canvas.cropImage('blob:x', shown);
+    expect(await canvas.cropImage('blob:y', shown)).toBeNull();
+    expect(canvas.cropping()).toBe(true);
+    expect(host.querySelectorAll('.cuelay-crop').length).toBe(1);
+    host.querySelector<HTMLElement>('[data-action="crop-whole"]')!.click();
+    expect(await first).toBe('whole');
+  });
   test.each([[{ frame: 'small' as const }], [{ preview: true }]])('leaving Design cancels the crop (%j)', async away => {
     mount();
     const r = canvas.cropImage('blob:x', shown);

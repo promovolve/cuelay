@@ -597,6 +597,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     zoom,
     cropping: () => !!endCrop,
     cropImage(url, shown) {
+      if (endCrop) return Promise.resolve(null); // one crop at a time; the open one is left alone
       const size = store.state.creative.frame;
       const ctl = new AbortController();
       endCrop = () => ctl.abort();

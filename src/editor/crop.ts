@@ -42,10 +42,14 @@ const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', '
 /** The pixels `px` of `file` as a new file of the same type, so what was cut away is never stored. */
 export async function cutImage(file: File, px: Rect): Promise<File> {
   const bitmap = await createImageBitmap(file, px.x, px.y, px.width, px.height);
-  const canvas = new OffscreenCanvas(px.width, px.height);
-  canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
-  bitmap.close();
-  const blob = await canvas.convertToBlob({ type: file.type, quality: 0.92 });
+  let blob: Blob;
+  try {
+    const canvas = new OffscreenCanvas(px.width, px.height);
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
+    blob = await canvas.convertToBlob({ type: file.type, quality: 0.92 });
+  } finally {
+    bitmap.close();
+  }
   const base = file.name.replace(/\.[^.]*$/, '');
   return new File([blob], `${base}.${EXT[blob.type] ?? 'png'}`, { type: blob.type });
 }
