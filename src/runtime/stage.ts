@@ -26,7 +26,7 @@ const TRANSITION_S = 0.3; // a layer's enter and exit, unless it sets its own
 export const STAGE_CSS = [
   // ponytail: container units (the bands' content) need Chrome 105 / Safari 16; an older CTV browser squeezes the content to the band. Upgrade path: px from a ResizeObserver.
   '.cuelay-stage{position:absolute;inset:0;overflow:hidden;pointer-events:none;container-type:size}',
-  `${L}[data-band]{overflow:hidden}`,
+  `${L}[data-band],${L}[data-holds]{overflow:hidden}`,
   `${L}[data-band]>.cuelay-inner{position:absolute;width:auto;height:auto}`,
   `${L}{position:absolute;box-sizing:border-box;pointer-events:auto;transition:opacity var(--cuelay-t,.3s),transform var(--cuelay-t,.3s),visibility 0s}`,
   `${L}[data-click]{cursor:pointer}`,
@@ -141,8 +141,8 @@ export class Stage {
       // A band is on while the video is shrunk; whole again (or never granted) it is before the shrink, after otherwise.
       // One lasting to the video's end leaves its transition early: after the end there is no video to see its exit on.
       const toEnd = !('event' in layer.timing) && layer.exit !== 'none' && layer.timing.out >= this.creative.duration;
-      const phase = this.dismissed.has(layer.id) || (toEnd && t >= this.creative.duration - (layer.transition ?? TRANSITION_S)) ? 'after'
-        : layer.inBox ? 'on' // its box shows and hides it
+      const phase = layer.inBox ? 'on' // its box shows and hides it
+        : this.dismissed.has(layer.id) || (toEnd && t >= this.creative.duration - (layer.transition ?? TRANSITION_S)) ? 'after'
         : !b ? layerPhase(layer, t, eventPhase)
         : (this.scales.get(b.shrink.id) ?? 1) < 1 ? 'on'
         : eventPhase(b.shrink.id) === 'before' ? 'before' : 'after';
@@ -185,7 +185,9 @@ export class Stage {
   private renderLayer(layer: Layer): HTMLElement {
     const outer = document.createElement('div');
     outer.className = 'cuelay-layer';
-    Object.assign(outer.dataset, { layer: layer.id, enter: layer.enter, exit: layer.exit, phase: 'before' });
+    // What is in a box is always on, with no entrance or exit of its own: its box's are the card's.
+    const held = layer.inBox ? 'none' : '';
+    Object.assign(outer.dataset, { layer: layer.id, enter: held || layer.enter, exit: held || layer.exit, phase: held ? 'on' : 'before' });
     outer.style.setProperty('--cuelay-t', `${layer.transition ?? TRANSITION_S}s`);
     for (const [k, d] of [['f', layer.from ?? FROM], ['t', layer.to ?? TO]] as const) {
       outer.style.setProperty(`--cuelay-${k}x`, u(d.x));
@@ -206,7 +208,7 @@ export class Stage {
       const f = bandRect(host.piece, host.layout, host.shrink.corner, host.shrink.scale), fr = this.creative.frame;
       Object.assign(outer.style, boxCss({ ...layer.box, x: layer.box.x - f.x * fr.width, y: layer.box.y - f.y * fr.height }, { width: f.w * fr.width, height: f.h * fr.height }));
     } else Object.assign(outer.style, boxCss(layer.box, this.creative.frame));
-    this.phases.set(layer.id, 'before');
+    this.phases.set(layer.id, held ? 'on' : 'before');
     this.els.set(layer.id, outer);
     if ((layer.click && !layer.inBox) || layer.content.kind === 'qr') {
       outer.dataset.click = '';
@@ -227,6 +229,8 @@ export class Stage {
     const boxEl = band ? outer : inner;
     if (s.fill !== undefined) boxEl.style.background = s.fill;
     if (s.radius !== undefined) boxEl.style.borderRadius = u(s.radius);
+    // A box holding layers clips them on its outer (their containing block), with its radius.
+    if (this.creative.layers.some(l => l.inBox === layer.id)) { outer.dataset.holds = ''; outer.style.borderRadius = boxEl.style.borderRadius; }
     if (s.borderWidth !== undefined) boxEl.style.border = `${u(s.borderWidth)} solid ${s.borderColor ?? 'currentColor'}`;
     if (s.opacity !== undefined) boxEl.style.opacity = String(s.opacity);
     if (band) {

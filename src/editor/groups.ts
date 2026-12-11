@@ -6,7 +6,7 @@
 import { hasPlace } from '../creative/bands';
 import type { Layer } from '../creative/creative';
 import type { Group, Project } from '../project/project';
-import { moveBlock, nextNumber, withLayers } from './actions';
+import { cardGroups, moveBlock, nextNumber, withLayers } from './actions';
 import { w } from './words';
 
 export const groupOf = (p: Project, layerId: string): Group | undefined => p.groups.find(g => g.layers.includes(layerId));
@@ -105,9 +105,9 @@ export function moveRow(p: Project, source: Row, target: Row, place: 'above' | '
       return { ...g, layers: g.id === joins?.id ? [...kept, source.layer] : kept };
     })
     .filter(g => g.layers.length);
-  const key = (ls: typeof layers, gs: Group[]) => JSON.stringify([ls.map(l => l.id), gs.map(g => [g.id, [...g.layers].sort()])]);
-  if (key(next, groups) === key(layers, p.groups)) return p;
-  return { ...withLayers(p, next), groups };
+  const key = (q: Project) => JSON.stringify([q.creative.layers.map(l => l.id), q.groups.map(g => [g.id, [...g.layers].sort()])]);
+  const q = cardGroups({ ...withLayers(p, next), groups }); // a card's rows stay in its box's group
+  return key(q) === key(p) ? p : q;
 }
 
 /** Past the layer or the whole group next to it. */

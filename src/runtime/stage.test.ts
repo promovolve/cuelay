@@ -514,6 +514,20 @@ describe('a card', () => {
     expect(clicked).toEqual(['b']);
   });
 
+  test('a box holding layers clips them at its own edge, with its radius', () => {
+    new Stage(fixture({ layers: [b, t] }), root);
+    expect(el('b').hasAttribute('data-holds')).toBe(true);
+    expect(el('b').style.borderRadius).toBe(el('b').querySelector<HTMLElement>('.cuelay-inner')!.style.borderRadius);
+    expect(STAGE_CSS).toMatch(/\.cuelay-layer\[data-holds\][^{]*\{overflow:hidden\}/);
+  });
+
+  test('contents never run an entrance or exit of their own, even when the card lasts to the end', () => {
+    const s = new Stage(fixture({ layers: [{ ...b, timing: { in: 0, out: 30 } }, { ...t, enter: 'slide', exit: 'slide' }] }), root);
+    expect([el('t').dataset.phase, el('t').dataset.enter, el('t').dataset.exit]).toEqual(['on', 'none', 'none']);
+    s.update(29.9, never);
+    expect([el('b').dataset.phase, el('t').dataset.phase]).toEqual(['after', 'on']);
+  });
+
   test('a QR code in a clickable box keeps its own click', () => {
     const clicked: string[] = [];
     const s = new Stage(fixture({ layers: [{ ...b, click: {} }, q] }), root, { click: l => clicked.push(l.id) });
