@@ -15,6 +15,11 @@ describe('resizeCrop', () => {
   it("'nw' moves the top-left corner, clamped", () => {
     expect(resizeCrop(start, 'nw', -1000, -1000, bounds)).toEqual({ x: 100, y: 50, width: 70, height: 50 });
   });
+  it('an image smaller than MIN_SIZE keeps the box inside it', () => {
+    const tiny = { x: 10, y: 10, width: 5, height: 5 };
+    expect(resizeCrop(tiny, 'e', -100, 0, tiny)).toEqual(tiny);
+    expect(resizeCrop(tiny, 'nw', 100, 100, tiny)).toEqual(tiny);
+  });
   it('never under MIN_SIZE', () => {
     expect(resizeCrop(start, 'e', -1000, 0, bounds)).toMatchObject({ x: 120, width: 8 });
     expect(resizeCrop(start, 'n', 0, 1000, bounds)).toMatchObject({ y: 92, height: 8 });
@@ -76,6 +81,23 @@ describe('mountCrop', () => {
     q('[data-action="crop-cancel"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     press('crop-cancel');
     expect(await r).toBeNull();
+  });
+  it('Esc with focus on a button cancels', async () => {
+    const r = open();
+    q('[data-action="crop-whole"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(await r).toBeNull();
+  });
+  it('Enter in an input does not finish the crop', async () => {
+    const r = open();
+    const input = document.createElement('input');
+    document.body.append(input);
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    input.remove();
+    let done = false;
+    void r.then(() => { done = true; });
+    await new Promise(x => setTimeout(x, 0));
+    expect(done).toBe(false);
+    press('crop-cancel');
   });
   it('the buttons sit below the image when there is room', () => {
     void open();

@@ -200,6 +200,7 @@ test('open and new ask before discarding unsaved changes', async () => {
   expect(confirm).toHaveBeenCalledTimes(3);
 });
 
+const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
 describe('a file from elsewhere', () => {
   const verification = (vendor: string) => `<Verification vendor="${vendor}"><JavaScriptResource apiFramework="omid">https://verify.example/v.js</JavaScriptResource></Verification>`;
   /** Two layers and one tag: a measurement script, an impression on dsp.example, a click to brand.example. */
@@ -578,7 +579,6 @@ describe('groups', () => {
 
 describe('dropped files', () => {
   // A 1×1 transparent PNG, and a GIF's first bytes.
-  const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
   const png = (name = 'logo.png') => new File([PNG as BlobPart], name, { type: 'image/png' });
   const imageSize = async () => ({ width: 200, height: 100 });
   /** A drop of `files` at a point in the window; the frame sits at 0,0 at 1:1 in this DOM. */
@@ -675,7 +675,8 @@ describe('dropped files', () => {
     expect(app.store.version).toBe(0);
   });
   describe('the crop', () => {
-    const cut = () => new File([PNG as BlobPart], 'cut.png', { type: 'image/png' });
+    const CUT = Uint8Array.from([...PNG, 0]); // distinct bytes from the original
+    const cut = () => new File([CUT as BlobPart], 'cut.png', { type: 'image/png' });
     const fire = (target: Element, type: string, x: number, y: number) =>
       target.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true, pointerId: 1, button: 0 }));
     const dragSe = (dx: number, dy: number) => {
@@ -707,7 +708,8 @@ describe('dropped files', () => {
       await vi.waitFor(() => expect(layers().length).toBe(1));
       expect(cutImage).toHaveBeenCalledWith(file, { x: 0, y: 0, width: 100, height: 50 });
       expect(layers()[0].box).toMatchObject({ x: 300, y: 150, width: 100, height: 50 });
-      expect(Object.values(app.store.state.assets)).toEqual([PNG]);
+      expect(Object.values(app.store.state.assets)).toEqual([CUT]);
+      expect(Object.values(app.store.state.assets)).not.toContainEqual(PNG);
     });
 
     test('Cancel stores nothing', async () => {
@@ -776,6 +778,28 @@ describe('dropped files', () => {
       click('crop-cancel');
       await later();
       expect((layers()[0].content as { src: string }).src).toBe(before);
+    });
+
+    test.each(['add-image', 'replace-image'])('%s outside Design shows no crop and stores nothing', async button => {
+      mount({ imageSize, pickFile: async () => png(), cutImage: vi.fn(async () => cut()) });
+      app.store.commit(p => addLayer(p, 'image').project);
+      const state = app.store.state;
+      $('[data-layer]').click();
+      await vi.waitFor(() => expect(root.querySelector('[data-action="replace-image"]')).not.toBeNull());
+      $('[data-frame="small"]').click();
+      click(button);
+      expect(await banner()).toBe('Choose Design in View to add an image.');
+      expect(root.querySelector('.cuelay-crop')).toBeNull();
+      expect(app.store.state).toBe(state);
+    });
+
+    test('with takeFile a GIF named .png is refused before any crop', async () => {
+      const takeFile = vi.fn();
+      mount({ chooseFile: async () => null, takeFile, imageSize });
+      drop([new File(['GIF89a.......'], 'anim.png', { type: 'image/png' })]);
+      expect(await banner()).toBe('anim.png is not a PNG, JPEG or WebP image.');
+      expect(root.querySelector('.cuelay-crop')).toBeNull();
+      expect(takeFile).not.toHaveBeenCalled();
     });
 
     test('shortcuts do nothing during a crop', async () => {
@@ -2187,7 +2211,7 @@ describe('tags', () => {
           Object.defineProperties(e, { dataTransfer: { value: { types: ['Files'], files: [f], dropEffect: 'none' } }, clientX: { value: 0 }, clientY: { value: 0 } });
           $('.canvas').dispatchEvent(e);
         };
-        const png = new File(['x'], 'i.png', { type: 'image/png' });
+        const png = new File([PNG as BlobPart], 'i.png', { type: 'image/png' });
         drop(png);
         await vi.waitFor(() => { const b = root.querySelector<HTMLElement>('[data-action="crop-whole"]'); if (!b) throw new Error('no crop'); return b; }).then(b => b.click());
         await vi.waitFor(() => expect(app.store.state.creative.layers.some(l => l.content.kind === 'image' && l.content.src === image.url)).toBe(true));
@@ -2203,7 +2227,7 @@ describe('tags', () => {
       test('with takeFile, a file it cannot take shows why and nothing changes', async () => {
         mount({ chooseFile: async () => null, takeFile: async () => { throw new Error('upload failed'); }, imageSize: async () => ({ width: 200, height: 100 }) });
         const e = new Event('drop', { bubbles: true, cancelable: true });
-        Object.defineProperties(e, { dataTransfer: { value: { types: ['Files'], files: [new File(['x'], 'i.png', { type: 'image/png' })], dropEffect: 'none' } }, clientX: { value: 0 }, clientY: { value: 0 } });
+        Object.defineProperties(e, { dataTransfer: { value: { types: ['Files'], files: [new File([PNG as BlobPart], 'i.png', { type: 'image/png' })], dropEffect: 'none' } }, clientX: { value: 0 }, clientY: { value: 0 } });
         $('.canvas').dispatchEvent(e);
         await vi.waitFor(() => { const b = root.querySelector<HTMLElement>('[data-action="crop-whole"]'); if (!b) throw new Error('no crop'); return b; }).then(b => b.click());
         await vi.waitFor(() => expect(alert()).toBe('upload failed'));

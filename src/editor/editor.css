@@ -212,7 +212,7 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
   background: rgb(0 0 0 / .25); outline: calc(1.5px / var(--k, 1)) solid var(--accent); pointer-events: auto; white-space: pre-wrap;
 }
 /* The crop box over a dropped image: the image, dimmed outside the box; its buttons stay screen size. */
-.cuelay-crop { position: absolute; inset: 0; overflow: hidden; pointer-events: auto; }
+.cuelay-crop { position: absolute; inset: 0; pointer-events: auto; }
 .cuelay-crop img { position: absolute; display: block; user-select: none; }
 .cuelay-crop-box {
   position: absolute; box-sizing: border-box; cursor: move;

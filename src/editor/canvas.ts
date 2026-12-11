@@ -19,7 +19,7 @@ import { tagClickThrough } from '../vast/tag';
 import { tagInView } from './tags';
 import { pressSelection, toggleSelection } from './groups';
 import { slideAt, slideColor } from './slides';
-import { mountCrop } from './crop';
+import { HANDLES, mountCrop } from './crop';
 import { snap, type Guide, type Rect } from './snap';
 import type { Store } from './store';
 import { w } from './words';
@@ -67,7 +67,6 @@ export type CanvasOptions = {
 };
 
 const MARGIN = 24; // px around the fitted frame
-const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const;
 type Handle = (typeof HANDLES)[number] | 'from' | 'to';
 type Gesture = {
   pointer: number; x: number; y: number;
@@ -217,7 +216,6 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     update();
   }
   function onWheel(e: WheelEvent): void {
-    if (endCrop) return;
     if (o.ui().preview) return;
     e.preventDefault(); // neither the page's zoom nor a scroll
     const line = e.deltaMode === 1 ? 16 : 1;
@@ -318,12 +316,13 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     return span ? w('Shown {in}–{out} s', { in: seconds(span.in), out: seconds(span.out) }) : w('Not shown');
   }
 
+  let cropFrame: unknown; // the frame size the open crop was shown on
   let endCrop: (() => void) | undefined; // set while a crop is open; ends it with null
   function update(): void {
     const p = store.state;
     const ui = o.ui();
     const size = ui.frame === 'design' ? p.creative.frame : FRAME_SIZES[ui.frame];
-    if (!editing()) endCrop?.();
+    if (!editing() || store.state.creative.frame !== cropFrame) endCrop?.();
 
     const key = `${size.width}x${size.height}`;
     if (key !== viewSize) { viewSize = key; view = undefined; }
@@ -597,13 +596,14 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     zoom,
     cropping: () => !!endCrop,
     cropImage(url, shown) {
-      if (endCrop) return Promise.resolve(null); // one crop at a time; the open one is left alone
-      const size = store.state.creative.frame;
+      if (endCrop || !editing()) return Promise.resolve(null); // one crop at a time; the open one is left alone
+      const size = cropFrame = store.state.creative.frame;
       const ctl = new AbortController();
       endCrop = () => ctl.abort();
       return mountCrop(frame, { url, shown, frame: size, scale: () => scale, signal: ctl.signal }).then(v => { endCrop = undefined; return v; });
     },
     destroy() {
+      endCrop?.();
       resize?.disconnect();
       host.removeEventListener('pointerdown', onDown);
       host.removeEventListener('dblclick', onDouble);

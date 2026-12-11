@@ -17,11 +17,12 @@ export function resizeCrop(start: Rect, handle: CropHandle, dx: number, dy: numb
       y: clamp(start.y + dy, bounds.y, bounds.y + bounds.height - start.height),
     };
   }
+  const minW = Math.min(MIN_SIZE, bounds.width), minH = Math.min(MIN_SIZE, bounds.height);
   let left = start.x, top = start.y, right = start.x + start.width, bottom = start.y + start.height;
-  if (handle.includes('w')) left = clamp(left + dx, bounds.x, right - MIN_SIZE);
-  if (handle.includes('e')) right = clamp(right + dx, left + MIN_SIZE, bounds.x + bounds.width);
-  if (handle.includes('n')) top = clamp(top + dy, bounds.y, bottom - MIN_SIZE);
-  if (handle.includes('s')) bottom = clamp(bottom + dy, top + MIN_SIZE, bounds.y + bounds.height);
+  if (handle.includes('w')) left = clamp(left + dx, bounds.x, right - minW);
+  if (handle.includes('e')) right = clamp(right + dx, left + minW, bounds.x + bounds.width);
+  if (handle.includes('n')) top = clamp(top + dy, bounds.y, bottom - minH);
+  if (handle.includes('s')) bottom = clamp(bottom + dy, top + minH, bounds.y + bounds.height);
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
@@ -41,11 +42,11 @@ const EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', '
 
 /** The pixels `px` of `file` as a new file of the same type, so what was cut away is never stored. */
 export async function cutImage(file: File, px: Rect): Promise<File> {
-  const bitmap = await createImageBitmap(file, px.x, px.y, px.width, px.height);
+  const bitmap = await createImageBitmap(file); // whole, EXIF applied: the same pixels as the <img> the designer saw
   let blob: Blob;
   try {
     const canvas = new OffscreenCanvas(px.width, px.height);
-    canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
+    canvas.getContext('2d')!.drawImage(bitmap, px.x, px.y, px.width, px.height, 0, 0, px.width, px.height);
     blob = await canvas.convertToBlob({ type: file.type, quality: 0.92 });
   } finally {
     bitmap.close();
@@ -54,7 +55,7 @@ export async function cutImage(file: File, px: Rect): Promise<File> {
   return new File([blob], `${base}.${EXT[blob.type] ?? 'png'}`, { type: blob.type });
 }
 
-const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const;
+export const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const;
 
 /**
  * The image at `shown` on `parent` (the canvas frame, frame units) with a crop box to drag.
@@ -76,7 +77,9 @@ export function mountCrop(parent: HTMLElement, o: { url: string; shown: Rect; fr
       resolve(v);
     };
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as Element | null)?.closest?.('button')) return; // the button's own click acts
+      const t = e.target as Element | null;
+      if (e.key === 'Enter' && t?.closest?.('button, input, select, textarea')) return; // the control's own Enter acts
+      if (e.key === 'Escape' && t?.closest?.('input, select, textarea')) return;
       if (e.key === 'Enter') finish(box);
       else if (e.key === 'Escape') finish(null);
     };

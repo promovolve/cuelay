@@ -560,9 +560,9 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   }
 
   /** An image from the file dialog, as an asset named by its content: the same image twice is one asset. */
-  async function pickImage(at?: { x: number; y: number }): Promise<(Image & { box?: Rect }) | null> {
+  async function pickImage(): Promise<(Image & { box?: Rect }) | null> {
     const file = await pickFile(Object.keys(IMAGE_EXT).join(','));
-    return file && imageCropped(file, at);
+    return file && imageCropped(file);
   }
   /** `imageFrom`, then the crop; a cut file is read again, so what is stored is the cut. Null: the crop was cancelled. */
   async function imageCropped(file: File, at?: { x: number; y: number }): Promise<(Image & { box?: Rect }) | null> {
@@ -635,6 +635,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       if (c) placeImage({ path: c.url, width: c.width, height: c.height }, undefined, undefined, false);
       return;
     }
+    if (ui.frame !== 'design' || ui.preview) throw new Error(w('Choose Design in View to add an image.'));
     const image = await pickImage();
     if (image) placeImage(image, undefined, image.notice, true, image.box);
   }
@@ -679,7 +680,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
         if (ui.frame !== 'design') throw new Error(w('Choose Design in View to drop an image.'));
         const where = canvas?.toFrame(at.clientX, at.clientY);
         if (take) {
-          const size = await imageSize(file); // refuses what the browser cannot show, before any crop
+          const size = await imageFrom(file); // the checks of a picked file (type, size, bytes), before any crop
           const kept = await cropped(file, size, where);
           if (!kept) return;
           const c = await take(kept.file, 'image');
@@ -705,6 +706,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       if (c && there()) store.commit(p => updateLayer(p, id, l => (l.content.kind === 'image' ? { ...l, content: { ...l.content, src: c.url } } : l)));
       return;
     }
+    if (ui.frame !== 'design' || ui.preview) throw new Error(w('Choose Design in View to add an image.'));
     const image = await pickImage(); // the layer keeps its own box: a crop's is not used
     if (!image || !there()) return;
     store.commit(p => updateLayer(addAsset(p, image.path, image.bytes), id, l => (l.content.kind === 'image' ? { ...l, content: { ...l.content, src: image.path } } : l)));

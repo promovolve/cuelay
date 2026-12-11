@@ -968,4 +968,31 @@ describe('cropping an image on the canvas', () => {
     expect(host.querySelector('.cuelay-crop')).toBeNull();
     expect(canvas.cropping()).toBe(false);
   });
+  test('cropImage while not editing resolves null', async () => {
+    mount();
+    ui = { ...ui, frame: 'small' };
+    canvas.update();
+    expect(await canvas.cropImage('blob:x', shown)).toBeNull();
+    expect(host.querySelector('.cuelay-crop')).toBeNull();
+  });
+  test('a new frame size cancels the crop', async () => {
+    mount();
+    const r = canvas.cropImage('blob:x', shown);
+    store.commit(p => ({ ...p, creative: { ...p.creative, frame: { width: 300, height: 200 } } }));
+    expect(await r).toBeNull();
+    expect(canvas.cropping()).toBe(false);
+  });
+  test('destroy ends an open crop', async () => {
+    mount();
+    const r = canvas.cropImage('blob:x', shown);
+    canvas.destroy();
+    expect(await r).toBeNull();
+  });
+  test('the wheel still zooms during a crop', () => {
+    mount();
+    void canvas.cropImage('blob:x', shown);
+    const e = new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -50, clientX: 200, clientY: 100 });
+    host.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+  });
 });
