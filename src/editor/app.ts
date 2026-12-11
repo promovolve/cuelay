@@ -19,6 +19,8 @@ import { tagAdParameters } from '../vast/write';
 import { adParameters } from '../project/ad';
 import { addAsset, addEvent, addLayer, addSqueezeback, addTag, deleteEvent, deleteLayers, duplicateLayers, eventName, moveLayers, refit, setBaseUrl, setBox, setReference, shippedCreative, updateLayer, updateTag } from './actions';
 import { FRAME_SIZES, MOD, mountCanvas, shownCreative } from './canvas';
+import { cutImage as cutPixels, toPixels } from './crop';
+import type { Rect } from './snap';
 import { BOX, FULL_SCREEN, IMAGE, MARQUEE, QR, PLAY, QUESTION, RESTART, STOP, TEXT } from './icons';
 import { mountDrop } from './drop';
 import * as files from './files';
@@ -55,6 +57,8 @@ export type AppDeps = {
   confirm?: (message: string) => boolean;
   probeVideo?: (src: string) => Promise<{ width: number; height: number; duration: number }>;
   imageSize?: (file: File) => Promise<{ width: number; height: number }>;
+  /** Cuts the kept pixels out of an image (the crop); tests bring their own, as the browser's canvas is missing here. */
+  cutImage?: (file: File, px: Rect) => Promise<File>;
   snapshot?: typeof takeSnapshot;
   /** Reads a curated font or its licence from the editor's own files. */
   loadFont?: (url: URL) => Promise<Uint8Array>;
@@ -137,6 +141,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   const confirm = deps.confirm ?? ((m: string) => window.confirm(m));
   const probeVideo = deps.probeVideo ?? files.probeVideo;
   const imageSize = deps.imageSize ?? files.imageSize;
+  const cutImage = deps.cutImage ?? cutPixels;
   const snapshot = deps.snapshot ?? takeSnapshot;
   const loadFont = deps.loadFont ?? fetchBytes;
   const known = deps.known ?? knownFiles();
@@ -555,9 +560,39 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   }
 
   /** An image from the file dialog, as an asset named by its content: the same image twice is one asset. */
-  async function pickImage(): Promise<Image | null> {
+  async function pickImage(at?: { x: number; y: number }): Promise<(Image & { box?: Rect }) | null> {
     const file = await pickFile(Object.keys(IMAGE_EXT).join(','));
-    return file && imageFrom(file);
+    return file && imageCropped(file, at);
+  }
+  /** `imageFrom`, then the crop; a cut file is read again, so what is stored is the cut. Null: the crop was cancelled. */
+  async function imageCropped(file: File, at?: { x: number; y: number }): Promise<(Image & { box?: Rect }) | null> {
+    const image = await imageFrom(file);
+    const kept = await cropped(file, image, at);
+    if (!kept) return null;
+    return kept.file === file ? image : { ...(await imageFrom(kept.file)), box: kept.box };
+  }
+  /** Where an image of `size` lands: natural size shrunk to fit the frame, centred on `at` (or the frame), kept inside. */
+  function placedBox(frame: { width: number; height: number }, size: { width: number; height: number }, at?: { x: number; y: number }): Rect {
+    const k = Math.min(1, frame.width / size.width, frame.height / size.height);
+    const width = size.width * k;
+    const height = size.height * k;
+    const inside = (v: number, len: number, room: number) => Math.min(Math.max(0, v - len / 2), Math.max(0, room - len));
+    return { x: inside(at?.x ?? frame.width / 2, width, frame.width), y: inside(at?.y ?? frame.height / 2, height, frame.height), width, height };
+  }
+  /** Shows the image on the canvas with a crop box. Null: cancelled. An SVG (or no canvas) is not cropped. */
+  async function cropped(file: File, size: { width: number; height: number }, at?: { x: number; y: number }): Promise<{ file: File; box?: Rect } | null> {
+    if (file.type === 'image/svg+xml' || !canvas || !(size.width > 0 && size.height > 0)) return { file };
+    const shown = placedBox(store.state.creative.frame, size, at);
+    const url = URL.createObjectURL(file);
+    let result;
+    try {
+      result = await canvas.cropImage(url, shown);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+    if (!result) return null;
+    if (result === 'whole') return { file };
+    return { file: await cutImage(file, toPixels(result, shown, size)), box: result };
   }
   type Image = { path: string; bytes: Uint8Array; width: number; height: number; notice?: string };
   async function imageFrom(file: File): Promise<Image> {
@@ -601,20 +636,20 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       return;
     }
     const image = await pickImage();
-    if (image) placeImage(image);
+    if (image) placeImage(image, undefined, image.notice, true, image.box);
   }
   /** An image layer at natural size, shrunk to fit the frame, centred there or on `at` (in frame pixels) but inside it. */
-  function placeImage(image: Pick<Image, 'path' | 'width' | 'height'> & Partial<Image>, at?: { x: number; y: number }, notice = image.notice, asset = true): void {
+  function placeImage(image: Pick<Image, 'path' | 'width' | 'height'> & Partial<Image>, at?: { x: number; y: number }, notice = image.notice, asset = true, box?: Rect): void {
     // An SVG without a size reports 0: addLayer's default then.
     const { frame } = store.state.creative;
     const k = Math.min(1, frame.width / image.width, frame.height / image.height);
     const sized = image.width > 0 && image.height > 0 ? { width: image.width * k, height: image.height * k } : {};
     const made = addLayer(asset ? addAsset(store.state, image.path, image.bytes!) : store.state, 'image', { src: image.path, ...sized });
     let p = onSlide(made.project, made.id);
-    if (at) {
-      const { width, height } = p.creative.layers.find(l => l.id === made.id)!.box;
-      const inside = (v: number, size: number, room: number) => Math.min(Math.max(0, v - size / 2), Math.max(0, room - size));
-      p = setBox(p, made.id, { x: inside(at.x, width, frame.width), y: inside(at.y, height, frame.height) });
+    if (box) p = setBox(p, made.id, box);
+    else if (at) {
+      const { x, y } = placedBox(frame, p.creative.layers.find(l => l.id === made.id)!.box, at);
+      p = setBox(p, made.id, { x, y });
     }
     store.commit(() => p);
     setUi({ selection: [made.id] });
@@ -629,6 +664,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   async function dropFiles(files: File[], at: { clientX: number; clientY: number }): Promise<void> {
     const [file] = files;
     if (pendingReview || !file) return; // the page behind the review takes nothing
+    if (canvas?.cropping()) throw new Error(w('Finish the crop first.'));
     const take = deps.chooseFile && deps.takeFile;
     if (deps.chooseFile && !take && !/\.cuelay$/i.test(file.name)) throw new Error('Use the Video menu or the image button to add files.');
     // A value typed but not yet committed: a drag from outside takes no focus, so blur it to fire its change.
@@ -641,13 +677,18 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       if (/\.cuelay$/i.test(file.name)) await openFile(file);
       else if (IMAGE_EXT[file.type]) {
         if (ui.frame !== 'design') throw new Error(w('Choose Design in View to drop an image.'));
+        const where = canvas?.toFrame(at.clientX, at.clientY);
         if (take) {
-          const c = await take(file, 'image');
+          const size = await imageSize(file); // refuses what the browser cannot show, before any crop
+          const kept = await cropped(file, size, where);
+          if (!kept) return;
+          const c = await take(kept.file, 'image');
           usable(c, false);
-          return placeImage({ path: c.url, width: c.width, height: c.height }, canvas?.toFrame(at.clientX, at.clientY), say(), false);
+          return placeImage({ path: c.url, width: c.width, height: c.height }, where, say(), false, kept.box);
         }
-        const image = await imageFrom(file);
-        return placeImage(image, canvas?.toFrame(at.clientX, at.clientY), say(image.notice));
+        const image = await imageCropped(file, where);
+        if (!image) return;
+        return placeImage(image, where, say(image.notice), true, image.box);
       } else if (file.type.startsWith('video/')) await (take ? referChosen(await take(file, 'video')) : referenceFromFile(file));
       else throw new Error(w('{name}: drop an image (PNG, JPEG, WebP or SVG) or a video.', { name: file.name }));
     } catch (e) {
@@ -664,7 +705,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       if (c && there()) store.commit(p => updateLayer(p, id, l => (l.content.kind === 'image' ? { ...l, content: { ...l.content, src: c.url } } : l)));
       return;
     }
-    const image = await pickImage();
+    const image = await pickImage(); // the layer keeps its own box: a crop's is not used
     if (!image || !there()) return;
     store.commit(p => updateLayer(addAsset(p, image.path, image.bytes), id, l => (l.content.kind === 'image' ? { ...l, content: { ...l.content, src: image.path } } : l)));
     notify(image.notice);
@@ -766,7 +807,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       if (!rendering) run(save)();
       return;
     }
-    if (ui.preview) return; // nothing is edited while previewing
+    if (ui.preview || canvas?.cropping()) return; // nothing is edited while previewing or cropping
     // A field keeps its keys. A layer row's name is read-only until it is being renamed.
     if (e.target instanceof Element && e.target.closest('input:not([readonly]), select, textarea')) return;
     const mod = e.metaKey || e.ctrlKey;

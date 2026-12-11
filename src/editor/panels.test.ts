@@ -438,12 +438,15 @@ describe('add image', () => {
   afterEach(() => { app.destroy(); });
   const png = (bytes = PNG) => new File([bytes as BlobPart], 'logo.png', { type: 'image/png' });
   const layers = () => app.store.state.creative.layers;
+  /** Finishes the crop an added raster image opens, keeping the whole image. */
+  const whole = () => vi.waitFor(() => { const b = root.querySelector<HTMLElement>('[data-action="crop-whole"]'); if (!b) throw new Error('no crop'); return b; }).then(b => b.click());
 
   test('add image stores the asset and sizes the layer', async () => {
     file = png();
     size = { width: 2000, height: 1000 };
     start();
     $('[data-action="add-image"]').click();
+    await whole();
     await vi.waitFor(() => expect(layers().length).toBe(1));
     const keys = Object.keys(app.store.state.assets);
     expect(keys.length).toBe(1);
@@ -464,9 +467,11 @@ describe('add image', () => {
     size = { width: 120, height: 40 };
     start();
     $('[data-action="add-image"]').click();
+    await whole();
     await vi.waitFor(() => expect(layers().length).toBe(1));
     expect(layers()[0].box).toMatchObject({ x: 260, y: 160, width: 120, height: 40 });
     $('[data-action="add-image"]').click();
+    await whole();
     await vi.waitFor(() => expect(layers().length).toBe(2));
     expect(Object.keys(app.store.state.assets).length).toBe(1);
   });
@@ -484,11 +489,13 @@ describe('add image', () => {
     size = { width: 120, height: 40 };
     start();
     $('[data-action="add-image"]').click();
+    await whole();
     await vi.waitFor(() => expect(layers().length).toBe(1));
     const before = layers()[0];
     file = new File(['RIFF\0\0\0\0WEBPVP8 '], 'other.webp', { type: 'image/webp' });
     size = { width: 900, height: 900 };
     $('.properties [data-action="replace-image"]').click();
+    await whole();
     await vi.waitFor(() => expect(layers()[0].content).not.toEqual(before.content));
     expect(layers()[0].content).toMatchObject({ kind: 'image', src: expect.stringMatching(/^assets\/[0-9a-f]{8}\.webp$/), fit: 'contain' });
     expect(layers()[0].box).toEqual(before.box);

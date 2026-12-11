@@ -589,10 +589,13 @@ describe('dropped files', () => {
     return e;
   }
   const banner = () => vi.waitFor(() => { expect(app.ui().error).toBeTruthy(); return app.ui().error!; });
+  /** Finishes the crop that a dropped image opens, keeping the whole image. */
+  const whole = () => vi.waitFor(() => { const b = root.querySelector<HTMLElement>('[data-action="crop-whole"]'); if (!b) throw new Error('no crop'); return b; }).then(b => b.click());
 
   test('a dropped image becomes a layer where it lands, one undo step', async () => {
     mount({ imageSize });
     expect(drop([png()], 400, 200).defaultPrevented).toBe(true);
+    await whole();
     await vi.waitFor(() => expect(layers().length).toBe(1));
     expect(layers()[0]).toMatchObject({ id: 'image-1', content: { kind: 'image' }, box: { x: 300, y: 150, width: 200, height: 100 } });
     expect(Object.keys(app.store.state.assets)).toEqual([(layers()[0].content as { src: string }).src]);
@@ -606,9 +609,11 @@ describe('dropped files', () => {
   test('a dropped image near the edge stays inside the frame', async () => {
     mount({ imageSize });
     drop([png()], 630, 355);
+    await whole();
     await vi.waitFor(() => expect(layers().length).toBe(1));
     expect(layers()[0].box).toMatchObject({ x: 440, y: 260 });
     drop([png('b.png')], -50, -50);
+    await whole();
     await vi.waitFor(() => expect(layers().length).toBe(2));
     expect(layers()[1].box).toMatchObject({ x: 0, y: 0 });
   });
@@ -622,6 +627,7 @@ describe('dropped files', () => {
     // Browsers fire change on blur after typing; the stand-in does that here. A drag from Finder takes no focus.
     text.addEventListener('blur', () => text.dispatchEvent(new Event('change', { bubbles: true })), { once: true });
     drop([png()], 400, 200);
+    await whole();
     await vi.waitFor(() => expect(layers().length).toBe(2));
     expect(layers()[0].content).toMatchObject({ text: 'Typed, not blurred' });
   });
@@ -668,12 +674,142 @@ describe('dropped files', () => {
     expect(await banner()).toBe('brief.pdf: drop an image (PNG, JPEG, WebP or SVG) or a video.');
     expect(app.store.version).toBe(0);
   });
+  describe('the crop', () => {
+    const cut = () => new File([PNG as BlobPart], 'cut.png', { type: 'image/png' });
+    const fire = (target: Element, type: string, x: number, y: number) =>
+      target.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true, pointerId: 1, button: 0 }));
+    const dragSe = (dx: number, dy: number) => {
+      const h = $('.cuelay-crop-box [data-handle="se"]');
+      fire(h, 'pointerdown', 500, 500); fire(h, 'pointermove', 500 + dx, 500 + dy); fire(h, 'pointerup', 500 + dx, 500 + dy);
+    };
+    const opened = () => vi.waitFor(() => expect($('.cuelay-crop-box')).not.toBeNull());
+    const style = () => $('.cuelay-crop-box').getAttribute('style');
+    const later = () => new Promise(r => setTimeout(r, 20));
+    const alert = () => root.querySelector('[role=alert]');
+
+    test('the crop shows where the image lands, before anything is stored', async () => {
+      mount({ imageSize, cutImage: vi.fn(async () => cut()) });
+      drop([png()], 400, 200);
+      await opened();
+      expect(style()).toContain('left:300px;top:150px;width:200px;height:100px');
+      expect(app.store.version).toBe(0);
+      expect(app.store.state.assets).toEqual({});
+    });
+
+    test('Done stores only the cut', async () => {
+      const cutImage = vi.fn(async () => cut());
+      const file = png();
+      mount({ imageSize, cutImage });
+      drop([file], 400, 200);
+      await opened();
+      dragSe(-100, -50);
+      click('crop-done');
+      await vi.waitFor(() => expect(layers().length).toBe(1));
+      expect(cutImage).toHaveBeenCalledWith(file, { x: 0, y: 0, width: 100, height: 50 });
+      expect(layers()[0].box).toMatchObject({ x: 300, y: 150, width: 100, height: 50 });
+      expect(Object.values(app.store.state.assets)).toEqual([PNG]);
+    });
+
+    test('Cancel stores nothing', async () => {
+      mount({ imageSize, cutImage: vi.fn(async () => cut()) });
+      drop([png()], 400, 200);
+      await opened();
+      click('crop-cancel');
+      await later();
+      expect(layers()).toEqual([]);
+      expect(app.store.version).toBe(0);
+      expect(app.store.state.assets).toEqual({});
+      expect(alert()).toBeNull();
+    });
+
+    test('with takeFile: Cancel never calls the host; Done hands it the cut file', async () => {
+      const made = cut();
+      const takeFile = vi.fn(async () => ({ url: 'https://cdn.example/i.png', name: 'i.png', width: 200, height: 100 }));
+      mount({ chooseFile: async () => null, takeFile, imageSize, cutImage: vi.fn(async () => made) });
+      drop([png()], 400, 200);
+      await opened();
+      click('crop-cancel');
+      await later();
+      expect(takeFile).not.toHaveBeenCalled();
+      drop([png()], 400, 200);
+      await opened();
+      dragSe(-100, -50);
+      click('crop-done');
+      await vi.waitFor(() => expect(takeFile).toHaveBeenCalledWith(made, 'image'));
+      await vi.waitFor(() => expect(layers().length).toBe(1));
+    });
+
+    test('an SVG is placed with no crop', async () => {
+      mount({ imageSize });
+      drop([new File(['<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>'], 'logo.svg', { type: 'image/svg+xml' })], 400, 200);
+      await vi.waitFor(() => expect(layers().length).toBe(1));
+      expect(root.querySelector('.cuelay-crop')).toBeNull();
+    });
+
+    test('a file that cannot be stored is refused before any crop', async () => {
+      mount({ imageSize });
+      drop([new File(['GIF89a.......'], 'anim.png', { type: 'image/png' })]);
+      expect(await banner()).toBe('anim.png is not a PNG, JPEG or WebP image.');
+      drop([new File(['%PDF-1.4'], 'brief.pdf', { type: 'application/pdf' })]);
+      await later();
+      expect(root.querySelector('.cuelay-crop')).toBeNull();
+      expect(app.store.version).toBe(0);
+    });
+
+    test('a drop during a crop is refused', async () => {
+      mount({ imageSize });
+      drop([png()], 400, 200);
+      await opened();
+      drop([png('b.png')]);
+      expect(await banner()).toBe('Finish the crop first.');
+      expect($('.cuelay-crop-box')).not.toBeNull();
+    });
+
+    test('standalone Replace crops before the src changes', async () => {
+      mount({ imageSize, pickFile: async () => png(), cutImage: vi.fn(async () => cut()) });
+      app.store.commit(p => addLayer(p, 'image').project);
+      const before = (layers()[0].content as { src: string }).src;
+      $('[data-layer]').click();
+      await vi.waitFor(() => expect(root.querySelector('[data-action="replace-image"]')).not.toBeNull());
+      click('replace-image');
+      await opened();
+      click('crop-cancel');
+      await later();
+      expect((layers()[0].content as { src: string }).src).toBe(before);
+    });
+
+    test('shortcuts do nothing during a crop', async () => {
+      mount({ imageSize, cutImage: vi.fn(async () => cut()) });
+      app.store.commit(p => addLayer(p, 'box').project);
+      $('[data-layer]').click();
+      drop([png()], 400, 200);
+      await opened();
+      const state = app.store.state;
+      key('Delete');
+      key('z', { metaKey: true });
+      expect(layers().length).toBe(1);
+      expect(app.store.state).toBe(state);
+    });
+
+    test('a failed cut is an error, and nothing is stored', async () => {
+      mount({ imageSize, cutImage: vi.fn(async () => { throw new Error('cannot cut'); }) });
+      drop([png()], 400, 200);
+      await opened();
+      dragSe(-100, -50);
+      click('crop-done');
+      expect(await banner()).toBe('cannot cut');
+      expect(layers()).toEqual([]);
+      expect(app.store.state.assets).toEqual({});
+    });
+  });
+
   /** Clears the banner the way a person would: an edit and its undo. */
   function setUiClear(): void { click('add-box'); app.store.undo(); }
 
   test('only the first file is used, and the banner says so', async () => {
     mount({ imageSize });
     drop([png(), png('second.png')]);
+    await whole();
     await vi.waitFor(() => expect(layers().length).toBe(1));
     expect(await banner()).toBe('Only the first of the dropped files was used.');
     app.destroy(); root.remove();
@@ -2045,7 +2181,7 @@ describe('tags', () => {
 
       test('with takeFile, a dropped image and video go to the host and are used as if chosen', async () => {
         const takeFile = vi.fn(async (_f: File, k: 'video' | 'image') => (k === 'video' ? video : image));
-        mount({ chooseFile: async () => null, takeFile });
+        mount({ chooseFile: async () => null, takeFile, imageSize: async () => ({ width: 200, height: 100 }) });
         const drop = (f: File) => {
           const e = new Event('drop', { bubbles: true, cancelable: true });
           Object.defineProperties(e, { dataTransfer: { value: { types: ['Files'], files: [f], dropEffect: 'none' } }, clientX: { value: 0 }, clientY: { value: 0 } });
@@ -2053,6 +2189,7 @@ describe('tags', () => {
         };
         const png = new File(['x'], 'i.png', { type: 'image/png' });
         drop(png);
+        await vi.waitFor(() => { const b = root.querySelector<HTMLElement>('[data-action="crop-whole"]'); if (!b) throw new Error('no crop'); return b; }).then(b => b.click());
         await vi.waitFor(() => expect(app.store.state.creative.layers.some(l => l.content.kind === 'image' && l.content.src === image.url)).toBe(true));
         expect(takeFile).toHaveBeenCalledWith(png, 'image');
         expect(app.store.state.assets).toEqual({});
@@ -2064,10 +2201,11 @@ describe('tags', () => {
       });
 
       test('with takeFile, a file it cannot take shows why and nothing changes', async () => {
-        mount({ chooseFile: async () => null, takeFile: async () => { throw new Error('upload failed'); } });
+        mount({ chooseFile: async () => null, takeFile: async () => { throw new Error('upload failed'); }, imageSize: async () => ({ width: 200, height: 100 }) });
         const e = new Event('drop', { bubbles: true, cancelable: true });
         Object.defineProperties(e, { dataTransfer: { value: { types: ['Files'], files: [new File(['x'], 'i.png', { type: 'image/png' })], dropEffect: 'none' } }, clientX: { value: 0 }, clientY: { value: 0 } });
         $('.canvas').dispatchEvent(e);
+        await vi.waitFor(() => { const b = root.querySelector<HTMLElement>('[data-action="crop-whole"]'); if (!b) throw new Error('no crop'); return b; }).then(b => b.click());
         await vi.waitFor(() => expect(alert()).toBe('upload failed'));
         expect(app.store.version).toBe(0);
       });
