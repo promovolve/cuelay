@@ -96,9 +96,13 @@ export class Stage {
     // design on a 361×203 player draws everything at 0.56 (IMA on iPhone), and pins only decide the spare space.
     this.container.style.setProperty('--u', `min(calc(100cqw / ${creative.frame.width}), calc(100cqh / ${creative.frame.height}))`);
     // What is in a band goes inside it (after the bands exist, whatever the array order); one whose band is not in this creative is not drawn.
-    for (const layer of creative.layers) if (!layer.inBand) this.container.appendChild(this.renderLayer(layer));
+    for (const layer of creative.layers) if (!layer.inBand && !layer.inBox) this.container.appendChild(this.renderLayer(layer));
     for (const layer of creative.layers) {
       if (layer.inBand && this.bands.has(layer.inBand)) this.els.get(layer.inBand)!.querySelector('.cuelay-inner')!.appendChild(this.renderLayer(layer));
+    }
+    // What is in a box goes inside it, which clips it (with its radius) and shows, hides and moves it.
+    for (const layer of creative.layers) {
+      if (layer.inBox && this.els.has(layer.inBox)) this.els.get(layer.inBox)!.querySelector('.cuelay-inner')!.appendChild(this.renderLayer(layer));
     }
     root.appendChild(this.container);
   }
@@ -140,6 +144,7 @@ export class Stage {
       // One lasting to the video's end leaves its transition early: after the end there is no video to see its exit on.
       const toEnd = !('event' in layer.timing) && layer.exit !== 'none' && layer.timing.out >= this.creative.duration;
       const phase = this.dismissed.has(layer.id) || (toEnd && t >= this.creative.duration - (layer.transition ?? TRANSITION_S)) ? 'after'
+        : layer.inBox ? 'on' // its box shows and hides it
         : !b ? layerPhase(layer, t, eventPhase)
         : (this.scales.get(b.shrink.id) ?? 1) < 1 ? 'on'
         : eventPhase(b.shrink.id) === 'before' ? 'before' : 'after';
@@ -194,7 +199,10 @@ export class Stage {
       : undefined;
     const band = shrink && layer.band ? { piece: layer.band, layout: shrink.layout ?? 'vertical', shrink } : undefined;
     const host = layer.inBand ? this.bands.get(layer.inBand) : undefined;
+    const holder = layer.inBox ? this.creative.layers.find(l => l.id === layer.inBox) : undefined;
     if (band) this.bands.set(layer.id, band);
+    // In a box: from the box's corner, in design units, so it moves with the box at every player size.
+    else if (holder) Object.assign(outer.style, boxCss({ ...layer.box, x: layer.box.x - holder.box.x, y: layer.box.y - holder.box.y, h: 'start', v: 'start' }, holder.box));
     else if (host) {
       // In a band: % of the band's final rect (a frame-px size), from the band's corner, so it moves with the band.
       const f = bandRect(host.piece, host.layout, host.shrink.corner, host.shrink.scale), fr = this.creative.frame;
@@ -202,7 +210,7 @@ export class Stage {
     } else Object.assign(outer.style, boxCss(layer.box, this.creative.frame));
     this.phases.set(layer.id, 'before');
     this.els.set(layer.id, outer);
-    if (layer.click || layer.content.kind === 'qr') {
+    if ((layer.click && !layer.inBox) || layer.content.kind === 'qr') {
       outer.dataset.click = '';
       outer.setAttribute('role', 'link');
       outer.tabIndex = 0;

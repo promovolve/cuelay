@@ -474,3 +474,51 @@ test('Promovolve’s rise and stamp, and pop’s springy entrance', () => {
   expect(STAGE_CSS).toContain('[data-phase=on][data-enter=pop]{transition-timing-function:cubic-bezier(.34,1.56,.64,1)}');
   expect(STAGE_CSS).toContain('[data-phase=on][data-enter=stamp]{transition-timing-function:cubic-bezier(.5,0,.2,1)}');
 });
+
+describe('a card', () => {
+  const base = fixture().layers[0];
+  const b: Layer = { ...base, id: 'b', box: { x: 100, y: 50, width: 200, height: 100, h: 'start', v: 'start' }, timing: { in: 1, out: 5 }, content: { kind: 'box' }, style: { radius: 8 } };
+  const t: Layer = { ...base, id: 't', inBox: 'b', box: { x: 120, y: 60, width: 50, height: 20, h: 'start', v: 'start' }, timing: { in: 7, out: 8 } }; // its own timing: ignored
+  const q: Layer = { ...t, id: 'q', content: { kind: 'qr', color: '#000000', background: '#ffffff' }, click: { url: 'https://q.example/' } };
+
+  test("contents are drawn inside the box's .cuelay-inner", () => {
+    new Stage(fixture({ layers: [b, t] }), root);
+    expect(el('t').parentElement).toBe(el('b').querySelector('.cuelay-inner'));
+  });
+
+  test("positioned from the box's corner", () => {
+    new Stage(fixture({ layers: [b, t] }), root);
+    expect(el('t').style.left).toBe(boxCss({ ...t.box, x: 20, y: 10 }, b.box).left);
+    expect(el('t').style.top).toBe(boxCss({ ...t.box, x: 20, y: 10 }, b.box).top);
+  });
+
+  test("the card's timing, not its own", () => {
+    const s = new Stage(fixture({ layers: [b, t] }), root);
+    s.update(0.5, never);
+    expect([el('b').dataset.phase, el('t').dataset.phase]).toEqual(['before', 'on']);
+    s.update(6, never);
+    expect([el('b').dataset.phase, el('t').dataset.phase]).toEqual(['after', 'on']);
+  });
+
+  test('contents of a box not in this creative are not drawn', () => {
+    new Stage(fixture({ layers: [t] }), root);
+    expect(root.querySelector('[data-layer="t"]')).toBeNull();
+  });
+
+  test("a text in a clickable box is not a target; a press on it is the box's click", () => {
+    const clicked: string[] = [];
+    const s = new Stage(fixture({ layers: [{ ...b, click: {} }, t] }), root, { click: l => clicked.push(l.id) });
+    expect(el('t').hasAttribute('data-click')).toBe(false);
+    s.update(2, never);
+    el('t').click();
+    expect(clicked).toEqual(['b']);
+  });
+
+  test('a QR code in a clickable box keeps its own click', () => {
+    const clicked: string[] = [];
+    const s = new Stage(fixture({ layers: [{ ...b, click: {} }, q] }), root, { click: l => clicked.push(l.id) });
+    s.update(2, never);
+    el('q').click();
+    expect(clicked).toEqual(['q']);
+  });
+});
