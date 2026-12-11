@@ -228,6 +228,11 @@ describe('QR layers', () => {
   const svgs = (id: string) => el(id).querySelectorAll('.cuelay-inner svg');
   const CT = { clickThrough: 'https://brand.example/?c=tokyo' };
 
+  test("draws the tag's QR URL, with no click-through", () => {
+    new Stage(fixture({ layers: [qr('q')] }), root, {}, { qr: 'https://shop.example/scan' });
+    expect(svgs('q').length).toBe(1);
+  });
+
   test('draws the click-through, and a press is a click', () => {
     const clicked: string[] = [];
     const s = new Stage(fixture({ layers: [qr('q')] }), root, { click: l => clicked.push(l.id) }, CT);

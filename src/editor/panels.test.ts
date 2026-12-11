@@ -216,32 +216,20 @@ test('Alt+Up/Down move a row, and it keeps the focus; no duplicate or delete on 
   for (const b of row('text-1').querySelectorAll('button')) expect(b.getAttribute('aria-label') || b.textContent!.trim()).toBeTruthy();
 });
 
-test('several selected layers are counted, not edited, and can be lined up', () => {
+test('several selected layers are counted, not edited, and nothing else', () => {
   mount(three(), ['text-1', 'box-2']);
-  expect($('.properties').textContent).toMatch(/2 layers selected/);
-  expect(root.querySelector('.properties [data-field]')).toBeNull();
-  const arrange = [...root.querySelectorAll<HTMLButtonElement>('.properties [data-action^="align-"], .properties [data-action^="distribute-"]')];
-  expect(arrange.map(b => [b.dataset.action, b.getAttribute('aria-label'), b.disabled])).toEqual([
-    ['align-left', 'Align left edges', false], ['align-center', 'Align centres', false], ['align-right', 'Align right edges', false],
-    ['align-top', 'Align top edges', false], ['align-middle', 'Align middles', false], ['align-bottom', 'Align bottom edges', false],
-    ['distribute-x', 'Space evenly across (3 or more)', true], ['distribute-y', 'Space evenly down (3 or more)', true],
-  ]);
-  $('[data-action="align-top"]').click();
-  expect(store.version).toBe(1); // one undo step
-  const tops = store.state.creative.layers.filter(l => ['text-1', 'box-2'].includes(l.id)).map(l => l.box.y);
-  expect(new Set(tops).size).toBe(1);
+  expect($('.properties').textContent!.trim()).toBe('2 layers selected');
+  expect(root.querySelector('.properties [data-field], .properties button')).toBeNull();
 });
 
-test("a shrink's panels show the shrink and one colour for them all; locked-only says why nothing arranges", () => {
+test("a shrink's panels show the shrink and one colour for them all", () => {
   const p = three();
   p.creative.events.push({ id: 'shrink-1', type: 'shrink', at: 0, duration: 5, scale: 0.6, corner: 'top-left', fallback: 'skip', layout: 'corner' });
   p.creative.layers = p.creative.layers.map(l => (l.id === 'box-2' ? { ...l, band: 'vertical' as const, timing: { event: 'shrink-1' } }
     : l.id === 'image-3' ? { ...l, band: 'horizontal' as const, timing: { event: 'shrink-1' }, style: { fill: '#475569' } } : l));
-  const arrange = () => root.querySelectorAll('.properties [data-action^="align-"], .properties [data-action^="distribute-"]').length;
   const title = () => $('.properties .props-title').textContent!.trim();
   mount(p, ['box-2', 'image-3']);
   expect(title()).toBe('Squeezeback 1'); // its bands are the squeezeback: the same panel
-  expect(arrange()).toBe(0);
   expect(field('scale').value).toBe('60'); // the shrink's own fields
   const colours = [...root.querySelectorAll<HTMLInputElement>('.properties input[type=color]')];
   expect(colours.map(c => [c.closest('label')!.textContent!.trim(), c.dataset.field, c.value])).toEqual([
@@ -250,11 +238,6 @@ test("a shrink's panels show the shrink and one colour for them all; locked-only
   change('panels-fill', '#ff0000');
   expect(['box-2', 'image-3'].map(id => layer(id).style.fill)).toEqual(['#ff0000', '#ff0000']); // every panel
   expect(store.version).toBe(1); // one undo step
-  mount({ ...p, locked: ['text-1'] }, ['box-2', 'text-1']);
-  expect(arrange()).toBe(0);
-  expect($('.properties [data-field="arrange-none"]').textContent).toMatch(/Locked layers and bands stay where they are/);
-  mount(p, ['box-2', 'text-1']); // one layer can still move: the buttons stay
-  expect(arrange()).toBe(8);
 });
 const hex = (c?: string) => (c && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : '#000000');
 
@@ -810,6 +793,29 @@ describe('qr layer panel', () => {
     expect(qr()).toEqual({ kind: 'qr', color: '#112233', background: '#eeeeee' });
   });
 
+  test("the ad's QR URL: the code is drawn from it, and the panel says so", () => {
+    mount({ ...addLayer(emptyProject(), 'qr').project, qr: 'https://q.example/scan' }, ['qr-1']);
+    expect(field('qr-from-ad').textContent).toBe('The code shows the QR URL in Ad settings: https://q.example/scan');
+    expect(status()).not.toMatch(/No URL/);
+  });
+
+  test("a clickable layer under the ad's click URL: the panel says so", () => {
+    const box = addLayer(emptyProject(), 'box');
+    mount({ ...updateLayer(box.project, box.id, l => ({ ...l, click: { url: 'https://own.example/' } })), click: 'https://c.example/tap' }, [box.id]);
+    expect(field('click-from-ad').textContent).toBe('Taps go to the click URL in Ad settings: https://c.example/tap');
+  });
+
+  test('a transparent fill: no fill picker while it is on; off again, the fill is white', () => {
+    mount(addLayer(emptyProject(), 'qr').project, ['qr-1']);
+    expect(field<HTMLInputElement>('qr-transparent').checked).toBe(false);
+    change('qr-transparent', true);
+    expect(qr().background).toBe('transparent');
+    expect(root.querySelector('[data-field="qr-background"]')).toBeNull();
+    change('qr-transparent', false);
+    expect(qr().background).toBe('#ffffff');
+    expect(root.querySelector('[data-field="qr-background"]')).not.toBeNull();
+  });
+
   test('click: no checkbox, the URL field always shown', () => {
     mount(addLayer(emptyProject(), 'qr').project, ['qr-1']);
     expect($('.properties [data-field="click"]')).toBeNull();
@@ -1256,6 +1262,24 @@ test('the Ad panel edits the ad', () => {
   expect(store.state.clickThrough).toBe('https://shop.example/x');
   change('ad-click', 'shop.example/y');
   expect(store.state.clickThrough).toBe('https://shop.example/y');
+  expect(root.querySelector('[data-field="ad-qr"]')).toBeNull(); // no QR layer: no field
+  document.body.innerHTML = '';
+  mount(addLayer(emptyProject(), 'qr').project);
+  change('ad-qr', 'http://q.example/');
+  expect(errorOf('ad-qr')).toMatch(/https/);
+  expect('qr' in store.state).toBe(false);
+  change('ad-qr', ' https://q.example/scan ');
+  expect(store.state.qr).toBe('https://q.example/scan');
+  change('ad-qr', '');
+  expect('qr' in store.state).toBe(false);
+  expect(root.querySelector('[data-field="ad-layer-click"]')).toBeNull(); // no clickable layer: no field
+  document.body.innerHTML = '';
+  const box = addLayer(emptyProject(), 'box');
+  mount(updateLayer(box.project, box.id, l => ({ ...l, click: {} })));
+  change('ad-layer-click', 'https://c.example/tap');
+  expect(store.state.click).toBe('https://c.example/tap');
+  change('ad-layer-click', 'http://c.example/');
+  expect(errorOf('ad-layer-click')).toMatch(/https/);
 });
 
 test('a layer’s enter and exit take its 切り替え, in seconds', () => {

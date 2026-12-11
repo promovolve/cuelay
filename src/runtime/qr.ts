@@ -7,8 +7,10 @@ const QR_GLOBAL = 'cuelayQr'; // the same key as QR_GLOBAL in src/qr/main.ts (im
 
 export type QrProblem = 'no-url' | 'not-http' | 'too-long' | 'no-encoder';
 
-/** The URL a click on the layer opens, and so what its code carries. */
-export const clickUrl = (layer: Layer, clickThrough: string | undefined): string | undefined => layer.click?.url ?? clickThrough;
+/** The URL a click on the layer opens, and so what its code carries: the tag's (AdParameters) first, `qr` on a QR
+ *  layer and `click` on any other, then the layer's own, then the click-through. */
+export const clickUrl = (layer: Layer, clickThrough: string | undefined, tag: { qr?: string; click?: string } = {}): string | undefined =>
+  (layer.content.kind === 'qr' ? tag.qr : tag.click) ?? layer.click?.url ?? clickThrough;
 
 /** Draws the code of `url` into `parent` with the QR script, or says why it can't. */
 export function renderQrLayer(parent: Element, url: string | undefined, color: string, background: string, label: string): QrProblem | undefined {

@@ -8,6 +8,8 @@ const merged = (tag: Tag, ad: AdSettings): Record<string, string> => ({ ...ad.va
 export const adParameters = (a: AdSettings): AdParameters => ({
   ...(a.variables && Object.keys(a.variables).length ? { vars: a.variables } : {}),
   ...(a.answers ? { answers: a.answers } : {}),
+  ...(a.qr ? { qr: a.qr } : {}),
+  ...(a.click ? { click: a.click } : {}),
 });
 
 /** The tag's text variables over the ad's. */
