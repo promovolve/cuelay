@@ -12,6 +12,7 @@ import type { Snapshot } from '../vast/snapshot';
 import { parseTag, TagError, type Tag } from '../vast/tag';
 import { w } from './words';
 import { syncBoxes } from '../creative/boxes';
+import { BOX_KINDS } from '../creative/creative';
 
 export const MIN_SIZE = 8;
 const DUPLICATE_OFFSET = 16;
@@ -435,7 +436,7 @@ function addBand(p: Project, shrink: Extract<PlayerEvent, { type: 'shrink' }>, p
 }
 
 const synced = (p: Project): Project => ({ ...p, creative: syncBands(p.creative) });
-const dropBand = ({ band: _, inBand: __, ...l }: Layer): Layer => l;
+const dropBand = ({ band: _, inBand: __, inBox: ___, ...l }: Layer): Layer => l;
 /** A layer that now follows an event or a band: it takes its shape and placement, so carries none of its own. */
 const following = ({ orientation: _, placement: __, ...l }: Layer): Layer => l;
 /** A layer let go of what it followed: out of its band, and still for the shape and placement it showed in. */
@@ -448,6 +449,29 @@ function freed(p: Project, l: Layer): Layer {
  * Shows a layer in a band: bound to the band's shrink, its box fitted inside the band's (synced) box, which is
  * where it shows once the video has shrunk. Not for a marquee or a band, nor into what is not a band.
  */
+/** The boxes `l` may go in: a box layer that is not a band, in a band or in a box. None for what a box can't hold. */
+export const boxesFor = (c: Creative, l: Layer): Layer[] =>
+  (BOX_KINDS as readonly string[]).includes(l.content.kind) && !l.band && !l.inBand
+    ? c.layers.filter(b => b.id !== l.id && b.content.kind === 'box' && !b.band && !b.inBand && !b.inBox) : [];
+
+/**
+ * Puts a layer in a box: it takes the box's timing and where it shows (withLayers). A text or image gives up its
+ * click: to the box when the box has none, else it is dropped and returned as `dropped` to say so.
+ */
+export function putInBox(p: Project, layerId: string, boxId: string): { project: Project; dropped?: string } | { error: string } {
+  const l = p.creative.layers.find(x => x.id === layerId);
+  const b = l && boxesFor(p.creative, l).find(x => x.id === boxId);
+  if (!l || !b) return { error: w('Only text, an image or a QR code can go in a box.') };
+  const keepsClick = l.content.kind === 'qr';
+  const moved = !keepsClick && l.click && !b.click;
+  const dropped = !keepsClick && l.click && b.click ? l.click.url : undefined;
+  const layers = p.creative.layers.map(x => {
+    if (x.id === layerId) { const inside = following(dropBand(x)), { click: _, ...rest } = inside; return { ...(keepsClick ? inside : rest), inBox: boxId }; }
+    return x.id === boxId && moved ? { ...x, click: l.click } : x;
+  });
+  return { project: withLayers(p, layers), ...(dropped && { dropped }) };
+}
+
 export function placeInBand(p: Project, layerId: string, bandId: string): Project {
   const l = p.creative.layers.find(x => x.id === layerId);
   const b = p.creative.layers.find(x => x.id === bandId);
@@ -525,6 +549,7 @@ export function setTiming(p: Project, id: string, t: { in: number; out: number }
 export function bindLayer(p: Project, id: string, eventId: string | null): Project {
   const event = (x: string) => p.creative.events.find(e => e.id === x);
   return synced(updateLayer(p, id, l => {
+    if (l.inBox !== undefined && eventId === null) return freed(p, l); // out of its box, with the card's timing
     if (eventId !== null) return l.content.kind === 'marquee' || !event(eventId) ? l : { ...following(dropBand(l)), timing: { event: eventId } };
     const e = 'event' in l.timing ? event(l.timing.event) : undefined;
     return e ? { ...freed(p, l), timing: eventWindow(p, e) } : l;

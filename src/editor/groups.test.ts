@@ -150,3 +150,19 @@ describe('moveRow', () => {
     expect(moveRow(p, { layer: 'a' }, { group: 'nope' }, 'above')).toBe(p);
   });
 });
+
+describe('cards and groups', () => {
+  /** a, box b holding c, d. */
+  const withCard = (): Project => {
+    const p = lettered('abcd');
+    return deepFreeze({ ...p, creative: { ...p.creative, layers: p.creative.layers.map(l => (l.id === 'c' ? { ...l, inBox: 'b', content: { kind: 'text', text: 'x', style: { family: 'sans-serif', size: 16, weight: 400, color: '#fff', align: 'left', lineHeight: 1.2 } } } : l)) } });
+  };
+  test('grouping a box groups its contents with it', () => {
+    const r = groupLayers(withCard(), ['b', 'd']);
+    if ('error' in r) throw new Error(r.error);
+    expect(r.project.groups[0].layers.sort()).toEqual(['b', 'c', 'd']);
+  });
+  test('what is in a box cannot be grouped apart from it', () => {
+    expect(groupLayers(withCard(), ['c', 'd'])).toHaveProperty('error');
+  });
+});

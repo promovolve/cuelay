@@ -33,8 +33,11 @@ export function wholeGroup(p: Project, ids: string[]): Group | undefined {
 }
 
 /** The topmost of `ids` stays where it is and the others move right below it, keeping their order. */
-export function groupLayers(p: Project, ids: string[]): { project: Project; id: string } | { error: string } {
+export function groupLayers(p: Project, picked: string[]): { project: Project; id: string } | { error: string } {
   const { layers } = p.creative;
+  // A card is grouped whole: a box brings what is in it, and nothing in a box is grouped without it.
+  if (layers.some(l => picked.includes(l.id) && l.inBox && !picked.includes(l.inBox))) return { error: w("What is in a box can't be grouped without its box.") };
+  const ids = [...picked, ...layers.filter(l => l.inBox && picked.includes(l.inBox) && !picked.includes(l.id)).map(l => l.id)];
   const members = layers.filter(l => ids.includes(l.id) && !l.band); // a squeezeback's bands stay under everything: never in a group
   if (members.length < 2) return { error: w('Select two or more layers to group.') };
   if (members.some(l => groupOf(p, l.id))) return { error: w("A layer in a group can't be grouped again: groups don't nest.") };

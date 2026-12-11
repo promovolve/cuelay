@@ -1,7 +1,7 @@
 import {
   addAsset, addEvent, addLayer, addSqueezeback, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventProblem, eventWindow, moveLayers, placeInBand, reorder, setMemberScan,
   scanClash, setBox, setLayout, setOrientation, setPlacement, setReference, setTiming, updateEvent, updateLayer,
-  addTag, deleteTag, setAd, setBaseUrl, updateTag, eventName, toggleHidden, toggleLocked, shippedCreative,
+  addTag, deleteTag, setAd, setBaseUrl, updateTag, eventName, toggleHidden, toggleLocked, shippedCreative, putInBox,
 } from './actions';
 
 describe('hide and lock', () => {
@@ -932,5 +932,52 @@ describe('a card (a box holding layers)', () => {
     const both = duplicateLayers(card(), ['box-1', 'text-2']);
     const copyOfBox = both.ids.find(id => id.startsWith('box'))!;
     expect(both.project.creative.layers.filter(l => l.inBox === copyOfBox)).toHaveLength(1);
+  });
+});
+
+describe('putInBox', () => {
+  /** box-1 and text-2, free. */
+  const two = (): Project => deepFreeze(addLayer(addLayer(emptyProject(), 'box').project, 'text').project);
+  const layer = (p: Project, id: string) => p.creative.layers.find(l => l.id === id)!;
+  const ok = (r: ReturnType<typeof putInBox>) => { if ('error' in r) throw new Error(r.error); return r; };
+
+  test("in, with the box's timing; its own orientation and placement gone", () => {
+    const p = updateLayer(setTiming(two(), 'box-1', { in: 2, out: 4 }), 'text-2', l => ({ ...l, placement: 'web' as const }));
+    const q = ok(putInBox(p, 'text-2', 'box-1')).project;
+    expect(layer(q, 'text-2')).toMatchObject({ inBox: 'box-1', timing: { in: 2, out: 4 } });
+    expect('placement' in layer(q, 'text-2')).toBe(false);
+  });
+
+  test("a text's link goes to a box with none; with one already, it is dropped and said", () => {
+    const linked = updateLayer(two(), 'text-2', l => ({ ...l, click: { url: 'https://t.example/' } }));
+    const a = ok(putInBox(linked, 'text-2', 'box-1'));
+    expect([layer(a.project, 'box-1').click, 'click' in layer(a.project, 'text-2'), a.dropped]).toEqual([{ url: 'https://t.example/' }, false, undefined]);
+    const b = ok(putInBox(updateLayer(linked, 'box-1', l => ({ ...l, click: { url: 'https://b.example/' } })), 'text-2', 'box-1'));
+    expect([layer(b.project, 'box-1').click, b.dropped]).toEqual([{ url: 'https://b.example/' }, 'https://t.example/']);
+  });
+
+  test('a QR code keeps its click and its member scan', () => {
+    let p = addLayer(addLayer(emptyProject(), 'box').project, 'qr').project;
+    p = updateLayer(p, 'qr-2', l => ({ ...l, click: { url: 'https://q.example/' } }));
+    const scan = setMemberScan(p, 'qr-2', true);
+    if ('error' in scan) throw new Error(scan.error);
+    const q = ok(putInBox(scan.project, 'qr-2', 'box-1')).project;
+    expect(layer(q, 'qr-2').click).toEqual({ url: 'https://q.example/' });
+    expect(scanClash(q)).toBeUndefined();
+    expect(q.creative.events.find(e => e.type === 'scanned')).toMatchObject({ qr: 'qr-2' });
+  });
+
+  test('refused: a box, a marquee, a question, into what is not a box, into a box in a box', () => {
+    let p = two();
+    for (const k of ['box', 'marquee', 'card'] as const) p = addLayer(p, k).project;
+    const [box2, marquee, card] = p.creative.layers.slice(2).map(l => l.id);
+    for (const [id, into] of [[box2, 'box-1'], [marquee, 'box-1'], [card, 'box-1'], ['text-2', 'text-2']]) expect(putInBox(p, id, into)).toHaveProperty('error');
+  });
+
+  test('Timeline takes a layer out, keeping the card\'s timing', () => {
+    const q = ok(putInBox(setTiming(two(), 'box-1', { in: 2, out: 4 }), 'text-2', 'box-1')).project;
+    const out = bindLayer(q, 'text-2', null);
+    expect('inBox' in layer(out, 'text-2')).toBe(false);
+    expect(layer(out, 'text-2').timing).toEqual({ in: 2, out: 4 });
   });
 });
