@@ -22,11 +22,14 @@ function hms(seconds: number): string {
 export function tagAdParameters(tag: Tag, ad: AdSettings = {}): AdParameters {
   const vars = tagVariables(tag, ad);
   const answers = tag.answers ?? ad.answers;
+  const qr = tag.qr ?? ad.qr, click = tag.click ?? ad.click;
   const { skipOffset } = tag.snapshot.linear;
   return {
     ...(skipOffset === undefined ? {} : { skipOffset }),
     ...(Object.keys(vars).length ? { vars } : {}),
     ...(answers ? { answers } : {}),
+    ...(qr ? { qr } : {}),
+    ...(click ? { click } : {}),
   };
 }
 

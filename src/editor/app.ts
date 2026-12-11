@@ -483,7 +483,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
 
   /** The files the export makes from `p`, with the curated fonts its `creative` uses, already subset. */
   const filesOf = (p: Project, creative: Creative, fonts: ExportFont[]): Map<string, string | Uint8Array> =>
-    exportBundle({ baseUrl: deps.exportTo?.baseUrl ?? p.baseUrl, creative, tags: p.tags, assets: new Map(Object.entries(p.assets)), fonts, ad: { video: p.reference?.url ?? p.reference?.name, clickThrough: p.clickThrough, variables: p.variables, answers: p.answers } });
+    exportBundle({ baseUrl: deps.exportTo?.baseUrl ?? p.baseUrl, creative, tags: p.tags, assets: new Map(Object.entries(p.assets)), fonts, ad: { video: p.reference?.url ?? p.reference?.name, clickThrough: p.clickThrough, variables: p.variables, answers: p.answers, qr: p.qr, click: p.click } });
   /** Curated fonts are subset here and only here. Without one, nothing is awaited or loaded. */
   const fontsOf = (p: Project, creative: Creative): ExportFont[] | Promise<ExportFont[]> =>
     usedFonts(creative).length ? subsetter().then(subset => prepareFonts(creative, p.tags, { load: loadFont, subset }, p.variables)) : [];
@@ -906,7 +906,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     const behind = !!pendingReview; // the review is modal: everything else is inert
     /** Why export can't run yet (empty when it can): the button's title, and a direct export's note shows it. */
     // A QR code with no URL: the export refuses it, so say so before the press (with tags, each tag gives its own)
-    const noUrl = withTags(p).tags.length ? undefined : p.creative.layers.find(l => l.content.kind === 'qr' && !clickUrl(l, p.clickThrough));
+    const noUrl = withTags(p).tags.length ? undefined : p.creative.layers.find(l => l.content.kind === 'qr' && !clickUrl(l, p.clickThrough, p));
     const why = (!p.reference && !p.slides?.items.length && !withTags(p).tags.length ? (deps.tags === false ? w("Pick the ad's video first") : 'Pick a video or add a tag to export') : deps.chooseFile && p.reference && !p.reference.url ? w('Pick the video again') : withTags(p).tags.length && !deps.exportTo && !p.baseUrl ? 'Set the base URL to export' : '') || (noUrl ? w('QR "{name}" needs a URL', { name: noUrl.name }) : '');
     // The host's note under a direct export: fixed, or worked out from the ad as it would ship (what to check first)
     const noted = typeof deps.exportTo?.note === 'function' ? deps.exportTo.note({ name: p.name, creative: shippedCreative(p) }) : deps.exportTo?.note;

@@ -11,6 +11,16 @@ test('an answer link goes into AdParameters; none, no key', () => {
   expect(tagAdParameters(tag({ answers }))).toEqual({ skipOffset: 5, answers });
   expect('answers' in tagAdParameters(tag())).toBe(false);
 });
+test("a QR URL goes into AdParameters, the tag's over the ad's; none, no key", () => {
+  expect(tagAdParameters(tag({ qr: 'https://t.example/' }), { qr: 'https://ad.example/' })).toEqual({ skipOffset: 5, qr: 'https://t.example/' });
+  expect(tagAdParameters(tag(), { qr: 'https://ad.example/' })).toEqual({ skipOffset: 5, qr: 'https://ad.example/' });
+  expect('qr' in tagAdParameters(tag())).toBe(false);
+});
+test("a click URL goes into AdParameters, the tag's over the ad's; none, no key", () => {
+  expect(tagAdParameters(tag({ click: 'https://t.example/' }), { click: 'https://ad.example/' })).toEqual({ skipOffset: 5, click: 'https://t.example/' });
+  expect(tagAdParameters(tag(), { click: 'https://ad.example/' })).toEqual({ skipOffset: 5, click: 'https://ad.example/' });
+  expect('click' in tagAdParameters(tag())).toBe(false);
+});
 test('no variables, no vars', () => {
   expect(tagAdParameters(tag({ variables: {} }))).toEqual({ skipOffset: 5 });
   expect(tagAdParameters(tag())).toEqual({ skipOffset: 5 });

@@ -128,10 +128,10 @@ test('a local reference has no url', () => {
 describe('the ad settings', () => {
   test('old project round-trips without new keys', () => {
     const back = JSON.parse(serializeProject(parseProject(serializeProject(emptyProject()))));
-    for (const k of ['clickThrough', 'variables', 'answers']) expect(k in back).toBe(false);
+    for (const k of ['clickThrough', 'variables', 'answers', 'qr', 'click']) expect(k in back).toBe(false);
   });
   test('parse and round-trip', () => {
-    const p = { ...emptyProject(), clickThrough: 'https://brand.example/', variables: { price: '¥980' }, answers: 'https://a.example/?c={card}&x={choice}' };
+    const p = { ...emptyProject(), clickThrough: 'https://brand.example/', variables: { price: '¥980' }, answers: 'https://a.example/?c={card}&x={choice}', qr: 'https://shop.example/scan', click: 'https://shop.example/tap' };
     expect(parseProject(serializeProject(p))).toEqual(p);
   });
   test('an empty variables object is dropped on parse', () => {
@@ -143,6 +143,8 @@ describe('the ad settings', () => {
     expect(bad({ clickThrough: 'javascript:x' })).toThrow(/^clickThrough: /);
     expect(bad({ answers: 'https://a.example/' })).toThrow(/^answers: .*\{choice\}/);
     expect(bad({ variables: { 'no-dash': 'x' } })).toThrow(/^variables/);
+    expect(bad({ qr: 'ftp://x.example/' })).toThrow(/^qr: /);
+    expect(bad({ click: 'ftp://x.example/' })).toThrow(/^click: /);
   });
 });
 

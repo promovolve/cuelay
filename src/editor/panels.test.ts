@@ -793,6 +793,18 @@ describe('qr layer panel', () => {
     expect(qr()).toEqual({ kind: 'qr', color: '#112233', background: '#eeeeee' });
   });
 
+  test("the ad's QR URL: the code is drawn from it, and the panel says so", () => {
+    mount({ ...addLayer(emptyProject(), 'qr').project, qr: 'https://q.example/scan' }, ['qr-1']);
+    expect(field('qr-from-ad').textContent).toBe('The code shows the QR URL in Ad settings: https://q.example/scan');
+    expect(status()).not.toMatch(/No URL/);
+  });
+
+  test("a clickable layer under the ad's click URL: the panel says so", () => {
+    const box = addLayer(emptyProject(), 'box');
+    mount({ ...updateLayer(box.project, box.id, l => ({ ...l, click: { url: 'https://own.example/' } })), click: 'https://c.example/tap' }, [box.id]);
+    expect(field('click-from-ad').textContent).toBe('Taps go to the click URL in Ad settings: https://c.example/tap');
+  });
+
   test('a transparent fill: no fill picker while it is on; off again, the fill is white', () => {
     mount(addLayer(emptyProject(), 'qr').project, ['qr-1']);
     expect(field<HTMLInputElement>('qr-transparent').checked).toBe(false);
@@ -1250,6 +1262,24 @@ test('the Ad panel edits the ad', () => {
   expect(store.state.clickThrough).toBe('https://shop.example/x');
   change('ad-click', 'shop.example/y');
   expect(store.state.clickThrough).toBe('https://shop.example/y');
+  expect(root.querySelector('[data-field="ad-qr"]')).toBeNull(); // no QR layer: no field
+  document.body.innerHTML = '';
+  mount(addLayer(emptyProject(), 'qr').project);
+  change('ad-qr', 'http://q.example/');
+  expect(errorOf('ad-qr')).toMatch(/https/);
+  expect('qr' in store.state).toBe(false);
+  change('ad-qr', ' https://q.example/scan ');
+  expect(store.state.qr).toBe('https://q.example/scan');
+  change('ad-qr', '');
+  expect('qr' in store.state).toBe(false);
+  expect(root.querySelector('[data-field="ad-layer-click"]')).toBeNull(); // no clickable layer: no field
+  document.body.innerHTML = '';
+  const box = addLayer(emptyProject(), 'box');
+  mount(updateLayer(box.project, box.id, l => ({ ...l, click: {} })));
+  change('ad-layer-click', 'https://c.example/tap');
+  expect(store.state.click).toBe('https://c.example/tap');
+  change('ad-layer-click', 'http://c.example/');
+  expect(errorOf('ad-layer-click')).toMatch(/https/);
 });
 
 test('a layer’s enter and exit take its 切り替え, in seconds', () => {

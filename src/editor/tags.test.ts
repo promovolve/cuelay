@@ -63,6 +63,29 @@ test('the answer link: committed, refused with the reason, cleared', () => {
   expect(text('[data-field="tag-answers-hint"]')).toContain('the card and the choice');
 });
 
+test('the QR URL: committed, refused with the reason, cleared', () => {
+  mount();
+  const errorOf = (name: string) => field(name).closest('label')!.dataset.error;
+  change('tag-qr', 'http://x.example/');
+  expect(errorOf('tag-qr')).toBe('must be https (http only for localhost)');
+  expect('qr' in tag()).toBe(false);
+  change('tag-qr', ' https://x.example/scan ');
+  expect(tag().qr).toBe('https://x.example/scan');
+  expect(errorOf('tag-qr')).toBeUndefined();
+  change('tag-qr', '');
+  expect('qr' in tag()).toBe(false);
+});
+
+test('the click URL: committed, refused with the reason, cleared', () => {
+  mount();
+  change('tag-layer-click', 'http://x.example/');
+  expect(field('tag-layer-click').closest('label')!.dataset.error).toBe('must be https (http only for localhost)');
+  change('tag-layer-click', 'https://x.example/tap');
+  expect(tag().click).toBe('https://x.example/tap');
+  change('tag-layer-click', '');
+  expect('click' in tag()).toBe(false);
+});
+
 test('tag fields commit, and refuse with the reason, on the field', () => {
   mount();
   /** The reason shown under the field, as the properties' fields show theirs. */

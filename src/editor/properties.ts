@@ -382,7 +382,8 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         }}><span>${w('Opens a page when clicked')}</span></label>`}
       ${l.click === undefined ? nothing : html`
         <label class="field stack"><span>${w('URL')}</span>
-          <input type="url" data-field="click-url" placeholder=${w('Empty: uses the click-through')} .value=${live(l.click?.url ?? '')} @change=${clickUrl}></label>`}`)}
+          <input type="url" data-field="click-url" placeholder=${w('Empty: uses the click-through')} .value=${live(l.click?.url ?? '')} @change=${clickUrl}></label>
+        ${(() => { const tag = tagInView(p, ui), over = tag?.click ?? p.click; return over ? html`<p class="props-hint" data-field="click-from-ad">${w('Taps go to the click URL in {where}: {url}', { where: tag?.click ? tag.name : w('Ad settings'), url: over })}</p>` : nothing; })()}`}`)}
     <section class="props"><button data-action="delete-layer" @click=${() => on.commit(q => deleteLayers(q, [l.id]))}>${w('Delete')}</button></section>
     ${adSettings(p, on)}`;
 }
@@ -417,12 +418,14 @@ const toAdClick = (e: Event): void => {
 function qrNote(p: Project, l: Layer, ui: Ui): TemplateResult {
   const tag = tagInView(p, ui);
   const ct = tag ? tagClickThrough(tag) : p.clickThrough;
-  const r = qrFor(qrClickUrl(l, ct));
+  const qr = tag?.qr ?? p.qr;
+  const r = qrFor(qrClickUrl(l, ct, { qr }));
   const px = 'modules' in r ? Math.min(l.box.width, l.box.height) / (r.modules.length + 8) : 0;
   const small = px / Math.min(p.creative.frame.width, p.creative.frame.height) < QR_MIN_MODULE;
   return html`
-    ${l.click?.url === undefined && tag && ct ? html`<p class="props-hint">The code shows ${tag.name}'s click-through</p>` : nothing}
-    ${!l.click?.url && !tag && p.clickThrough ? html`<p class="props-hint" data-field="qr-fallback">${w("Left empty, it opens the ad's click-through")}</p>` : nothing}
+    ${qr ? html`<p class="props-hint" data-field="qr-from-ad">${w('The code shows the QR URL in {where}: {url}', { where: tag?.qr ? tag.name : w('Ad settings'), url: qr })}</p>` : nothing}
+    ${!qr && l.click?.url === undefined && tag && ct ? html`<p class="props-hint">The code shows ${tag.name}'s click-through</p>` : nothing}
+    ${!qr && !l.click?.url && !tag && p.clickThrough ? html`<p class="props-hint" data-field="qr-fallback">${w("Left empty, it opens the ad's click-through")}</p>` : nothing}
     <p class="note" data-field="qr-status">${'modules' in r
       ? (small ? w('Too small to scan from a step away: make the layer bigger or the URL shorter') : w('Big enough to scan on a screen'))
       : r.problem === 'no-url' && !tag ? w("No URL yet: set one here, or the ad's click-through") : QR_PROBLEMS()[r.problem]}</p>
