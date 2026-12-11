@@ -3,7 +3,7 @@
 import runtime from 'virtual:cuelay-runtime';
 import { CreativeError, parseCreative, type Creative } from '../creative/creative';
 import { isHttpUrl } from '../protocol/messages';
-import { answerLinkProblem, isLocal } from '../creative/ad-parameters';
+import { answerLinkProblem, isLocal, urlProblem } from '../creative/ad-parameters';
 import qrJs from 'virtual:cuelay-qr';
 import { clickUrl } from '../runtime/qr';
 import { encodeQr } from '../qr/qrcodegen';
@@ -50,6 +50,8 @@ export function exportBundle(i: ExportInput, runtimeJs: string = runtime, qrScri
   if (i.ad?.clickThrough !== undefined && !isHttpUrl(i.ad.clickThrough)) throw new ExportError('clickThrough: must be an http(s) URL');
   const adWhy = i.ad?.answers === undefined ? undefined : answerLinkProblem(i.ad.answers);
   if (adWhy) throw new ExportError(`answers: ${adWhy}`);
+  const qrWhy = i.ad?.qr === undefined ? undefined : urlProblem(i.ad.qr);
+  if (qrWhy) throw new ExportError(`qr: ${qrWhy}`);
   let creative: Creative;
   try {
     creative = parseCreative(i.creative);
@@ -70,7 +72,7 @@ export function exportBundle(i: ExportInput, runtimeJs: string = runtime, qrScri
   // A QR layer draws the URL a click opens, so every tag it runs on must give it one the encoder can hold.
   const qrLayers = creative.layers.filter(l => l.content.kind === 'qr');
   if (!i.tags.length) for (const l of qrLayers) {
-    const url = clickUrl(l, i.ad?.clickThrough);
+    const url = clickUrl(l, i.ad?.clickThrough, i.ad?.qr);
     // Said in the editor host's words (editor/words.ts): with no tags, the editor shows these as they are.
     if (!url) throw new ExportError(w('QR "{name}" has no URL: give it one, or give the ad a click-through', { name: l.name }));
     if (!encodeQr(url)) throw new ExportError(w('QR "{name}" URL is too long for a QR code', { name: l.name }));
@@ -78,7 +80,7 @@ export function exportBundle(i: ExportInput, runtimeJs: string = runtime, qrScri
   i.tags.forEach((t, n) => {
     for (const l of qrLayers) {
       const where = `tags[${n}] "${t.name}": QR "${l.name}"`;
-      const url = clickUrl(l, tagClickThrough(t));
+      const url = clickUrl(l, tagClickThrough(t), t.qr ?? i.ad?.qr);
       if (!url) throw new ExportError(`${where} has no URL: give the layer a click URL or the tag a click-through`);
       if (!encodeQr(url)) throw new ExportError(`${where} URL is too long for a QR code`);
     }
@@ -87,7 +89,7 @@ export function exportBundle(i: ExportInput, runtimeJs: string = runtime, qrScri
   // With tags, a QR with no URL refuses nothing (the VAST files are as today), but ad.json is left out rather than ship an empty code.
   let adJsonSkipped: string | undefined;
   if (video && i.tags.length) for (const l of qrLayers) {
-    const url = clickUrl(l, i.ad?.clickThrough);
+    const url = clickUrl(l, i.ad?.clickThrough, i.ad?.qr);
     if (!url || !encodeQr(url)) { adJsonSkipped = l.name; break; }
   }
   const out = new Map<string, string | Uint8Array>();
@@ -140,7 +142,7 @@ export function exportBundle(i: ExportInput, runtimeJs: string = runtime, qrScri
     ] : []),
     ...(qrLayers.length && i.tags.length ? [
       '',
-      "QR codes: a QR layer with no click URL of its own shows the click-through the player passes the ad (the VAST ClickThrough); a player that doesn't pass one shows no code.",
+      "QR codes: a code shows \"qr\" in the tag's AdParameters when there is one (edit it to send every code elsewhere), else the layer's own click URL, else the click-through the player passes the ad (the VAST ClickThrough); with none of these, no code shows.",
     ] : []),
     ...(fonts.length ? [
       '',

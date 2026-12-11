@@ -141,6 +141,10 @@ function existing(p: Project, tag: Tag, setup: TagSetup, on: TagEvents): Templat
     const v = control(accept(e)).value.trim();
     set(e, t => { const { clickThrough: _, ...rest } = t; return v ? { ...rest, clickThrough: v } : rest; }, tag.clickThrough ?? '');
   };
+  const qr = (e: Event): void => {
+    const v = control(accept(e)).value.trim();
+    set(e, t => { const { qr: _, ...rest } = t; return v ? { ...rest, qr: v } : rest; }, tag.qr ?? '');
+  };
   const answers = (e: Event): void => {
     const v = control(accept(e)).value.trim();
     set(e, t => { const { answers: _, ...rest } = t; return v ? { ...rest, answers: v } : rest; }, tag.answers ?? '');
@@ -175,6 +179,9 @@ function existing(p: Project, tag: Tag, setup: TagSetup, on: TagEvents): Templat
             .value=${live(tag.id)} @change=${id}>.xml</span></label>
         <label class="field stack"><span>Click-through</span>
           <input type="url" data-field="tag-click" placeholder=${linear.clickThrough ?? ''} .value=${live(tag.clickThrough ?? '')} @change=${click}></label>
+        <label class="field stack"><span>QR URL</span>
+          <input type="url" data-field="tag-qr" spellcheck="false" placeholder=${p.qr ?? 'Empty: the ad\'s, else each code\'s own URL, else the click-through'}
+            .value=${live(tag.qr ?? '')} @change=${qr}></label>
         <label class="field stack"><span>Extra impression URLs, one per line</span>
           <textarea data-field="tag-impressions" rows="2" spellcheck="false" .value=${tag.extraImpressions.join('\n')} @change=${impressions}></textarea></label>
         <label class="field stack"><span>Text variables, one name = value per line</span>

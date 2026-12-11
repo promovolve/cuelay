@@ -5,7 +5,7 @@ import type { BandLayout, BandPiece, Box, Content, Corner, Creative, Layer, Orie
 import { follows, meets, whereOf, type Where } from '../creative/orientation';
 import { baseUrlProblem } from '../export/export';
 import type { Group, Project, ReferenceVideo } from '../project/project';
-import { answerLinkProblem } from '../creative/ad-parameters';
+import { answerLinkProblem, urlProblem } from '../creative/ad-parameters';
 import { NAME } from '../creative/variables';
 import { isHttpUrl } from '../protocol/messages';
 import type { Snapshot } from '../vast/snapshot';
@@ -602,14 +602,16 @@ const ANSWER_PROBLEMS = (): Record<string, string> => ({
   'must contain {choice}': w('Answer link: must contain {choice}'),
 });
 /** The ad's own settings; '' or {} removes one. */
-export function setAd(p: Project, change: Partial<Record<'clickThrough' | 'answers', string>> & { variables?: Record<string, string> }): Project | { error: string } {
+export function setAd(p: Project, change: Partial<Record<'clickThrough' | 'answers' | 'qr', string>> & { variables?: Record<string, string> }): Project | { error: string } {
   if (change.clickThrough && !isHttpUrl(change.clickThrough)) return { error: w('Click-through: must be an http(s) URL') };
   const why = change.answers ? answerLinkProblem(change.answers) : undefined;
   if (why) return { error: ANSWER_PROBLEMS()[why] ?? `Answer link: ${why}` };
+  const qrWhy = change.qr ? urlProblem(change.qr) : undefined;
+  if (qrWhy) return { error: w('QR URL: {why}', { why: qrWhy }) };
   const bad = Object.keys(change.variables ?? {}).find(k => !NAME.test(k));
   if (bad !== undefined) return { error: w('Text variables: "{name}" is not a variable name', { name: bad }) };
   const out: Project = { ...p };
-  for (const k of ['clickThrough', 'answers'] as const) {
+  for (const k of ['clickThrough', 'answers', 'qr'] as const) {
     if (change[k] === undefined) continue;
     if (change[k]) out[k] = change[k]; else delete out[k];
   }

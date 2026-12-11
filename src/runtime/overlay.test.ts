@@ -28,9 +28,9 @@ async function setup(creative: unknown, playerOpts: Partial<FakePlayerOptions> =
   return { player: p.player, root, overlay, sent, layer };
 }
 
-async function started(creative: Creative, playerOpts: Partial<FakePlayerOptions> = {}, opts: Partial<OverlayOptions> = {}, clickThruUrl?: string) {
+async function started(creative: Creative, playerOpts: Partial<FakePlayerOptions> = {}, opts: Partial<OverlayOptions> = {}, clickThruUrl?: string, adParameters = '{}') {
   const s = await setup(creative, playerOpts, opts);
-  expect((await s.player.init('{}', clickThruUrl)).type).toBe('resolve');
+  expect((await s.player.init(adParameters, clickThruUrl)).type).toBe('resolve');
   expect((await s.player.startCreative()).type).toBe('resolve');
   return s;
 }
@@ -120,9 +120,9 @@ describe('click', () => {
     c.layers[0].click = url ? { url } : {};
     return c;
   };
-  async function clickAt(c: Creative, navigationSupport: 'playerHandles' | 'adHandles' | 'notSupported', clickThruUrl?: string) {
+  async function clickAt(c: Creative, navigationSupport: 'playerHandles' | 'adHandles' | 'notSupported', clickThruUrl?: string, adParameters?: string) {
     const opened: string[] = [];
-    const s = await started(c, { env: { navigationSupport } }, { openWindow: u => opened.push(u) }, clickThruUrl);
+    const s = await started(c, { env: { navigationSupport } }, { openWindow: u => opened.push(u) }, clickThruUrl, adParameters);
     s.player.notify('Media:timeupdate', { currentTime: 1.5 });
     await flush();
     s.layer('t1').click();
@@ -157,6 +157,16 @@ describe('click', () => {
     const a = await clickAt(qr(), 'playerHandles', 'https://brand.example/?c=osaka');
     expect(a.clicks).toEqual([expect.objectContaining({ url: 'https://brand.example/?c=osaka' })]);
     const b = await clickAt(qr({ url: 'https://layer.example/' }), 'playerHandles', 'https://brand.example/?c=osaka');
+    expect(b.clicks).toEqual([expect.objectContaining({ url: 'https://layer.example/' })]);
+  });
+
+  test("AdParameters' qr wins on a QR layer, and only there", async () => {
+    const params = '{"qr":"https://shop.example/scan"}';
+    const qr = fixture();
+    qr.layers[0] = { ...qr.layers[0], content: { kind: 'qr', color: '#000000', background: '#ffffff' }, click: { url: 'https://layer.example/' } };
+    const a = await clickAt(qr, 'playerHandles', 'https://brand.example/', params);
+    expect(a.clicks).toEqual([expect.objectContaining({ url: 'https://shop.example/scan' })]);
+    const b = await clickAt(clickable('https://layer.example/'), 'playerHandles', 'https://brand.example/', params);
     expect(b.clicks).toEqual([expect.objectContaining({ url: 'https://layer.example/' })]);
   });
 

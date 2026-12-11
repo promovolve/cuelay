@@ -81,7 +81,7 @@ export class Stage {
   /** `p` is the last progress written (0 at in, 1 at out). */
   private readonly marquees: { span: HTMLElement; in: number; out: number; p: number }[] = [];
 
-  constructor(private readonly creative: Creative, root: HTMLElement, private readonly handlers: StageHandlers = {}, private readonly opts: { clickThrough?: string } = {}) {
+  constructor(private readonly creative: Creative, root: HTMLElement, private readonly handlers: StageHandlers = {}, private readonly opts: { clickThrough?: string; qr?: string } = {}) {
     this.sheet = document.createElement('style');
     // JSON.stringify quotes and escapes, so a family or src can't break out of the CSS string.
     const faces = creative.fonts.map(f => `@font-face{font-family:${JSON.stringify(f.family)};src:url(${JSON.stringify(f.src)})${f.weights ? `;font-weight:${f.weights[0]} ${f.weights[1]}` : ''}}`);
@@ -260,7 +260,7 @@ export class Stage {
         break;
       }
       case 'qr': {
-        const problem = renderQrLayer(inner, clickUrl(layer, this.opts.clickThrough), c.color, c.background, layer.name);
+        const problem = renderQrLayer(inner, clickUrl(layer, this.opts.clickThrough, this.opts.qr), c.color, c.background, layer.name);
         if (problem) this.handlers.log?.(`qr ${layer.id} not drawn: ${problem}`);
         break;
       }

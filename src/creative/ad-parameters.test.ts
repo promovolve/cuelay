@@ -1,3 +1,10 @@
+test('a QR URL is kept when the ad can load it, dropped otherwise', () => {
+  expect(parseAdParameters('{"qr":"https://shop.example/scan"}')).toEqual({ qr: 'https://shop.example/scan' });
+  expect(parseAdParameters('{"qr":"http://shop.example/scan"}')).toEqual({});
+  expect(parseAdParameters('{"qr":"javascript:alert(1)"}')).toEqual({});
+  expect(parseAdParameters('{"qr":3}')).toEqual({});
+});
+
 import { answerLinkProblem, fillAnswerLink, parseAdParameters, withVars } from './ad-parameters';
 
 test('reads skipOffset', () => {

@@ -8,4 +8,5 @@ test('a tag overrides the ad', () => {
   const tag = { id: 't', name: 'T', snapshot: snapshotFixture(), extraImpressions: [], variables: { price: '¥1,080' } };
   expect(tagAdParameters(tag, ad)).toMatchObject({ vars: { price: '¥1,080', shop: 'A' }, answers: ad.answers });
   expect(adParameters({})).toEqual({});
+  expect(adParameters({ qr: 'https://ad.example/' })).toEqual({ qr: 'https://ad.example/' });
 });

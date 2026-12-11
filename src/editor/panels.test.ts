@@ -810,6 +810,12 @@ describe('qr layer panel', () => {
     expect(qr()).toEqual({ kind: 'qr', color: '#112233', background: '#eeeeee' });
   });
 
+  test("the ad's QR URL: the code is drawn from it, and the panel says so", () => {
+    mount({ ...addLayer(emptyProject(), 'qr').project, qr: 'https://q.example/scan' }, ['qr-1']);
+    expect(field('qr-from-ad').textContent).toBe('The code shows the QR URL in Ad settings: https://q.example/scan');
+    expect(status()).not.toMatch(/No URL/);
+  });
+
   test('click: no checkbox, the URL field always shown', () => {
     mount(addLayer(emptyProject(), 'qr').project, ['qr-1']);
     expect($('.properties [data-field="click"]')).toBeNull();
@@ -1256,6 +1262,16 @@ test('the Ad panel edits the ad', () => {
   expect(store.state.clickThrough).toBe('https://shop.example/x');
   change('ad-click', 'shop.example/y');
   expect(store.state.clickThrough).toBe('https://shop.example/y');
+  expect(root.querySelector('[data-field="ad-qr"]')).toBeNull(); // no QR layer: no field
+  document.body.innerHTML = '';
+  mount(addLayer(emptyProject(), 'qr').project);
+  change('ad-qr', 'http://q.example/');
+  expect(errorOf('ad-qr')).toMatch(/https/);
+  expect('qr' in store.state).toBe(false);
+  change('ad-qr', ' https://q.example/scan ');
+  expect(store.state.qr).toBe('https://q.example/scan');
+  change('ad-qr', '');
+  expect('qr' in store.state).toBe(false);
 });
 
 test('a layer’s enter and exit take its 切り替え, in seconds', () => {

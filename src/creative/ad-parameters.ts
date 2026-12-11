@@ -9,6 +9,8 @@ export type AdParameters = {
   vars?: Record<string, string>;
   /** The answer link: loaded once when a viewer answers a question card, `{card}` and `{choice}` filled in. */
   answers?: string;
+  /** Where the ad's QR codes go: over a QR layer's own URL and the VAST's ClickThrough. */
+  qr?: string;
 };
 
 /** A question card's answer: `choice` counted from 0, or `skip`. */
@@ -47,6 +49,7 @@ export function parseAdParameters(s: string): AdParameters {
     if (Object.keys(vars).length) out.vars = vars;
   }
   if (typeof o.answers === 'string' && !answerLinkProblem(o.answers)) out.answers = o.answers;
+  if (typeof o.qr === 'string' && !urlProblem(o.qr)) out.qr = o.qr;
   return out;
 }
 

@@ -2,7 +2,7 @@
 // Checks warn; they never block export.
 import type { Creative } from '../creative/creative';
 import { NAME, usedVariables } from '../creative/variables';
-import { answerLinkProblem } from '../creative/ad-parameters';
+import { answerLinkProblem, urlProblem } from '../creative/ad-parameters';
 import type { Snapshot } from './snapshot';
 import { clickUrlOk, playableMedia } from './vast';
 
@@ -19,6 +19,8 @@ export type Tag = {
   variables?: Record<string, string>;
   /** The answer link (survey answers design): written into this tag's AdParameters as `answers`. */
   answers?: string;
+  /** Where the ad's QR codes go in this tag (over the ad's): written into its AdParameters as `qr`. */
+  qr?: string;
 };
 
 /** The click-through a tag's VAST carries: the designer's override, else the agency's. */
@@ -95,6 +97,7 @@ export function parseTag(v: unknown, path: string): Tag {
   optional(t, 'clickThrough', (x, p) => { if (!/^https?:\/\//i.test(str(x, p))) fail(p, 'must be an http(s) URL'); }, path);
   list(t.extraImpressions, `${path}.extraImpressions`, url);
   optional(t, 'answers', (x, p) => { const why = answerLinkProblem(str(x, p)); if (why) fail(p, why); }, path);
+  optional(t, 'qr', (x, p) => { const why = urlProblem(str(x, p)); if (why) fail(p, why); }, path);
   optional(t, 'variables', (x, p) => {
     for (const [k, val] of Object.entries(obj(x, p))) {
       if (!NAME.test(k)) fail(p, `"${k}" is not a variable name`);

@@ -84,7 +84,7 @@ describe('QR layers', () => {
     expect(() => exportBundle(withQr({}), 'js')).toThrow(/has no URL/);
   });
   test('the README tells ad ops what a code shows, only when there is one', () => {
-    const LINE = "QR codes: a QR layer with no click URL of its own shows the click-through the player passes the ad (the VAST ClickThrough); a player that doesn't pass one shows no code.";
+    const LINE = "QR codes: a code shows \"qr\" in the tag's AdParameters when there is one (edit it to send every code elsewhere), else the layer's own click URL, else the click-through the player passes the ad (the VAST ClickThrough); with none of these, no code shows.";
     const readme = (i: ExportInput) => exportBundle(i, 'js', 'qr').get('README.txt') as string;
     expect(readme(withQr({ url: 'https://x.example/' })).split('\n')).toContain(LINE);
     expect(readme(input())).not.toContain('QR');
@@ -93,6 +93,21 @@ describe('QR layers', () => {
     const i = withQr();
     i.tags[0].clickThrough = 'https://t.example/';
     expect(() => exportBundle(i, 'js')).not.toThrow();
+  });
+  test("the tag's or the ad's QR URL is enough; the tag's is checked first", () => {
+    const i = withQr();
+    i.tags[0].qr = 'https://t.example/scan';
+    expect(() => exportBundle(i, 'js')).not.toThrow();
+    const j = withQr();
+    j.ad = { qr: 'https://ad.example/scan' };
+    expect(() => exportBundle(j, 'js')).not.toThrow();
+    i.tags[0].qr = `https://x.example/${'a'.repeat(2400)}`;
+    expect(() => exportBundle(i, 'js')).toThrow(new ExportError('tags[0] "Spring – Osaka": QR "Offer code" URL is too long for a QR code'));
+  });
+  test('a QR URL the ad can\'t load is refused', () => {
+    const i = withQr({ url: 'https://x.example/' });
+    i.ad = { qr: 'http://x.example/' };
+    expect(() => exportBundle(i, 'js')).toThrow(new ExportError('qr: must be https (http only for localhost)'));
   });
   test('a URL too long for a code is refused', () => {
     const i = withQr({ url: `https://x.example/${'a'.repeat(2400)}` });
@@ -207,6 +222,9 @@ describe('ad.json', () => {
     expect(() => exportBundle(i, 'js')).toThrow('QR "Code" has no URL: give it one, or give the ad a click-through');
     i.ad = { video: 'a.mp4', clickThrough: 'https://b.example/' };
     expect(files(exportBundle(i, 'js'))).toContain('ad.json');
+    i.ad = { video: 'a.mp4', qr: 'https://q.example/' };
+    const b = exportBundle(i, 'js');
+    expect(JSON.parse(JSON.parse(b.get('ad.json') as string).adParameters)).toEqual({ qr: 'https://q.example/' });
   });
   test('a bad click-through or answer link', () => {
     expect(() => exportBundle(input({ tags: [], baseUrl: '', ad: { video: 'a.mp4', clickThrough: 'javascript:1' } }), 'js')).toThrow(/^clickThrough: /);
