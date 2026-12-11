@@ -8,7 +8,7 @@ import { CURATED } from '../fonts/catalogue';
 import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
 import { bandsOf } from '../creative/bands';
-import { alignLayers, bindLayer, deleteEvent, deleteLayers, distributeLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, updateEvent, updateLayer, withScheme } from './actions';
+import { bindLayer, deleteEvent, deleteLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, updateEvent, updateLayer, withScheme } from './actions';
 import { follows, whereOf } from '../creative/orientation';
 import { KIND_NAMES, PLACE_NAMES, SHAPE_NAMES } from './canvas';
 import type { Ui } from './app';
@@ -253,6 +253,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
       : k.kind === 'text' || k.kind === 'marquee' ? { ...x, content: { ...k, style: { ...k.style, ...s } } } : x;
   });
   const card = (f: (c: Card) => Card): void => set(x => (x.content.kind === 'card' ? { ...x, content: f(x.content) } : x));
+  const qrFill = (v: string): void => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, background: v } } : x));
   const { timing: t, content: c, style: s } = l;
   const inBand = l.inBand ? p.creative.layers.find(x => x.id === l.inBand) : undefined;
   const placer = l.band && 'event' in t ? p.creative.events.find(e => e.id === t.event) : undefined;
@@ -318,8 +319,10 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
     ${c.kind === 'qr' ? section(w('QR code'), html`
       <div class="pair">
         ${color('qr-color', w('Colour'), c.color, v => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, color: v } } : x)))}
-        ${color('qr-background', w('Fill'), c.background, v => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, background: v } } : x)))}
+        ${c.background === 'transparent' ? nothing : color('qr-background', w('Fill'), c.background, qrFill)}
       </div>
+      <label class="field check"><input type="checkbox" data-field="qr-transparent" .checked=${live(c.background === 'transparent')}
+        @change=${(e: Event) => qrFill((control(e) as HTMLInputElement).checked ? 'transparent' : '#ffffff')}><span>${w('Transparent fill')}</span></label>
       <label class="field stack"><span>${w('URL')}</span>
         <input type="url" data-field="click-url" placeholder=${p.clickThrough ?? w('Empty: uses the click-through')} .value=${live(l.click?.url ?? '')} @change=${clickUrl}></label>
       ${qrNote(p, l, ui)}`) : nothing}
@@ -440,36 +443,8 @@ export function properties(p: Project, ui: Ui, events: PanelEvents): TemplateRes
   const shrink = p.creative.events.find(e => e.id === panelOf(selected[0]));
   if (shrink && selected.every(l => panelOf(l) === shrink.id)) return html`${keyed(shrink.id, eventPanel(p, shrink, on))}`;
   if (selected.length > 1) {
-    const ids = selected.map(l => l.id);
-    const group = wholeGroup(p, ids);
-    const n = selected.length;
-    const arrange = (action: string, label: string, glyph: string, f: (q: Project) => Project, disabled = false) => html`
-      <button data-action=${action} aria-label=${label} title=${label} ?disabled=${disabled} @click=${() => on.commit(f)}>${glyph}</button>`;
-    const few = selected.length < 3;
-    const title = html`<h2 class="props-title"><span>${group ? w('{group} · {n} layers', { group: group.name, n }) : w('{n} layers selected', { n })}</span></h2>`;
-    // Align and distribute leave out panels (their shrink places them) and locked layers: with nothing else, say so.
-    if (selected.every(l => l.band || p.locked?.includes(l.id))) {
-      const shrinks = [...new Set(selected.flatMap(l => {
-        const e = l.band && 'event' in l.timing ? p.creative.events.find(x => x.id === (l.timing as { event: string }).event) : undefined;
-        return e ? [eventName(e)] : [];
-      }))];
-      return html`${title}<p class="note" data-field="arrange-none">${selected.every(l => l.band)
-        ? w('These are the bands of {shrinks}: there is nothing to arrange. Select one squeezeback\'s bands to change them.', { shrinks: shrinks.join(w(' and ')) || w('their squeezeback') })
-        : w('Locked layers and bands stay where they are, so there is nothing to arrange.')}</p>`;
-    }
-    return html`
-      ${title}
-      ${section(w('Arrange'), html`
-        <div class="arrange">
-          ${arrange('align-left', w('Align left edges'), '⇤', q => alignLayers(q, ids, 'left'))}
-          ${arrange('align-center', w('Align centres'), '↔', q => alignLayers(q, ids, 'center'))}
-          ${arrange('align-right', w('Align right edges'), '⇥', q => alignLayers(q, ids, 'right'))}
-          ${arrange('align-top', w('Align top edges'), '⤒', q => alignLayers(q, ids, 'top'))}
-          ${arrange('align-middle', w('Align middles'), '↕', q => alignLayers(q, ids, 'middle'))}
-          ${arrange('align-bottom', w('Align bottom edges'), '⤓', q => alignLayers(q, ids, 'bottom'))}
-          ${arrange('distribute-x', w('Space evenly across (3 or more)'), '⋯', q => distributeLayers(q, ids, 'x'), few)}
-          ${arrange('distribute-y', w('Space evenly down (3 or more)'), '⋮', q => distributeLayers(q, ids, 'y'), few)}
-        </div>`)}`;
+    const group = wholeGroup(p, selected.map(l => l.id)), n = selected.length;
+    return html`<h2 class="props-title"><span>${group ? w('{group} · {n} layers', { group: group.name, n }) : w('{n} layers selected', { n })}</span></h2>`;
   }
   // Keyed by layer: another layer gets fresh fields, so a refused value's message never follows the selection.
   return html`${keyed(selected[0].id, one(p, selected[0], ui, on))}`;
