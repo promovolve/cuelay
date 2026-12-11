@@ -253,6 +253,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
       : k.kind === 'text' || k.kind === 'marquee' ? { ...x, content: { ...k, style: { ...k.style, ...s } } } : x;
   });
   const card = (f: (c: Card) => Card): void => set(x => (x.content.kind === 'card' ? { ...x, content: f(x.content) } : x));
+  const qrFill = (v: string): void => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, background: v } } : x));
   const { timing: t, content: c, style: s } = l;
   const inBand = l.inBand ? p.creative.layers.find(x => x.id === l.inBand) : undefined;
   const placer = l.band && 'event' in t ? p.creative.events.find(e => e.id === t.event) : undefined;
@@ -318,8 +319,10 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
     ${c.kind === 'qr' ? section(w('QR code'), html`
       <div class="pair">
         ${color('qr-color', w('Colour'), c.color, v => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, color: v } } : x)))}
-        ${color('qr-background', w('Fill'), c.background, v => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, background: v } } : x)))}
+        ${c.background === 'transparent' ? nothing : color('qr-background', w('Fill'), c.background, qrFill)}
       </div>
+      <label class="field check"><input type="checkbox" data-field="qr-transparent" .checked=${live(c.background === 'transparent')}
+        @change=${(e: Event) => qrFill((control(e) as HTMLInputElement).checked ? 'transparent' : '#ffffff')}><span>${w('Transparent fill')}</span></label>
       <label class="field stack"><span>${w('URL')}</span>
         <input type="url" data-field="click-url" placeholder=${p.clickThrough ?? w('Empty: uses the click-through')} .value=${live(l.click?.url ?? '')} @change=${clickUrl}></label>
       ${qrNote(p, l, ui)}`) : nothing}
