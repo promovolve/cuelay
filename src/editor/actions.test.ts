@@ -1,7 +1,7 @@
 import {
   addAsset, addEvent, addLayer, addSqueezeback, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventProblem, eventWindow, moveLayers, placeInBand, reorder, setMemberScan,
   scanClash, setBox, setLayout, setOrientation, setPlacement, setReference, setTiming, updateEvent, updateLayer,
-  addTag, deleteTag, setAd, setBaseUrl, updateTag, eventName, toggleHidden, toggleLocked, shippedCreative,
+  addTag, deleteTag, setAd, setBaseUrl, updateTag, eventName, toggleHidden, toggleLocked, shippedCreative, putInBox,
 } from './actions';
 
 describe('hide and lock', () => {
@@ -893,4 +893,186 @@ test('setAd sets, clears and refuses', () => {
   expect(p.clickThrough).toBe('https://b.example/');
   expect('clickThrough' in (setAd(p, { clickThrough: '' }) as Project)).toBe(false);
   expect(setAd(p, { clickThrough: 'ftp://x' })).toEqual({ error: 'Click-through: must be an http(s) URL' });
+});
+
+describe('a card (a box holding layers)', () => {
+  /** box-1, and text-2 in it. */
+  function card(): Project {
+    let p = addLayer(emptyProject(), 'box').project;
+    p = addLayer(p, 'text').project;
+    return deepFreeze(updateLayer(p, 'text-2', l => ({ ...l, inBox: 'box-1' })));
+  }
+  const layer = (p: Project, id: string) => p.creative.layers.find(l => l.id === id)!;
+
+  test('moving a box moves its card; moving both moves each once', () => {
+    const p = card(), t = box(p, 'text-2');
+    expect(box(moveLayers(p, ['box-1'], 10, 0), 'text-2').x).toBe(t.x + 10);
+    expect(box(moveLayers(p, ['box-1', 'text-2'], 10, 0), 'text-2').x).toBe(t.x + 10);
+    expect(box(setBox(p, 'box-1', { x: box(p, 'box-1').x - 5 }), 'text-2').x).toBe(t.x - 5);
+  });
+
+  test("what is in a box takes its timing as soon as it changes", () => {
+    const q = setTiming(card(), 'box-1', { in: 2, out: 4 });
+    expect(layer(q, 'text-2').timing).toEqual({ in: 2, out: 4 });
+  });
+
+  test("deleting a box frees its contents with the card's timing", () => {
+    const p = setTiming(card(), 'box-1', { in: 2, out: 4 });
+    const q = deleteLayers(p, ['box-1']);
+    expect(ids(q)).toEqual(['text-2']);
+    expect('inBox' in layer(q, 'text-2')).toBe(false);
+    expect(layer(q, 'text-2').timing).toEqual({ in: 2, out: 4 });
+  });
+
+  test('duplicating a box copies it alone; a copy of what is in it stays in the card', () => {
+    const d = duplicateLayers(card(), ['box-1']);
+    expect(d.project.creative.layers.filter(l => l.inBox).map(l => [l.id, l.inBox])).toEqual([['text-2', 'box-1']]);
+    const e = duplicateLayers(card(), ['text-2']);
+    expect(e.project.creative.layers.filter(l => l.inBox).map(l => l.inBox)).toEqual(['box-1', 'box-1']);
+    const both = duplicateLayers(card(), ['box-1', 'text-2']);
+    const copyOfBox = both.ids.find(id => id.startsWith('box'))!;
+    expect(both.project.creative.layers.filter(l => l.inBox === copyOfBox)).toHaveLength(1);
+  });
+});
+
+describe('putInBox', () => {
+  /** box-1 and text-2, free. */
+  const two = (): Project => deepFreeze(addLayer(addLayer(emptyProject(), 'box').project, 'text').project);
+  const layer = (p: Project, id: string) => p.creative.layers.find(l => l.id === id)!;
+  const ok = (r: ReturnType<typeof putInBox>) => { if ('error' in r) throw new Error(r.error); return r; };
+
+  test("in, with the box's timing; its own orientation and placement gone", () => {
+    const p = updateLayer(setTiming(two(), 'box-1', { in: 2, out: 4 }), 'text-2', l => ({ ...l, placement: 'web' as const }));
+    const q = ok(putInBox(p, 'text-2', 'box-1')).project;
+    expect(layer(q, 'text-2')).toMatchObject({ inBox: 'box-1', timing: { in: 2, out: 4 } });
+    expect('placement' in layer(q, 'text-2')).toBe(false);
+  });
+
+  test("a text's link goes to a box with none; with one already, it is dropped and said", () => {
+    const linked = updateLayer(two(), 'text-2', l => ({ ...l, click: { url: 'https://t.example/' } }));
+    const a = ok(putInBox(linked, 'text-2', 'box-1'));
+    expect([layer(a.project, 'box-1').click, 'click' in layer(a.project, 'text-2'), a.dropped]).toEqual([{ url: 'https://t.example/' }, false, undefined]);
+    const b = ok(putInBox(updateLayer(linked, 'box-1', l => ({ ...l, click: { url: 'https://b.example/' } })), 'text-2', 'box-1'));
+    expect([layer(b.project, 'box-1').click, b.dropped]).toEqual([{ url: 'https://b.example/' }, 'https://t.example/']);
+  });
+
+  test('a QR code keeps its click and its member scan', () => {
+    let p = addLayer(addLayer(emptyProject(), 'box').project, 'qr').project;
+    p = updateLayer(p, 'qr-2', l => ({ ...l, click: { url: 'https://q.example/' } }));
+    const scan = setMemberScan(p, 'qr-2', true);
+    if ('error' in scan) throw new Error(scan.error);
+    const q = ok(putInBox(scan.project, 'qr-2', 'box-1')).project;
+    expect(layer(q, 'qr-2').click).toEqual({ url: 'https://q.example/' });
+    expect(scanClash(q)).toBeUndefined();
+    expect(q.creative.events.find(e => e.type === 'scanned')).toMatchObject({ qr: 'qr-2' });
+  });
+
+  test('refused: a box, a marquee, a question, into what is not a box, into a box in a box', () => {
+    let p = two();
+    for (const k of ['box', 'marquee', 'card'] as const) p = addLayer(p, k).project;
+    const [box2, marquee, card] = p.creative.layers.slice(2).map(l => l.id);
+    for (const [id, into] of [[box2, 'box-1'], [marquee, 'box-1'], [card, 'box-1'], ['text-2', 'text-2']]) expect(putInBox(p, id, into)).toHaveProperty('error');
+  });
+
+  test('Timeline takes a layer out, keeping the card\'s timing', () => {
+    const q = ok(putInBox(setTiming(two(), 'box-1', { in: 2, out: 4 }), 'text-2', 'box-1')).project;
+    const out = bindLayer(q, 'text-2', null);
+    expect('inBox' in layer(out, 'text-2')).toBe(false);
+    expect(layer(out, 'text-2').timing).toEqual({ in: 2, out: 4 });
+  });
+});
+
+describe('a card hides and locks as one', () => {
+  const card = (): Project => deepFreeze(updateLayer(addLayer(addLayer(emptyProject(), 'box').project, 'text').project, 'text-2', l => ({ ...l, inBox: 'box-1' })));
+
+  test('a hidden box ships without its card', () => {
+    const shipped = shippedCreative(toggleHidden(card(), 'box-1'));
+    expect(shipped.layers.map(l => l.id)).toEqual([]);
+    expect(() => parseCreative(shipped)).not.toThrow();
+  });
+
+  test("a locked box's contents do not move", () => {
+    const p = toggleLocked(card(), 'box-1');
+    expect(box(moveLayers(p, ['text-2'], 5, 5), 'text-2')).toEqual(box(p, 'text-2'));
+  });
+});
+
+describe('cards: review fixes', () => {
+  /** box-1 holding text-2; text-3 free on top. */
+  const card = (): Project => deepFreeze(addLayer(updateLayer(addLayer(addLayer(emptyProject(), 'box').project, 'text').project, 'text-2', l => ({ ...l, inBox: 'box-1' })), 'text').project);
+  const layer = (p: Project, id: string) => p.creative.layers.find(l => l.id === id)!;
+  const reopens = (p: Project) => expect(() => parseProject(serializeProject(p))).not.toThrow();
+
+  test('C1: taking a layer out of a card bound to a portrait pause gives a file that reopens', () => {
+    const p = bindLayer(ok(addEvent(card(), 'pause', 4, 'portrait')), 'box-1', 'pause-1');
+    const q = bindLayer(p, 'text-2', null);
+    expect('inBox' in layer(q, 'text-2')).toBe(false);
+    expect('event' in layer(q, 'text-2').timing).toBe(false);
+    reopens(q);
+  });
+
+  test("I3: deleting the event a card is bound to keeps the card whole", () => {
+    const p = bindLayer(ok(addEvent(card(), 'pause', 4)), 'box-1', 'pause-1');
+    const q = deleteEvent(p, 'pause-1');
+    expect(layer(q, 'text-2').inBox).toBe('box-1');
+    expect(layer(q, 'text-2').timing).toEqual(layer(q, 'box-1').timing);
+    reopens(q);
+  });
+
+  test("I4: a content's timing changes its card's, keeping it in", () => {
+    const q = setTiming(card(), 'text-2', { in: 2, out: 4 });
+    expect(layer(q, 'text-2').inBox).toBe('box-1');
+    expect([layer(q, 'box-1').timing, layer(q, 'text-2').timing]).toEqual([{ in: 2, out: 4 }, { in: 2, out: 4 }]);
+  });
+
+  test('I5: a hidden card holding a member-scan QR ships a creative that parses', () => {
+    let p = addLayer(addLayer(emptyProject(), 'box').project, 'qr').project;
+    p = ok(setMemberScan(p, 'qr-2', true));
+    p = ok(putInBox(p, 'qr-2', 'box-1'));
+    const shipped = shippedCreative(toggleHidden(p, 'box-1'));
+    expect(shipped.events.filter(e => e.type === 'scanned')).toEqual([]);
+    expect(() => parseCreative(shipped)).not.toThrow();
+  });
+
+  test('I6: a card steps up and down as one', () => {
+    const p = card(); // box-1 text-2 text-3
+    expect(ids(reorder(p, 'box-1', 'up'))).toEqual(['text-3', 'box-1', 'text-2']);
+    expect(ids(reorder(p, 'text-3', 'down'))).toEqual(['text-3', 'box-1', 'text-2']);
+  });
+
+  test("I7: what goes in a box takes the box's group, and leaves its own", () => {
+    let p = addLayer(addLayer(card(), 'text').project, 'box').project; // + text-4, box-5
+    p = ok(groupLayers(p, ['box-1', 'text-3'])); // box-1, text-2 (its content), text-3
+    const g = (q: Project) => q.groups.map(x => [...x.layers].sort());
+    const into = ok(putInBox(p, 'text-4', 'box-1'));
+    expect(g(into)).toEqual([['box-1', 'text-2', 'text-3', 'text-4']]);
+    const out = ok(putInBox(p, 'text-3', 'box-5'));
+    expect(g(out)).toEqual([['box-1', 'text-2']]);
+  });
+
+  test('deleting a box leaves its contents showing only where the card did', () => {
+    const q = deleteLayers(ok(setPlacement(card(), 'box-1', 'screen')), ['box-1']);
+    expect(layer(q, 'text-2').placement).toBe('screen');
+    reopens(q);
+    // bound to a portrait pause: the freed layer still follows the pause, with no shape of its own
+    const bound = deleteLayers(bindLayer(ok(addEvent(card(), 'pause', 4, 'portrait')), 'box-1', 'pause-1'), ['box-1']);
+    expect(layer(bound, 'text-2')).toMatchObject({ timing: { event: 'pause-1' } });
+    expect('orientation' in layer(bound, 'text-2')).toBe(false);
+    reopens(bound);
+  });
+
+  test('a card steps as one inside its group; a content restacks among its siblings', () => {
+    const p = ok(putInBox(addLayer(card(), 'text').project, 'text-4', 'box-1')); // box-1 [text-2 text-4] text-3
+    expect(ids(p)).toEqual(['box-1', 'text-2', 'text-4', 'text-3']);
+    const g = ok(groupLayers(p, ['box-1', 'text-3']));
+    expect(ids(reorder(g, 'box-1', 'up'))).toEqual(['text-3', 'box-1', 'text-2', 'text-4']);
+    expect(ids(reorder(g, 'text-3', 'down'))).toEqual(['text-3', 'box-1', 'text-2', 'text-4']);
+    expect(reorder(g, 'box-1', 'down')).toBe(g); // the group's edge
+    for (const q of [p, g]) { // a content, grouped or not: among its siblings, stopping at the card's edges
+      expect(ids(reorder(q, 'text-2', 'up'))).toEqual(['box-1', 'text-4', 'text-2', 'text-3']);
+      expect(ids(reorder(q, 'text-4', 'down'))).toEqual(['box-1', 'text-4', 'text-2', 'text-3']);
+      expect(reorder(q, 'text-4', 'up')).toBe(q);
+      expect(reorder(q, 'text-2', 'down')).toBe(q);
+    }
+  });
 });

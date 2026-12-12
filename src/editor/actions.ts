@@ -11,13 +11,26 @@ import { isHttpUrl } from '../protocol/messages';
 import type { Snapshot } from '../vast/snapshot';
 import { parseTag, TagError, type Tag } from '../vast/tag';
 import { w } from './words';
+import { syncBoxes } from '../creative/boxes';
+import { BOX_KINDS } from '../creative/creative';
 
 export const MIN_SIZE = 8;
 const DUPLICATE_OFFSET = 16;
 
-/** Every change to the layers comes through here: a squeezeback's bands stay under every other layer, whatever is added or moved later. */
+/** Every change to the layers comes through here: a squeezeback's bands stay under every other layer, whatever is
+ *  added or moved later, and every card stays whole (syncBoxes). */
 export const withLayers = (p: Project, layers: Layer[]): Project =>
-  ({ ...p, creative: { ...p.creative, layers: [...layers.filter(l => l.band), ...layers.filter(l => !l.band)] } });
+  cardGroups({ ...p, creative: { ...p.creative, layers: syncBoxes(p.creative.layers, [...layers.filter(l => l.band), ...layers.filter(l => !l.band)]) } });
+
+/** What is in a box is in exactly its box's group, so a card is never grouped apart. */
+export function cardGroups(p: Project): Project {
+  const held = p.creative.layers.filter(l => l.inBox);
+  if (!held.length || !p.groups.length) return p;
+  const groups = p.groups
+    .map(g => ({ ...g, layers: [...g.layers.filter(id => !held.some(l => l.id === id)), ...held.filter(l => g.layers.includes(l.inBox!)).map(l => l.id)] }))
+    .filter(g => g.layers.length);
+  return { ...p, groups };
+}
 
 /** One past the highest number any of these ids ends with, so an id is never handed out twice. */
 export const nextNumber = (items: { id: string }[]): number =>
@@ -125,7 +138,7 @@ export function setBox(p: Project, id: string, box: Partial<Box>): Project {
 
 /** A locked layer stays put: a drag and a nudge leave it out; so does a band, placed by its shrink. */
 const movable = (p: Project, ids: string[]): string[] =>
-  ids.filter(id => !p.locked?.includes(id) && !p.creative.layers.some(l => l.id === id && l.band));
+  ids.filter(id => !p.locked?.includes(id) && !p.creative.layers.some(l => l.id === id && (l.band || (l.inBox && p.locked?.includes(l.inBox)))));
 
 export function moveLayers(p: Project, all: string[], dx: number, dy: number): Project {
   const ids = movable(p, all);
@@ -169,14 +182,16 @@ export const toggleHidden = (p: Project, id: string): Project => toggle(p, 'hidd
 export const toggleLocked = (p: Project, id: string): Project => toggle(p, 'locked', id);
 /** The creative the preview plays and the export ships: without the hidden layers. */
 export function shippedCreative(p: Project): Creative {
+  // A hidden band or box hides what is in it, before scans are looked for: a QR in a hidden card takes its scan along.
   let hidden = p.hidden ?? [];
+  hidden = [...hidden, ...p.creative.layers.filter(l => hidden.includes(l.inBand ?? l.inBox ?? '')).map(l => l.id)];
   // A hidden QR code ships without its member scan, and so without the reply layers.
   const scans = p.creative.events.filter(e => e.type === 'scanned' && hidden.includes(e.qr)).map(e => e.id);
   if (scans.length) {
     hidden = [...hidden, ...p.creative.layers.filter(l => 'event' in l.timing && scans.includes(l.timing.event)).map(l => l.id)];
     p = { ...p, creative: { ...p.creative, events: p.creative.events.filter(e => !scans.includes(e.id)) } };
   }
-  return hidden.length ? { ...p.creative, layers: p.creative.layers.filter(l => !hidden.includes(l.id) && !(l.inBand && hidden.includes(l.inBand))) } : p.creative;
+  return hidden.length ? { ...p.creative, layers: p.creative.layers.filter(l => !hidden.includes(l.id)) } : p.creative;
 }
 
 /**
@@ -194,6 +209,8 @@ export function duplicateLayers(p: Project, ids: string[]): { project: Project; 
     made.push(id);
     copies.set(l.id, { ...l, id, name: w('{name} copy', { name: l.name }), box: { ...l.box, x: l.box.x + DUPLICATE_OFFSET, y: l.box.y + DUPLICATE_OFFSET } });
   }
+  // A copy of what is in a box goes in the box's copy when there is one, else in the same box.
+  for (const [id, c] of copies) if (c.inBox && copies.has(c.inBox)) copies.set(id, { ...c, inBox: copies.get(c.inBox)!.id });
   const whole = p.groups.filter(x => x.layers.every(l => copies.has(l)));
   const wholeOf = (id: string) => whole.find(x => x.layers.includes(id));
   const top = new Map(whole.map(x => [x, p.creative.layers.filter(l => x.layers.includes(l.id)).at(-1)!.id]));
@@ -212,37 +229,42 @@ export function duplicateLayers(p: Project, ids: string[]): { project: Project; 
   return { project: { ...withLayers(p, layers), groups }, ids: made };
 }
 
-/** Swaps the block holding layer `id` (its group's layers, or the layer alone) with the block above or below. */
-export function moveBlock(p: Project, id: string, to: 'up' | 'down'): Project {
+/** Swaps the block holding layer `id` (its group's layers, or the layer alone, a box with what is in it) with the block
+ *  above or below. `inside` a group, its members are the blocks, and none leaves it. */
+export function moveBlock(p: Project, id: string, to: 'up' | 'down', inside?: Group): Project {
   const blocks: Layer[][] = [];
   let open: Group | undefined; // the group of the block being filled
   for (const l of p.creative.layers) {
     const g = p.groups.find(x => x.layers.includes(l.id));
-    if (g && g === open) blocks[blocks.length - 1].push(l);
+    if ((g && g === open && g !== inside) || l.inBox) blocks[blocks.length - 1].push(l); // what is in a box steps with it
     else blocks.push([l]);
     open = g;
   }
   const from = blocks.findIndex(b => b.some(l => l.id === id));
   const target = from + (to === 'up' ? 1 : -1);
-  if (from < 0 || target < 0 || target >= blocks.length) return p;
+  if (from < 0 || target < 0 || target >= blocks.length || (inside && !inside.layers.includes(blocks[target][0].id))) return p;
   [blocks[from], blocks[target]] = [blocks[target], blocks[from]];
   return withLayers(p, blocks.flat());
 }
 
 /**
  * Layers are bottom-to-top: `up` is towards the viewer. A grouped layer moves only inside its group;
- * any other layer steps over a whole group at once.
+ * any other layer steps over a whole group at once. A box steps with what is in it; what is in a box
+ * moves only among the box's other contents (the spec: a content row reorders only within its run).
  */
 export function reorder(p: Project, id: string, to: 'up' | 'down' | 'top' | 'bottom'): Project {
   const layers = p.creative.layers;
   const from = layers.findIndex(l => l.id === id);
   if (from < 0) return p;
   const group = p.groups.find(g => g.layers.includes(id));
-  if (!group && (to === 'up' || to === 'down')) return moveBlock(p, id, to);
+  if (to === 'up' || to === 'down') {
+    const box = layers[from].inBox, next = from + (to === 'up' ? 1 : -1);
+    if (!box) return moveBlock(p, id, to, group);
+    if (layers[next]?.inBox !== box) return p; // the card's edge
+    return withLayers(p, layers.map((l, i) => (i === from ? layers[next] : i === next ? layers[from] : l)));
+  }
   const members = layers.flatMap((l, i) => (!group || group.layers.includes(l.id) ? [i] : []));
-  const low = members[0];
-  const high = members[members.length - 1];
-  const target = { up: Math.min(from + 1, high), down: Math.max(from - 1, low), top: high, bottom: low }[to];
+  const target = to === 'top' ? members[members.length - 1] : members[0];
   if (target === from) return p;
   const rest = layers.filter(l => l.id !== id);
   return withLayers(p, [...rest.slice(0, target), layers[from], ...rest.slice(target)]);
@@ -431,7 +453,7 @@ function addBand(p: Project, shrink: Extract<PlayerEvent, { type: 'shrink' }>, p
 }
 
 const synced = (p: Project): Project => ({ ...p, creative: syncBands(p.creative) });
-const dropBand = ({ band: _, inBand: __, ...l }: Layer): Layer => l;
+const dropBand = ({ band: _, inBand: __, inBox: ___, ...l }: Layer): Layer => l;
 /** A layer that now follows an event or a band: it takes its shape and placement, so carries none of its own. */
 const following = ({ orientation: _, placement: __, ...l }: Layer): Layer => l;
 /** A layer let go of what it followed: out of its band, and still for the shape and placement it showed in. */
@@ -444,6 +466,29 @@ function freed(p: Project, l: Layer): Layer {
  * Shows a layer in a band: bound to the band's shrink, its box fitted inside the band's (synced) box, which is
  * where it shows once the video has shrunk. Not for a marquee or a band, nor into what is not a band.
  */
+/** The boxes `l` may go in: a box layer that is not a band, in a band or in a box. None for what a box can't hold. */
+export const boxesFor = (c: Creative, l: Layer): Layer[] =>
+  (BOX_KINDS as readonly string[]).includes(l.content.kind) && !l.band && !l.inBand
+    ? c.layers.filter(b => b.id !== l.id && b.content.kind === 'box' && !b.band && !b.inBand && !b.inBox) : [];
+
+/**
+ * Puts a layer in a box: it takes the box's timing and where it shows (withLayers). A text or image gives up its
+ * click: to the box when the box has none, else it is dropped and returned as `dropped` to say so.
+ */
+export function putInBox(p: Project, layerId: string, boxId: string): { project: Project; dropped?: string } | { error: string } {
+  const l = p.creative.layers.find(x => x.id === layerId);
+  const b = l && boxesFor(p.creative, l).find(x => x.id === boxId);
+  if (!l || !b) return { error: w('Only text, an image or a QR code can go in a box.') };
+  const keepsClick = l.content.kind === 'qr';
+  const moved = !keepsClick && l.click && !b.click;
+  const dropped = !keepsClick && l.click && b.click ? l.click.url : undefined;
+  const layers = p.creative.layers.map(x => {
+    if (x.id === layerId) { const inside = following(dropBand(x)), { click: _, ...rest } = inside; return { ...(keepsClick ? inside : rest), inBox: boxId }; }
+    return x.id === boxId && moved ? { ...x, click: l.click } : x;
+  });
+  return { project: withLayers(p, layers), ...(dropped && { dropped }) };
+}
+
 export function placeInBand(p: Project, layerId: string, bandId: string): Project {
   const l = p.creative.layers.find(x => x.id === layerId);
   const b = p.creative.layers.find(x => x.id === bandId);
@@ -503,14 +548,16 @@ export function deleteEvent(p: Project, id: string): Project {
   // The event first: deleteLayers would otherwise come back here.
   const bound = (l: Layer) => 'event' in l.timing && l.timing.event === id;
   const gone = p.creative.layers.filter(l => bound(l) && (e.type === 'scanned' || l.band)).map(l => l.id);
-  const layers = p.creative.layers.map(l => (bound(l) && !gone.includes(l.id) ? { ...freed(p, l), timing: eventWindow(p, e) } : l));
-  const q = synced({ ...p, creative: { ...p.creative, layers, events: p.creative.events.filter(x => x !== e) } });
+  // What is in a box stays in it: withLayers gives it the box's new timing.
+  const layers = p.creative.layers.map(l => (bound(l) && !l.inBox && !gone.includes(l.id) ? { ...freed(p, l), timing: eventWindow(p, e) } : l));
+  const q = synced(withLayers({ ...p, creative: { ...p.creative, events: p.creative.events.filter(x => x !== e) } }, layers));
   return gone.length ? deleteLayers(q, gone) : q;
 }
 
 /** Tenths of a second, inside the video, at least 0.1 s long. */
-export function setTiming(p: Project, id: string, t: { in: number; out: number }): Project {
+export function setTiming(p: Project, layerId: string, t: { in: number; out: number }): Project {
   const { duration } = p.creative;
+  const id = p.creative.layers.find(l => l.id === layerId)?.inBox ?? layerId; // a card's timing is its box's
   // Floored: in a 29.97 s video the last start is 29.8, so that out (29.9) is still inside it.
   const start = Math.max(0, Math.min(tenth(t.in), Math.floor((duration - 0.1) * 10 + 1e-6) / 10));
   const out = Math.max(tenth(start + 0.1), Math.min(tenth(t.out), duration));
@@ -521,6 +568,10 @@ export function setTiming(p: Project, id: string, t: { in: number; out: number }
 export function bindLayer(p: Project, id: string, eventId: string | null): Project {
   const event = (x: string) => p.creative.events.find(e => e.id === x);
   return synced(updateLayer(p, id, l => {
+    if (l.inBox !== undefined && eventId === null) { // out of its box, on the timeline where the card showed
+      const e = 'event' in l.timing ? event(l.timing.event) : undefined;
+      return { ...freed(p, l), ...(e && { timing: eventWindow(p, e) }) };
+    }
     if (eventId !== null) return l.content.kind === 'marquee' || !event(eventId) ? l : { ...following(dropBand(l)), timing: { event: eventId } };
     const e = 'event' in l.timing ? event(l.timing.event) : undefined;
     return e ? { ...freed(p, l), timing: eventWindow(p, e) } : l;

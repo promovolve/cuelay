@@ -1,6 +1,7 @@
 // The project file (.cuelay, §5.2): one creative, its tags and its assets. Opening one is a trust
 // boundary: parseProject validates all of it before the editor uses any of it.
 import { syncBands } from '../creative/bands';
+import { syncBoxes } from '../creative/boxes';
 import { CreativeError, parseCreative, type Creative } from '../creative/creative';
 import { answerLinkProblem, urlProblem } from '../creative/ad-parameters';
 import { NAME } from '../creative/variables';
@@ -167,7 +168,9 @@ export function parseProject(text: string): Project {
   const baseUrl = str(p.baseUrl, 'baseUrl');
   if (baseUrl && !isHttpUrl(baseUrl)) fail('baseUrl', 'must be empty or an http(s) URL');
   const ref = reference(p.reference);
-  const creative = within('creative.', () => parseCreative(obj(p.creative, 'creative')));
+  const read = within('creative.', () => parseCreative(obj(p.creative, 'creative')));
+  // A file written by hand may hold a card out of step: made whole here, as after every edit (the canvas counts on it).
+  const creative = { ...read, layers: syncBoxes(read.layers, read.layers) };
 
   if (!Array.isArray(p.tags)) fail('tags', 'must be an array');
   const ids = new Set<string>();

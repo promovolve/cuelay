@@ -321,3 +321,45 @@ test('a layer’s enter and exit take its transition, 0.1–3 s; absent is 0.3 s
   expect(at(1.2)).not.toThrow();
   for (const bad of [0, 3.5, 'slow']) expect(at(bad)).toThrow('layers[0].transition');
 });
+
+describe('inBox', () => {
+  /** Box `b`, and a text `t` in it. */
+  const card = (over: Partial<Layer> = {}): Creative => {
+    const c = fixture(), t = c.layers[0];
+    c.layers = [{ ...t, id: 'b', content: { kind: 'box' } }, { ...t, id: 't', inBox: 'b', ...over }];
+    return c;
+  };
+  const qr = { kind: 'qr' as const, color: '#000000', background: '#ffffff' };
+
+  test('a text, image or QR code may be in a box', () => {
+    expect(parseCreative(card()).layers[1].inBox).toBe('b');
+    expect(parseCreative(card({ content: { kind: 'image', src: 'assets/a.png', fit: 'contain' } })).layers[1].inBox).toBe('b');
+    expect(parseCreative(card({ content: qr, click: { url: 'https://q.example/' } })).layers[1].click).toEqual({ url: 'https://q.example/' });
+  });
+
+  test.each([
+    ['no such layer', card({ inBox: 'nope' }), /^layers\[1\]\.inBox: must name a box/],
+    ['not a box', (() => { const c = card(); c.layers[0] = { ...c.layers[0], content: fixture().layers[0].content }; return c; })(), /^layers\[1\]\.inBox: must name a box/],
+    ['itself', card({ inBox: 't' }), /^layers\[1\]\.inBox: must name a box/],
+    ['a box', card({ content: { kind: 'box' } }), /inBox: only text, an image or a QR code can be in a box/],
+    ['a marquee', card({ content: { kind: 'marquee', text: 'x', style: (fixture().layers[0].content as Extract<Layer['content'], { kind: 'text' }>).style } }), /inBox: only text, an image or a QR code can be in a box/],
+    ['in a band too', card({ inBand: 'b' }), /^layers\[1\]\.in(Band|Box): /],
+    ['its own orientation', card({ orientation: 'portrait' }), /orientation: follows its box/],
+    ['its own placement', card({ placement: 'web' }), /placement: follows its box/],
+    ['a text with a click', card({ click: { url: 'https://x.example/' } }), /click: .*box/],
+  ])('refused: %s', (_, c, message) => {
+    expect(() => parseCreative(c)).toThrow(message);
+  });
+
+  test('refused: a box holding layers that is in a box itself', () => {
+    const c = card(), t = c.layers[0];
+    c.layers.push({ ...t, id: 'outer' });
+    c.layers[0] = { ...c.layers[0], inBox: 'outer' };
+    expect(() => parseCreative(c)).toThrow(/^layers\[0\]\.inBox: /);
+  });
+
+  test('no inBox anywhere: unchanged', () => {
+    expect(parseCreative(fixture())).toEqual(fixture());
+    expect('inBox' in parseCreative(fixture()).layers[0]).toBe(false);
+  });
+});

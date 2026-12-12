@@ -996,3 +996,30 @@ describe('cropping an image on the canvas', () => {
     expect(e.defaultPrevented).toBe(true);
   });
 });
+
+describe('a card on the canvas', () => {
+  /** box-1 at 20,20 shown 0–3 s, text-2 in it at 30,30. */
+  const card = (): Project => updateLayer(updateLayer(setBox(project(), 'text-2', { x: 30, y: 30, width: 40, height: 20 }), 'box-1',
+    l => ({ ...l, timing: { in: 0, out: 3 } })), 'text-2', l => ({ ...l, inBox: 'box-1' }));
+  const at = (time: number) => { ui = { ...ui, time }; canvas.update(); };
+  const press = (id: string): void => { const b = box(id); down(b.x + 2, b.y + 2); up(b.x + 2, b.y + 2); };
+
+  test('a content shows and presses exactly when its box does', () => {
+    mount(card());
+    at(1);
+    press('text-2');
+    expect(ui.selection).toEqual(['text-2']);
+    canvas.destroy(); host.remove();
+    mount(card());
+    at(5);
+    press('text-2');
+    expect(ui.selection).not.toContain('text-2');
+  });
+
+  test('what is in a hidden box is not on the canvas to press', () => {
+    mount(toggleHidden(card(), 'box-1'));
+    at(1);
+    press('text-2');
+    expect(ui.selection).not.toContain('text-2');
+  });
+});

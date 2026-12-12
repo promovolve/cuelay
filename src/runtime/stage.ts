@@ -1,6 +1,6 @@
 // The one renderer, shared by the overlay and (plan 4) the editor canvas. Knows nothing about SIMID.
 // Every creative string goes through textContent or a style property; nothing is parsed as HTML.
-import { FROM, offFrame, TO, type BandLayout, type BandPiece, type Creative, type Layer, type TextStyle } from '../creative/creative';
+import { FROM, offFrame, TO, type BandLayout, type BandPiece, type Creative, type Layer, type Pin, type TextStyle } from '../creative/creative';
 import { bandRect } from '../creative/bands';
 import { boxCss, u } from './layout';
 import { clickUrl, renderQrLayer } from './qr';
@@ -26,7 +26,7 @@ const TRANSITION_S = 0.3; // a layer's enter and exit, unless it sets its own
 export const STAGE_CSS = [
   // ponytail: container units (the bands' content) need Chrome 105 / Safari 16; an older CTV browser squeezes the content to the band. Upgrade path: px from a ResizeObserver.
   '.cuelay-stage{position:absolute;inset:0;overflow:hidden;pointer-events:none;container-type:size}',
-  `${L}[data-band]{overflow:hidden}`,
+  `${L}[data-band],${L}[data-holds]{overflow:hidden}`,
   `${L}[data-band]>.cuelay-inner{position:absolute;width:auto;height:auto}`,
   `${L}{position:absolute;box-sizing:border-box;pointer-events:auto;transition:opacity var(--cuelay-t,.3s),transform var(--cuelay-t,.3s),visibility 0s}`,
   `${L}[data-click]{cursor:pointer}`,
@@ -60,6 +60,9 @@ export type StageHandlers = {
 
 /** A fraction as a percentage number, without float dust (0.2 → 20, not 19.999999999999996). */
 const pct = (f: number): number => Math.round(f * 1e6) / 1e4;
+
+/** The pin of what is in a box, from its box's: only a box that stretches stretches what is in it. */
+const stretch = (p: Pin): Pin => (p === 'scale' || p === 'both' ? p : 'start');
 
 function applyText(el: HTMLElement, s: TextStyle): void {
   Object.assign(el.style, {
@@ -96,9 +99,11 @@ export class Stage {
     // design on a 361×203 player draws everything at 0.56 (IMA on iPhone), and pins only decide the spare space.
     this.container.style.setProperty('--u', `min(calc(100cqw / ${creative.frame.width}), calc(100cqh / ${creative.frame.height}))`);
     // What is in a band goes inside it (after the bands exist, whatever the array order); one whose band is not in this creative is not drawn.
-    for (const layer of creative.layers) if (!layer.inBand) this.container.appendChild(this.renderLayer(layer));
+    for (const layer of creative.layers) if (!layer.inBand && !layer.inBox) this.container.appendChild(this.renderLayer(layer));
+    // What is in a box goes inside it too, which clips it (with its radius) and shows, hides and moves it.
     for (const layer of creative.layers) {
-      if (layer.inBand && this.bands.has(layer.inBand)) this.els.get(layer.inBand)!.querySelector('.cuelay-inner')!.appendChild(this.renderLayer(layer));
+      const host = layer.inBand && this.bands.has(layer.inBand) ? layer.inBand : layer.inBox && this.els.has(layer.inBox) ? layer.inBox : '';
+      if (host) this.els.get(host)!.querySelector('.cuelay-inner')!.appendChild(this.renderLayer(layer));
     }
     root.appendChild(this.container);
   }
@@ -139,7 +144,8 @@ export class Stage {
       // A band is on while the video is shrunk; whole again (or never granted) it is before the shrink, after otherwise.
       // One lasting to the video's end leaves its transition early: after the end there is no video to see its exit on.
       const toEnd = !('event' in layer.timing) && layer.exit !== 'none' && layer.timing.out >= this.creative.duration;
-      const phase = this.dismissed.has(layer.id) || (toEnd && t >= this.creative.duration - (layer.transition ?? TRANSITION_S)) ? 'after'
+      const phase = layer.inBox ? 'on' // its box shows and hides it
+        : this.dismissed.has(layer.id) || (toEnd && t >= this.creative.duration - (layer.transition ?? TRANSITION_S)) ? 'after'
         : !b ? layerPhase(layer, t, eventPhase)
         : (this.scales.get(b.shrink.id) ?? 1) < 1 ? 'on'
         : eventPhase(b.shrink.id) === 'before' ? 'before' : 'after';
@@ -177,12 +183,15 @@ export class Stage {
     this.els.clear();
   }
 
-  private on(layer: Layer): boolean { return this.phases.get(layer.id) === 'on'; }
+  /** What is in a box is on while its box is. */
+  private on(layer: Layer): boolean { return this.phases.get(layer.inBox ?? layer.id) === 'on'; }
 
   private renderLayer(layer: Layer): HTMLElement {
     const outer = document.createElement('div');
     outer.className = 'cuelay-layer';
-    Object.assign(outer.dataset, { layer: layer.id, enter: layer.enter, exit: layer.exit, phase: 'before' });
+    // What is in a box is always on, with no entrance or exit of its own: its box's are the card's.
+    const held = layer.inBox ? 'none' : '';
+    Object.assign(outer.dataset, { layer: layer.id, enter: held || layer.enter, exit: held || layer.exit, phase: held ? 'on' : 'before' });
     outer.style.setProperty('--cuelay-t', `${layer.transition ?? TRANSITION_S}s`);
     for (const [k, d] of [['f', layer.from ?? FROM], ['t', layer.to ?? TO]] as const) {
       outer.style.setProperty(`--cuelay-${k}x`, u(d.x));
@@ -194,15 +203,19 @@ export class Stage {
       : undefined;
     const band = shrink && layer.band ? { piece: layer.band, layout: shrink.layout ?? 'vertical', shrink } : undefined;
     const host = layer.inBand ? this.bands.get(layer.inBand) : undefined;
+    const holder = layer.inBox ? this.creative.layers.find(l => l.id === layer.inBox) : undefined;
     if (band) this.bands.set(layer.id, band);
+    // In a box: from the box's corner, in design units, so it moves with the box at every player size; where the box
+    // stretches (scale, both) it is pinned the same way, so the card stretches as one. Its own pins are ignored.
+    else if (holder) Object.assign(outer.style, boxCss({ ...layer.box, x: layer.box.x - holder.box.x, y: layer.box.y - holder.box.y, h: stretch(holder.box.h), v: stretch(holder.box.v) }, holder.box));
     else if (host) {
       // In a band: % of the band's final rect (a frame-px size), from the band's corner, so it moves with the band.
       const f = bandRect(host.piece, host.layout, host.shrink.corner, host.shrink.scale), fr = this.creative.frame;
       Object.assign(outer.style, boxCss({ ...layer.box, x: layer.box.x - f.x * fr.width, y: layer.box.y - f.y * fr.height }, { width: f.w * fr.width, height: f.h * fr.height }));
     } else Object.assign(outer.style, boxCss(layer.box, this.creative.frame));
-    this.phases.set(layer.id, 'before');
+    this.phases.set(layer.id, held ? 'on' : 'before');
     this.els.set(layer.id, outer);
-    if (layer.click || layer.content.kind === 'qr') {
+    if ((layer.click && !layer.inBox) || layer.content.kind === 'qr') {
       outer.dataset.click = '';
       outer.setAttribute('role', 'link');
       outer.tabIndex = 0;
@@ -221,6 +234,8 @@ export class Stage {
     const boxEl = band ? outer : inner;
     if (s.fill !== undefined) boxEl.style.background = s.fill;
     if (s.radius !== undefined) boxEl.style.borderRadius = u(s.radius);
+    // A box holding layers clips them on its outer (their containing block), with its radius.
+    if (this.creative.layers.some(l => l.inBox === layer.id)) { outer.dataset.holds = ''; outer.style.borderRadius = boxEl.style.borderRadius; }
     if (s.borderWidth !== undefined) boxEl.style.border = `${u(s.borderWidth)} solid ${s.borderColor ?? 'currentColor'}`;
     if (s.opacity !== undefined) boxEl.style.opacity = String(s.opacity);
     if (band) {

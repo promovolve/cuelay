@@ -67,3 +67,9 @@ test('playerPlacement', () => {
   expect(playerPlacement('adHandles')).toBe('web');
   expect(playerPlacement('playerHandles')).toBe('web');
 });
+
+test("forPlayer drops a card's contents with it", () => {
+  const c = fixture({ layers: [text('b', { content: { kind: 'box' }, placement: 'screen' }), text('t', { inBox: 'b' }), text('x')] });
+  expect(forPlayer(c, { placement: 'web' }).layers.map(l => l.id)).toEqual(['x']);
+  expect(forPlayer(c, { placement: 'screen' }).layers.map(l => l.id)).toEqual(['b', 't', 'x']);
+});

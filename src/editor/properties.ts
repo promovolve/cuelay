@@ -8,7 +8,7 @@ import { CURATED } from '../fonts/catalogue';
 import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
 import { bandsOf } from '../creative/bands';
-import { bindLayer, deleteEvent, deleteLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, updateEvent, updateLayer, withScheme } from './actions';
+import { bindLayer, boxesFor, putInBox, deleteEvent, deleteLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, updateEvent, updateLayer, withScheme } from './actions';
 import { follows, whereOf } from '../creative/orientation';
 import { KIND_NAMES, PLACE_NAMES, SHAPE_NAMES } from './canvas';
 import type { Ui } from './app';
@@ -256,6 +256,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
   const qrFill = (v: string): void => set(x => (x.content.kind === 'qr' ? { ...x, content: { ...x.content, background: v } } : x));
   const { timing: t, content: c, style: s } = l;
   const inBand = l.inBand ? p.creative.layers.find(x => x.id === l.inBand) : undefined;
+  const inBox = l.inBox ? p.creative.layers.find(x => x.id === l.inBox) : undefined;
   const placer = l.band && 'event' in t ? p.creative.events.find(e => e.id === t.event) : undefined;
 
   const clickUrl = (e: Event): void => {
@@ -335,29 +336,40 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         ${number('width', w('W'), l.box.width, {}, n => box({ width: n }))}
         ${number('height', w('H'), l.box.height, {}, n => box({ height: n }))}
       </div>`)}
-    ${section(w('At other player sizes'), html`
+    ${inBox ? nothing : section(w('At other player sizes'), html`
       ${select('h', w('Horizontal'), l.box.h, PINS_H(), v => box({ h: v as Pin }))}
       ${select('v', w('Vertical'), l.box.v, PINS_V(), v => box({ v: v as Pin }))}`, true)}`}
     ${section(w('Timing'), html`
-      ${c.kind === 'marquee' ? nothing : select('timing', w('Shown'), l.inBand ? `band:${l.inBand}` : 'event' in t ? t.event : '',
-        [['', w('Timeline')], ...p.creative.events.flatMap(e => [[e.id, eventLabel(e)] as const,
+      ${c.kind === 'marquee' ? nothing : select('timing', w('Shown'), l.inBand ? `band:${l.inBand}` : l.inBox ? `box:${l.inBox}` : 'event' in t ? t.event : '',
+        [['', w('Timeline')], ...boxesFor(p.creative, l).map(b => [`box:${b.id}`, w('In {box}', { box: b.name })] as const), ...p.creative.events.flatMap(e => [[e.id, eventLabel(e)] as const,
           // Not offered: an L is one colour, placed on freely with its shrink. A layer an older ad put in a band
           // is offered only that band, so the select shows where it is.
           ...(l.band ? [] : bandsOf(p.creative, e.id).filter(b => b.id === l.inBand).map(b => [`band:${b.id}`, w('In {band}', { band: b.name })] as const))])],
         v => {
+          if (v.startsWith('box:')) {
+            const r = putInBox(p, l.id, v.slice(4));
+            if ('error' in r) return r.error;
+            const clash = scanClash(r.project);
+            if (clash) return clash;
+            on.commit(() => r.project);
+            // After the commit (a change clears the banner): said once, and gone with the next change or an undo.
+            if (r.dropped) on.refuse?.(w('Its link ({url}) was dropped: {box} already opens a page.', { url: r.dropped, box: p.creative.layers.find(x => x.id === v.slice(4))!.name }));
+            return;
+          }
           const q = v.startsWith('band:') ? placeInBand(p, l.id, v.slice(5)) : bindLayer(p, l.id, v || null);
           const clash = scanClash(q); // a QR code with a member scan, now in a shape another scan's QR shows in
           if (clash) return clash;
           on.commit(() => q);
         })}
       ${inBand ? html`<p class="props-hint">${w('Shown with {band}: revealed and clipped with it', { band: inBand.name })}</p>` : nothing}
-      ${'event' in t ? nothing : html`
+      ${inBox ? html`<p class="props-hint" data-field="in-box">${w('Shown with {box}: moves and is clipped with it', { box: inBox.name })}</p>` : nothing}
+      ${'event' in t || inBox ? nothing : html`
         <div class="pair">
           ${number('in', w('Start'), Math.round(t.in * 10) / 10, { min: 0, step: 0.1 }, n => (n >= t.out ? w('Start must be before End') : set(x => ({ ...x, timing: { in: n, out: t.out } }))))}
           ${number('out', w('End'), Math.floor(t.out * 10) / 10, { min: 0, max: p.creative.duration, step: 0.1 }, n => (n <= t.in ? w('End must be after Start') : set(x => ({ ...x, timing: { in: t.in, out: n } }))))}
         </div>`}`)}
-    ${section(w('Where it shows'), shownIn(p, l, on))}
-    ${section(w('Enter and exit'), html`
+    ${inBox ? nothing : section(w('Where it shows'), shownIn(p, l, on))}
+    ${inBox ? nothing : section(w('Enter and exit'), html`
       ${select('enter', w('Enter'), l.enter, SAME(), v => set(x => ({ ...x, enter: v as Layer['enter'] })))}
       ${select('exit', w('Exit'), l.exit, SAME(), v => set(x => ({ ...x, exit: v as Layer['exit'] })))}
       ${number('transition', w('Takes (s)'), l.transition ?? 0.3, { min: 0.1, max: 3, step: 0.1 }, n => set(x => ({ ...x, transition: n })))}`, true)}
@@ -374,7 +386,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         ${number('border-width', w('Border'), s.borderWidth ?? 0, { min: 0 }, n => style({ borderWidth: n }))}
         ${color('border-color', w('Colour'), s.borderColor ?? '#ffffff', v => style({ borderColor: v }))}
       </div>`, c.kind !== 'box')}
-    ${c.kind === 'card' || c.kind === 'qr' ? nothing : section(w('Click'), html`
+    ${c.kind === 'card' || c.kind === 'qr' || inBox ? nothing : section(w('Click'), html`
       ${html`<label class="field check"><input type="checkbox" data-field="click" .checked=${live(l.click !== undefined)}
         @change=${(e: Event) => {
           const clickable = (control(e) as HTMLInputElement).checked;
