@@ -941,6 +941,62 @@ describe('landscape and portrait', () => {
   });
 });
 
+describe('cropping an image on the canvas', () => {
+  const shown = { x: 0, y: 0, width: 100, height: 60 };
+  test('a crop blocks the canvas\'s own gestures', () => {
+    mount();
+    void canvas.cropImage('blob:x', shown);
+    expect(canvas.cropping()).toBe(true);
+    down(30, 30); // box-1's spot
+    expect(ui.selection).toEqual([]);
+  });
+  test('a second crop is refused and leaves the open one alone', async () => {
+    mount();
+    const first = canvas.cropImage('blob:x', shown);
+    expect(await canvas.cropImage('blob:y', shown)).toBeNull();
+    expect(canvas.cropping()).toBe(true);
+    expect(host.querySelectorAll('.cuelay-crop').length).toBe(1);
+    host.querySelector<HTMLElement>('[data-action="crop-whole"]')!.click();
+    expect(await first).toBe('whole');
+  });
+  test.each([[{ frame: 'small' as const }], [{ preview: true }]])('leaving Design cancels the crop (%j)', async away => {
+    mount();
+    const r = canvas.cropImage('blob:x', shown);
+    ui = { ...ui, ...away };
+    canvas.update();
+    expect(await r).toBeNull();
+    expect(host.querySelector('.cuelay-crop')).toBeNull();
+    expect(canvas.cropping()).toBe(false);
+  });
+  test('cropImage while not editing resolves null', async () => {
+    mount();
+    ui = { ...ui, frame: 'small' };
+    canvas.update();
+    expect(await canvas.cropImage('blob:x', shown)).toBeNull();
+    expect(host.querySelector('.cuelay-crop')).toBeNull();
+  });
+  test('a new frame size cancels the crop', async () => {
+    mount();
+    const r = canvas.cropImage('blob:x', shown);
+    store.commit(p => ({ ...p, creative: { ...p.creative, frame: { width: 300, height: 200 } } }));
+    expect(await r).toBeNull();
+    expect(canvas.cropping()).toBe(false);
+  });
+  test('destroy ends an open crop', async () => {
+    mount();
+    const r = canvas.cropImage('blob:x', shown);
+    canvas.destroy();
+    expect(await r).toBeNull();
+  });
+  test('the wheel still zooms during a crop', () => {
+    mount();
+    void canvas.cropImage('blob:x', shown);
+    const e = new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -50, clientX: 200, clientY: 100 });
+    host.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+  });
+});
+
 describe('a card on the canvas', () => {
   /** box-1 at 20,20 shown 0–3 s, text-2 in it at 30,30. */
   const card = (): Project => updateLayer(updateLayer(setBox(project(), 'text-2', { x: 30, y: 30, width: 40, height: 20 }), 'box-1',

@@ -19,6 +19,7 @@ import { tagClickThrough } from '../vast/tag';
 import { tagInView } from './tags';
 import { pressSelection, toggleSelection } from './groups';
 import { slideAt, slideColor } from './slides';
+import { HANDLES, mountCrop } from './crop';
 import { snap, type Guide, type Rect } from './snap';
 import type { Store } from './store';
 import { w } from './words';
@@ -66,7 +67,6 @@ export type CanvasOptions = {
 };
 
 const MARGIN = 24; // px around the fitted frame
-const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const;
 type Handle = (typeof HANDLES)[number] | 'from' | 'to';
 type Gesture = {
   pointer: number; x: number; y: number;
@@ -151,6 +151,9 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   toFrame(clientX: number, clientY: number): { x: number; y: number };
   /** A scale (1 = 100%), the next step in or out, or back to fit; about the client point given, or the canvas's middle. */
   zoom(to: number | 'in' | 'out' | 'fit', at?: { clientX: number; clientY: number }): void;
+  /** Show an image (placed at `shown`, in frame pixels) with a crop box over it; the canvas holds still until it resolves. */
+  cropImage(url: string, shown: Rect): Promise<Rect | 'whole' | null>;
+  cropping(): boolean;
   destroy(): void;
 } {
   const { store } = o;
@@ -256,6 +259,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   }
   /** Double-click a text layer: its words in an editor over it. */
   function onDouble(e: MouseEvent): void {
+    if (endCrop) return;
     const hit = editing() ? hitAt(e) : undefined;
     if (hit?.content.kind !== 'text') return;
     typing = hit.id;
@@ -313,10 +317,13 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     return span ? w('Shown {in}–{out} s', { in: seconds(span.in), out: seconds(span.out) }) : w('Not shown');
   }
 
+  let cropFrame: unknown; // the frame size the open crop was shown on
+  let endCrop: (() => void) | undefined; // set while a crop is open; ends it with null
   function update(): void {
     const p = store.state;
     const ui = o.ui();
     const size = ui.frame === 'design' ? p.creative.frame : FRAME_SIZES[ui.frame];
+    if (!editing() || store.state.creative.frame !== cropFrame) endCrop?.();
 
     const key = `${size.width}x${size.height}`;
     if (key !== viewSize) { viewSize = key; view = undefined; }
@@ -460,6 +467,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   }
 
   function onDown(e: PointerEvent): void {
+    if (endCrop) return;
     if (e.target instanceof Element && e.target.closest('.zoom-control')) return;
     if (e.target instanceof Element && e.target.closest('.cuelay-text-edit')) return; // the words being typed: a press places the caret
     // A field's pending change (the words typed on the canvas most of all) commits now, before this press
@@ -587,7 +595,16 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
       return { x: (clientX - r.left) / scale, y: (clientY - r.top) / scale };
     },
     zoom,
+    cropping: () => !!endCrop,
+    cropImage(url, shown) {
+      if (endCrop || !editing()) return Promise.resolve(null); // one crop at a time; the open one is left alone
+      const size = cropFrame = store.state.creative.frame;
+      const ctl = new AbortController();
+      endCrop = () => ctl.abort();
+      return mountCrop(frame, { url, shown, frame: size, scale: () => scale, signal: ctl.signal }).then(v => { endCrop = undefined; return v; });
+    },
     destroy() {
+      endCrop?.();
       resize?.disconnect();
       host.removeEventListener('pointerdown', onDown);
       host.removeEventListener('dblclick', onDouble);
