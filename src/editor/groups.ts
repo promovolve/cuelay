@@ -4,9 +4,10 @@
 // ponytail: the timeline has one bar per layer and none per group; add group rows there if designers
 // want to move a group in time.
 import { hasPlace } from '../creative/bands';
+import { contentsOf } from '../creative/boxes';
 import type { Layer } from '../creative/creative';
 import type { Group, Project } from '../project/project';
-import { moveBlock, nextNumber, withLayers } from './actions';
+import { cardGroups, moveBlock, nextNumber, withLayers } from './actions';
 import { w } from './words';
 
 export const groupOf = (p: Project, layerId: string): Group | undefined => p.groups.find(g => g.layers.includes(layerId));
@@ -33,8 +34,11 @@ export function wholeGroup(p: Project, ids: string[]): Group | undefined {
 }
 
 /** The topmost of `ids` stays where it is and the others move right below it, keeping their order. */
-export function groupLayers(p: Project, ids: string[]): { project: Project; id: string } | { error: string } {
+export function groupLayers(p: Project, picked: string[]): { project: Project; id: string } | { error: string } {
   const { layers } = p.creative;
+  // A card is grouped whole: a box brings what is in it, and nothing in a box is grouped without it.
+  if (layers.some(l => picked.includes(l.id) && l.inBox && !picked.includes(l.inBox))) return { error: w("What is in a box can't be grouped without its box.") };
+  const ids = [...picked, ...layers.filter(l => l.inBox && picked.includes(l.inBox) && !picked.includes(l.id)).map(l => l.id)];
   const members = layers.filter(l => ids.includes(l.id) && !l.band); // a squeezeback's bands stay under everything: never in a group
   if (members.length < 2) return { error: w('Select two or more layers to group.') };
   if (members.some(l => groupOf(p, l.id))) return { error: w("A layer in a group can't be grouped again: groups don't nest.") };
@@ -64,10 +68,23 @@ export type Row = { layer: string } | { group: string };
  * Moves `source` to just above or below `target`, as the layers panel shows them (above = towards the viewer).
  * A group row moves its whole group and lands beside the target's group, never inside it. A layer row leaves
  * its group and joins the target layer's group, or the target group when dropped on the lower half of its row.
+ * A card stays whole: a drop on one of its content rows lands beside the card, and a content row only restacks in its card.
  * Returns `p` itself when nothing would change.
  */
 export function moveRow(p: Project, source: Row, target: Row, place: 'above' | 'below'): Project {
   const { layers } = p.creative;
+  const find = (r: Row) => ('layer' in r ? layers.find(l => l.id === r.layer) : undefined);
+  const from = find(source), onto = find(target);
+  if (from?.inBox) {
+    // What is in a box moves only among the box's contents: onto a sibling's row, or under its box's row (their top).
+    if (onto?.id === from.inBox && place === 'below') [target, place] = [{ layer: contentsOf(layers, from.inBox).at(-1)!.id }, 'above'];
+    else if (onto?.inBox !== from.inBox) return p;
+  } else if (onto?.inBox) {
+    // Onto a content row from outside the card: nothing goes in by a drag, so it lands beside the card, under it from
+    // below its last row (the card's rows are its box, then its contents top first), over it otherwise.
+    place = place === 'below' && contentsOf(layers, onto.inBox)[0] === onto ? 'below' : 'above';
+    target = { layer: onto.inBox };
+  }
   const ids = layers.map(l => l.id);
   const rowLayers = (r: Row): string[] =>
     'group' in r ? (p.groups.find(g => g.id === r.group)?.layers ?? []) : ids.includes(r.layer) ? [r.layer] : [];
@@ -102,9 +119,9 @@ export function moveRow(p: Project, source: Row, target: Row, place: 'above' | '
       return { ...g, layers: g.id === joins?.id ? [...kept, source.layer] : kept };
     })
     .filter(g => g.layers.length);
-  const key = (ls: typeof layers, gs: Group[]) => JSON.stringify([ls.map(l => l.id), gs.map(g => [g.id, [...g.layers].sort()])]);
-  if (key(next, groups) === key(layers, p.groups)) return p;
-  return { ...withLayers(p, next), groups };
+  const key = (q: Project) => JSON.stringify([q.creative.layers.map(l => l.id), q.groups.map(g => [g.id, [...g.layers].sort()])]);
+  const q = cardGroups({ ...withLayers(p, next), groups }); // a card's rows stay in its box's group
+  return key(q) === key(p) ? p : q;
 }
 
 /** Past the layer or the whole group next to it. */

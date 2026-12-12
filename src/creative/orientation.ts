@@ -11,6 +11,7 @@ const isLayer = (x: Thing): x is Layer => 'box' in x;
 export function follows(c: Creative, x: Thing): Thing | undefined {
   if (isLayer(x)) {
     if (x.inBand !== undefined) return c.layers.find(l => l.id === x.inBand);
+    if (x.inBox !== undefined) return c.layers.find(l => l.id === x.inBox);
     const t = x.timing;
     return 'event' in t ? c.events.find(e => e.id === t.event) : undefined;
   }

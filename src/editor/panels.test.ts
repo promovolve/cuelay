@@ -568,10 +568,10 @@ test('Shown offers no bands (an L is placed on freely with its shrink); a layer 
   if ('error' in made) throw new Error(made.error);
   const id = made.project.creative.layers.find(l => !l.band)!.id;
   mount(made.project, [id]);
-  expect(options('timing').filter(o => o.startsWith('In '))).toEqual([]);
+  expect(options('timing').filter(o => o.startsWith('In ') && !/^In Box \d+$/.test(o))).toEqual([]); // boxes are offered; bands are not
   const band = made.project.creative.layers.find(l => l.id === made.layers[1])!;
   mount(placeInBand(made.project, id, band.id), [id]);
-  expect(options('timing').filter(o => o.startsWith('In '))).toEqual([`In ${band.name}`]);
+  expect(options('timing').filter(o => o.startsWith('In ') && !/^In Box \d+$/.test(o))).toEqual([`In ${band.name}`]);
   expect($('.properties').textContent).toContain('revealed and clipped with it');
   mount(store.state, [made.layers[0]]);
   expect(has('timing')).toBe(false); // a band shows its shrink: it follows it, and is not put in a band
@@ -778,6 +778,54 @@ test('type too small for a store screen says so; a web-only layer is read up clo
   document.body.innerHTML = '';
   mount(updateLayer(project, 'text-1', l => ({ ...l, placement: 'web', content: { ...l.content, style: { ...(l.content as { style: TextStyle }).style, size: 20 } } as Layer['content'] })), ['text-1']);
   expect(root.querySelector('[data-field="type-small"]')).toBeNull();
+});
+
+describe('a layer in a box', () => {
+  const two = (): Project => addLayer(addLayer(emptyProject(), 'box').project, 'text').project;
+
+  test('the Shown select offers In <box>; choosing it puts the layer in', () => {
+    mount(two(), ['text-2']);
+    const options = [...field<HTMLSelectElement>('timing').options].map(o => [o.value, o.textContent]);
+    expect(options).toContainEqual(['box:box-1', 'In Box 1']);
+    change('timing', 'box:box-1');
+    expect(layer('text-2').inBox).toBe('box-1');
+  });
+
+  test('in a box: only Shown is left of Timing, and Where it shows, Enter and exit and Click are gone', () => {
+    mount(updateLayer(two(), 'text-2', l => ({ ...l, inBox: 'box-1' })), ['text-2']);
+    expect(field('in-box').textContent).toBe('Shown with Box 1: moves and is clipped with it');
+    for (const f of ['in', 'out', 'enter', 'exit', 'click', 'placement', 'h']) expect(root.querySelector(`.properties [data-field="${f}"]`)).toBeNull();
+  });
+
+  test("the Layers panel lists a box's contents right under it, indented", () => {
+    let p = updateLayer(two(), 'text-2', l => ({ ...l, inBox: 'box-1' }));
+    p = addLayer(p, 'text').project; // text-3, free, on top
+    mount(p);
+    expect(rows().map(r => r.dataset.layer)).toEqual(['text-3', 'box-1', 'text-2']);
+    expect(row('text-2').hasAttribute('data-in-box')).toBe(true);
+    expect(row('box-1').hasAttribute('data-in-box')).toBe(false);
+  });
+
+  test('a dropped link is said', () => {
+    const p = updateLayer(updateLayer(two(), 'text-2', l => ({ ...l, click: { url: 'https://t.example/' } })), 'box-1', l => ({ ...l, click: { url: 'https://b.example/' } }));
+    mount(p, ['text-2']);
+    change('timing', 'box:box-1');
+    expect(layer('text-2').inBox).toBe('box-1');
+    expect(refused).toEqual(['Its link (https://t.example/) was dropped: Box 1 already opens a page.']); // after the commit: in the banner
+  });
+
+  test("a hidden or locked box's content rows show as hidden and locked, and their toggles say whose it is", () => {
+    mount({ ...updateLayer(two(), 'text-2', l => ({ ...l, inBox: 'box-1' })), hidden: ['box-1'], locked: ['box-1'] });
+    const btn = (action: string) => row('text-2').querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!;
+    expect([row('text-2').hasAttribute('data-hidden'), row('text-2').hasAttribute('data-locked')]).toEqual([true, true]);
+    expect([btn('hide').getAttribute('aria-pressed'), btn('hide').disabled, btn('hide').title]).toEqual(['true', true, 'Hidden with Box 1']);
+    expect([btn('lock').disabled, btn('lock').title]).toEqual([true, 'Locked with Box 1']);
+    btn('hide').click();
+    btn('lock').click();
+    expect([store.state.hidden, store.state.locked, store.version]).toEqual([['box-1'], ['box-1'], 0]);
+    act('box-1', 'hide'); // shown again: the content's own toggle is its own
+    expect([row('text-2').hasAttribute('data-hidden'), btn('hide').disabled, btn('hide').getAttribute('aria-label')]).toEqual([false, false, 'Hide Text 1']);
+  });
 });
 
 describe('qr layer panel', () => {

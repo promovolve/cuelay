@@ -300,7 +300,8 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   /** What a press or the band can pick: shown now (or selected; it shows dimmed, saying when), and neither hidden, locked nor a band without a place. */
   const pressable = (l: Layer): boolean => {
     const p = store.state;
-    if (p.hidden?.includes(l.id) || p.locked?.includes(l.id) || (l.inBand && p.hidden?.includes(l.inBand)) || !placed(l)) return false;
+    const held = l.inBox && (p.hidden?.includes(l.inBox) || p.locked?.includes(l.inBox)); // a card hides and locks as one
+    if (held || p.hidden?.includes(l.id) || p.locked?.includes(l.id) || (l.inBand && p.hidden?.includes(l.inBand)) || !placed(l)) return false;
     return visible(l) || o.ui().selection.includes(l.id);
   };
   const seconds = (t: number): string => String(Math.round(t * 10) / 10);

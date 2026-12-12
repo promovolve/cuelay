@@ -161,3 +161,14 @@ test('slides survive save and open; bad ones are refused with their path', () =>
   expect(bad(s => { s.items[0].color = 'red'; })).toThrow('slides.items[0].color');
   expect(bad(s => { s.items[0].color = '#fff'; })).toThrow('slides.items[0].color');
 });
+
+test("a hand-edited card is made whole on open: what is in a box takes its timing and comes right after it", () => {
+  const text = file(o => {
+    const [a, b, c] = o.creative.layers;
+    o.creative.layers = [{ ...c, inBox: 'a', timing: { in: 3, out: 4 }, enter: 'pop', transition: 2 }, { ...a, content: { kind: 'box' }, timing: { in: 1, out: 5 }, enter: 'none' }, b];
+  });
+  const p = parseProject(text), c = p.creative.layers.find(l => l.id === 'c')!;
+  expect(p.creative.layers.map(l => l.id)).toEqual(['a', 'c', 'b']);
+  expect([c.timing, c.enter, 'transition' in c]).toEqual([{ in: 1, out: 5 }, 'none', false]);
+  expect(parseProject(serializeProject(p))).toEqual(p);
+});

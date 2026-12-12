@@ -252,6 +252,8 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
   border: 1px solid transparent;
 }
 .layers-list li.in-group { margin-left: 16px; }
+.layers-list li[data-in-box] { margin-left: 16px; }
+.layers-list li.in-group[data-in-box] { margin-left: 32px; }
 .layers-list li.drop-above { box-shadow: inset 0 2px 0 0 var(--accent); }
 .layers-list li.drop-below { box-shadow: inset 0 -2px 0 0 var(--accent); }
 .layers-list li:hover { background: var(--raised); }
