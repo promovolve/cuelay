@@ -2,6 +2,8 @@
 
 Cuelay (cue + overlay) is an open-source design tool for interactive overlays on video ads. You design on a canvas over the real ad video, time layers on a timeline, script player events (shrink into an L-band, pause for a question, mute, fullscreen, extend), and export static files that any [SIMID](https://iabtechlab.com/simid/)-capable VAST player plays, Google IMA among them.
 
+![Building an interactive overlay in the Cuelay editor](docs/cuelay-teaser.gif)
+
 - **No server.** The editor runs in the browser; a project is a `.cuelay` JSON file. The export is one `overlay.html` plus one VAST 4.2 tag per placement, servable from any static host.
 - **What you see is what plays.** The editor's canvas and the exported overlay use the same renderer.
 - **Players that refuse still work.** Every player event has a fallback, so an overlay degrades instead of breaking.
