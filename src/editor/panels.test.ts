@@ -337,6 +337,12 @@ test('box style', () => {
   expect('fill' in layer('box-2').style).toBe(false);
   change('fill-on', true);
   expect(layer('box-2').style.fill).toMatch(/^#[0-9a-f]{6}$/);
+  change('pill', true);
+  expect(layer('box-2').style.radius).toBe('pill');
+  expect(has('radius')).toBe(false); // a pill has no radius to type
+  change('pill', false);
+  expect(layer('box-2').style.radius).toBe(0);
+  expect(has('radius')).toBe(true);
 });
 
 test('a colour shows as it is picked, and one pick is one undo step', () => {

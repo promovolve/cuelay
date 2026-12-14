@@ -389,7 +389,9 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
           else set(x => { const { fill: _, ...rest } = x.style; return { ...x, style: rest }; });
         }}><span>${w('Fill')}</span></label>
       ${s.fill === undefined ? nothing : color('fill', w('Fill colour'), s.fill, v => style({ fill: v }))}
-      ${number('radius', w('Radius'), s.radius ?? 0, { min: 0 }, n => style({ radius: n }))}
+      <label class="field check"><input type="checkbox" data-field="pill" .checked=${live(s.radius === 'pill')}
+        @change=${(e: Event) => style({ radius: (control(e) as HTMLInputElement).checked ? 'pill' : 0 })}><span>${w('Pill')}</span></label>
+      ${s.radius === 'pill' ? nothing : number('radius', w('Radius'), s.radius ?? 0, { min: 0 }, n => style({ radius: n }))}
       ${number('opacity', w('Opacity %'), Math.round((s.opacity ?? 1) * 100), { min: 0, max: 100 }, n => style({ opacity: n / 100 }))}
       <div class="pair">
         ${number('border-width', w('Border'), s.borderWidth ?? 0, { min: 0 }, n => style({ borderWidth: n }))}

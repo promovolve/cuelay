@@ -254,6 +254,8 @@ test('a new frame refits the layers: they look as they did, a QR stays square', 
   });
   const [qr, text, card] = q.creative.layers;
   expect(qr.box.width).toBe(qr.box.height);
+  const pill = setReference(updateLayer(p, qr.id, l => ({ ...l, style: { radius: 'pill' } })), { name: 'v', width: 1920, height: 1080, duration: 30 });
+  expect(pill.creative.layers[0].style.radius).toBe('pill'); // a pill stays a pill
   expect(text.content.kind === 'text' && text.content.style.size).toBe((before.layers[1].content as { style: TextStyle }).style.size * 3);
   expect(card.content.kind === 'card' && card.content.text.size).toBe((before.layers[2].content as { text: TextStyle }).text.size * 3);
   // Portrait: sizes by the smaller ratio, the centre where it was.

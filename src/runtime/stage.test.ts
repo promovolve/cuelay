@@ -522,6 +522,11 @@ describe('a card', () => {
     expect(STAGE_CSS).toContain(".cuelay-layer[data-fill]::before{content:'';position:absolute;inset:0;z-index:-1;background:var(--cuelay-fill);opacity:var(--cuelay-fo,1);border-radius:inherit}");
   });
 
+  test('a pill: the round ends whatever the size', () => {
+    new Stage(fixture({ layers: [{ ...b, style: { radius: 'pill' } }] }), root);
+    expect(el('b').querySelector<HTMLElement>('.cuelay-inner')!.style.borderRadius).toBe('9999px');
+  });
+
   test('an empty box still fades whole', () => {
     new Stage(fixture({ layers: [{ ...b, style: { fill: '#000', opacity: 0.5 } }] }), root);
     expect(el('b').querySelector<HTMLElement>('.cuelay-inner')!.style.opacity).toBe('0.5');

@@ -251,7 +251,7 @@ export class Stage {
       outer.style.setProperty('--cuelay-fill', s.fill);
       if (s.opacity !== undefined) outer.style.setProperty('--cuelay-fo', String(s.opacity));
     } else if (s.fill !== undefined) boxEl.style.background = s.fill;
-    if (s.radius !== undefined) boxEl.style.borderRadius = u(s.radius);
+    if (s.radius !== undefined) boxEl.style.borderRadius = s.radius === 'pill' ? '9999px' : u(s.radius); // a pill: CSS rounds the ends
     // A box holding layers clips them on its outer (their containing block), with its radius.
     if (this.creative.layers.some(l => l.inBox === layer.id)) { outer.dataset.holds = ''; outer.style.borderRadius = boxEl.style.borderRadius; }
     if (s.borderWidth !== undefined) boxEl.style.border = `${u(s.borderWidth)} solid ${s.borderColor ?? 'currentColor'}`;
