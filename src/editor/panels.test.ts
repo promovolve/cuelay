@@ -5,7 +5,7 @@ import { properties } from './properties';
 import '../qr/main'; // the encoder the editor installs in app.ts, for the QR panel
 import { qrFor } from '../qr/draw';
 import { plainSnapshot } from '../vast/fixtures';
-import { addEvent, addLayer, addSqueezeback, addTag, eventName, bindLayer, placeInBand, setMemberScan, setOrientation, setPlacement, setReference, updateLayer } from './actions';
+import { addEvent, addLayer, addSqueezeback, addTag, eventName, bindLayer, placeInBand, setMemberScan, setBox, setOrientation, setPlacement, setReference, updateLayer } from './actions';
 import { mountApp } from './app';
 import { Store } from './store';
 import type { Ui } from './app';
@@ -30,6 +30,7 @@ function three(): Project {
   return addLayer(p, 'image', { src: 'assets/aaaaaaaa.png', width: 100, height: 50 }).project;
 }
 let show: (u: Partial<Ui>) => void;
+let shapes: Record<string, number> = {};
 function mount(p = three(), selection: string[] = [], event?: string): void {
   root = document.body.appendChild(document.createElement('div'));
   store = new Store(p);
@@ -42,6 +43,7 @@ function mount(p = three(), selection: string[] = [], event?: string): void {
     commit: f => store.commit(f),
     amend: f => store.replace(f),
     replaceImage: id => { replaced.push(id); },
+    shapeOf: src => shapes[src],
     refuse: message => { refused.push(message); },
     showThanks: on => show({ thanks: on }),
   };
@@ -1352,4 +1354,20 @@ test('rise and stamp are offered for 登場 and 退場', () => {
   for (const f of ['enter', 'exit']) expect([...field<HTMLSelectElement>(f).options].map(o => o.value)).toEqual(expect.arrayContaining(['rise', 'stamp']));
   change('enter', 'stamp');
   expect(layer('box-2').enter).toBe('stamp');
+});
+
+test('a contained image: W sets H to the picture shape, H sets W; Contain packs the rectangle to it', () => {
+  const r = addLayer(three(), 'image', { src: 'assets/pic.png', width: 100, height: 100 });
+  shapes = { 'assets/pic.png': 2 };
+  mount(setBox(r.project, r.id, { x: 10, y: 10, width: 100, height: 100 }), [r.id]);
+  change('width', '300');
+  expect(layer(r.id).box).toMatchObject({ x: 10, y: 10, width: 300, height: 150 });
+  change('height', '50');
+  expect(layer(r.id).box).toMatchObject({ width: 100, height: 50 });
+  change('fit', 'fill');
+  change('width', '200');
+  expect(layer(r.id).box).toMatchObject({ width: 200, height: 50 }); // filled: free
+  change('fit', 'contain');
+  expect(layer(r.id).box).toMatchObject({ x: 60, y: 10, width: 100, height: 50 }); // packed around its centre
+  shapes = {};
 });

@@ -144,11 +144,20 @@ export function setImage(p: Project, id: string, src: string, size?: { width: nu
   const l = p.creative.layers.find(x => x.id === id);
   if (l?.content.kind !== 'image') return p;
   const q = updateLayer(p, id, x => ({ ...x, content: { ...l.content, src } as typeof l.content }));
-  if (l.content.fit !== 'contain' || !size || !(size.width > 0 && size.height > 0)) return q;
-  const b = l.box;
-  const k = Math.min(b.width / size.width, b.height / size.height);
-  const width = size.width * k, height = size.height * k;
-  return setBox(q, id, { x: b.x + (b.width - width) / 2, y: b.y + (b.height - height) / 2, width, height });
+  return l.content.fit === 'contain' && size && size.width > 0 && size.height > 0 ? packed(q, id, size.width / size.height) : q;
+}
+
+/** The layer's rectangle at shape `r` (width over height), as big as fits in it, around the same centre. */
+export function packed(p: Project, id: string, r: number): Project {
+  const b = p.creative.layers.find(x => x.id === id)?.box;
+  if (!b || !(r > 0)) return p;
+  const width = Math.min(b.width, b.height * r), height = width / r;
+  return setBox(p, id, { x: b.x + (b.width - width) / 2, y: b.y + (b.height - height) / 2, width, height });
+}
+
+/** A contained image keeps its picture's shape (when known): never space between the picture and its rectangle. */
+export function keptShape(l: Layer, shapeOf: (src: string) => number | undefined): number | undefined {
+  return l.content.kind === 'image' && l.content.fit === 'contain' ? shapeOf(l.content.src) : undefined;
 }
 
 /** A locked layer stays put: a drag and a nudge leave it out; so does a band, placed by its shrink. */

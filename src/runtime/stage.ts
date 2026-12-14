@@ -23,6 +23,8 @@ const HIDDEN = `${L}[data-phase=before],${L}[data-phase=after]`;
 const TRANSITION_S = 0.3; // a layer's enter and exit, unless it sets its own
 /** Each picture's shape (width over height) by its src, once loaded: a Stage drawn again sizes it at once. */
 const ratios = new Map<string, number>();
+/** A picture's shape (width over height), once a Stage has loaded it from `url`. */
+export const pictureShape = (url: string): number | undefined => ratios.get(url);
 
 /** Layers are hidden in `before` (enter preset's pose) and `after` (exit preset's pose), over the layer's
  *  --cuelay-t: set on every layer, so one in a band never takes the band's. */

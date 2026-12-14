@@ -27,6 +27,7 @@ import * as files from './files';
 import { groupLayers, panelOf, pressSelection, ungroup } from './groups';
 import { fileHash, knownFiles } from './known';
 import { layersPanel, type PanelEvents } from './layers-panel';
+import { pictureShape } from '../runtime/stage';
 import { mountPreview } from './preview';
 import { properties } from './properties';
 import { review } from './review';
@@ -873,6 +874,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     commit: f => store.commit(f),
     amend: f => store.replace(f),
     replaceImage: id => run(() => replaceImage(id))(),
+    shapeOf: src => pictureShape(assetUrl(src)) ?? pictureShape(src),
     refuse: message => setUi({ error: message }),
     showThanks: thanks => setUi({ thanks }),
     answers: deps.answers,
