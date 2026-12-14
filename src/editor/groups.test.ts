@@ -1,4 +1,4 @@
-import { addLayer } from './actions';
+import { addLayer, addSqueezeback, seeThroughL } from './actions';
 import { groupLayers, groupOf, moveRow, pressSelection, renameGroup, reorderGroup, ungroup, wholeGroup, type Row } from './groups';
 import { emptyProject, parseProject, serializeProject, type Group, type Project } from '../project/project';
 
@@ -183,5 +183,29 @@ describe('cards and groups', () => {
   });
   test('what is in a box cannot be grouped apart from it', () => {
     expect(groupLayers(withCard(), ['c', 'd'])).toHaveProperty('error');
+  });
+});
+
+describe('groups and the L', () => {
+  const made = (): Project => {
+    let p = addLayer(addLayer(addLayer(emptyProject(), 'text').project, 'box').project, 'text').project; // text-1, box-2, text-3
+    const r = addSqueezeback(p, 5);
+    if ('error' in r) throw new Error(r.error);
+    return r.project;
+  };
+  const shrink = (p: Project) => p.creative.events.find(e => e.type === 'shrink')!.id;
+  test('I4: a grouped layer seen through the L leaves its group', () => {
+    const g = grouped(made(), ['box-2', 'text-3']);
+    const q = seeThroughL(g, 'text-3', shrink(g));
+    if ('error' in q) throw new Error(q.error);
+    expect(q.groups.flatMap(x => x.layers)).not.toContain('text-3');
+  });
+  test('I4: a layer dragged onto a row of the other kind does not join its group', () => {
+    const p = made();
+    let q = seeThroughL(p, 'text-1', shrink(p)) as Project;
+    q = seeThroughL(q, 'text-3', shrink(p)) as Project;
+    q = grouped(q, ['text-1', 'text-3']);
+    const r = moveRow(q, { layer: 'box-2' }, { layer: 'text-1' }, 'above');
+    expect(r.groups.find(x => x.layers.includes('text-1'))!.layers).not.toContain('box-2');
   });
 });

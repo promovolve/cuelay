@@ -1,7 +1,7 @@
 import {
   addAsset, addEvent, addLayer, addSqueezeback, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventProblem, eventWindow, moveLayers, placeInBand, reorder, setMemberScan,
   scanClash, setBox, setLayout, setOrientation, setPlacement, setReference, setTiming, updateEvent, updateLayer,
-  addTag, deleteTag, setAd, setBaseUrl, updateTag, eventName, toggleHidden, toggleLocked, shippedCreative, putInBox, setImage,
+  addTag, deleteTag, setAd, setBaseUrl, updateTag, eventName, toggleHidden, toggleLocked, shippedCreative, putInBox, setImage, seeThroughL,
 } from './actions';
 
 describe('hide and lock', () => {
@@ -1097,5 +1097,71 @@ describe('setImage', () => {
     expect(layer(setImage(c.p, c.id, 'assets/b.png', { width: 400, height: 200 }), c.id).box).toMatchObject({ width: 200, height: 200 });
     const d = made('contain');
     expect(layer(setImage(d.p, d.id, 'assets/b.svg', { width: 0, height: 0 }), d.id).box).toMatchObject({ width: 200, height: 200 });
+  });
+});
+
+describe('seen through the L', () => {
+  /** text-1, text-2 and box-3, then a squeezeback at 5 s with its bands. */
+  const made = () => {
+    let p = emptyProject();
+    for (const k of ['text', 'text', 'box', 'marquee'] as const) p = addLayer(p, k).project;
+    const r = addSqueezeback(p, 5);
+    if ('error' in r) throw new Error(r.error);
+    return { p: deepFreeze(r.project), shrink: r.id, bands: r.layers };
+  };
+  const layer = (p: Project, id: string) => p.creative.layers.find(l => l.id === id)!;
+  const seen = (p: Project, id: string, shrink: string) => ok(seeThroughL(p, id, shrink));
+  const reopens = (p: Project) => expect(() => parseProject(serializeProject(p))).not.toThrow();
+
+  test('seeThroughL binds and marks the layer; the file reopens', () => {
+    const { p, shrink } = made();
+    const q = seen(p, 'text-2', shrink);
+    expect(layer(q, 'text-2')).toMatchObject({ timing: { event: shrink }, throughL: true });
+    reopens(q);
+  });
+
+  test('refused for a marquee, a band, and a pause', () => {
+    const { p, shrink, bands } = made();
+    const paused = ok(addEvent(p, 'pause', 20));
+    expect(seeThroughL(p, 'marquee-4', shrink)).toHaveProperty('error');
+    expect(seeThroughL(p, bands[0], shrink)).toHaveProperty('error');
+    expect(seeThroughL(paused, 'text-1', 'pause-2')).toHaveProperty('error');
+  });
+
+  test('such layers sit right above the bands, under every other layer', () => {
+    const { p, shrink, bands } = made();
+    const q = seen(p, 'text-2', shrink);
+    expect(ids(q).slice(0, bands.length + 1)).toEqual([...bands, 'text-2']);
+    expect(ids(reorder(q, 'text-2', 'top')).slice(0, bands.length + 1)).toEqual([...bands, 'text-2']);
+  });
+
+  test('choosing anything else takes it out', () => {
+    const { p, shrink } = made();
+    const q = seen(p, 'text-2', shrink);
+    expect('throughL' in layer(bindLayer(q, 'text-2', null), 'text-2')).toBe(false);
+    const paused = ok(addEvent(q, 'pause', 20));
+    expect('throughL' in layer(bindLayer(paused, 'text-2', 'pause-2'), 'text-2')).toBe(false);
+  });
+
+  test('deleting the squeezeback leaves it a free timeline layer where the shrink was', () => {
+    const { p, shrink } = made();
+    const q = deleteEvent(seen(p, 'text-2', shrink), shrink);
+    const l = layer(q, 'text-2');
+    expect('throughL' in l).toBe(false);
+    expect(l.timing).toEqual(eventWindow(p, p.creative.events.find(e => e.id === shrink)!));
+    reopens(q);
+  });
+
+  test('a duplicate is seen through the same L', () => {
+    const { p, shrink } = made();
+    const d = duplicateLayers(seen(p, 'text-2', shrink), ['text-2']);
+    expect(layer(d.project, d.ids[0])).toMatchObject({ throughL: true, timing: { event: shrink } });
+  });
+
+  test('a group may not mix layers seen through the L with others', () => {
+    const { p, shrink } = made();
+    const q = seen(seen(p, 'text-2', shrink), 'text-1', shrink);
+    expect(groupLayers(q, ['text-2', 'box-3'])).toEqual({ error: 'A layer seen through the L can only be grouped with others seen through it.' });
+    expect(groupLayers(q, ['text-1', 'text-2'])).not.toHaveProperty('error');
   });
 });

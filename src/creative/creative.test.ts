@@ -370,3 +370,33 @@ describe('inBox', () => {
     expect('inBox' in parseCreative(fixture()).layers[0]).toBe(false);
   });
 });
+
+describe('throughL', () => {
+  /** A shrink `s`, a pause `p`, and a text `t` seen through the shrink's L. */
+  const seen = (over: Partial<Layer> = {}): Creative => {
+    const c = fixture({ events: [shrink('s', 5, 6), { id: 'p', type: 'pause', at: 12, duration: 3, fallback: 'skip' }] });
+    c.layers = [{ ...c.layers[0], id: 't', timing: { event: 's' }, throughL: true, ...over }];
+    return c;
+  };
+  const text = fixture().layers[0];
+
+  test('a layer bound to a shrink can be seen through its L', () => {
+    expect(parseCreative(seen()).layers[0].throughL).toBe(true);
+    expect(parseCreative(seen({ content: { kind: 'image', src: 'assets/a.png', fit: 'cover' } })).layers[0].throughL).toBe(true);
+    const { throughL: _, ...plain } = parseCreative(seen()).layers[0];
+    expect(parseCreative({ ...seen(), layers: [plain] }).layers[0]).toEqual(plain);
+  });
+
+  test.each([
+    ['not true', seen({ throughL: false as unknown as true })],
+    ['on the timeline', seen({ timing: { in: 0, out: 2 } })],
+    ['bound to a pause', seen({ timing: { event: 'p' } })],
+    ['a band', seen({ band: 'vertical' })],
+    ['in a band', seen({ inBand: 'nope' })],
+    ['in a box', { ...seen(), layers: [{ ...text, id: 'b', content: { kind: 'box' } }, { ...seen().layers[0], inBox: 'b' }] }],
+    ['a marquee', seen({ content: { kind: 'marquee', text: 'x', style: (text.content as Extract<Layer['content'], { kind: 'text' }>).style } })],
+    ['a question card', seen({ content: card().content })],
+  ])('refused: %s', (_, c) => {
+    expect(() => parseCreative(c as Creative)).toThrow(/throughL|inBand|inBox/);
+  });
+});

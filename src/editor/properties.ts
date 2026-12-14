@@ -8,7 +8,7 @@ import { CURATED } from '../fonts/catalogue';
 import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
 import { bandsOf } from '../creative/bands';
-import { bindLayer, boxesFor, keptShape, packed, putInBox, deleteEvent, deleteLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, updateEvent, updateLayer, withScheme } from './actions';
+import { bindLayer, boxesFor, keptShape, packed, putInBox, seeThroughL, deleteEvent, deleteLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, updateEvent, updateLayer, withScheme } from './actions';
 import { follows, whereOf } from '../creative/orientation';
 import { KIND_NAMES, PLACE_NAMES, SHAPE_NAMES } from './canvas';
 import type { Ui } from './app';
@@ -349,12 +349,19 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
       ${select('h', w('Horizontal'), l.box.h, PINS_H(), v => box({ h: v as Pin }))}
       ${select('v', w('Vertical'), l.box.v, PINS_V(), v => box({ v: v as Pin }))}`, true)}`}
     ${section(w('Timing'), html`
-      ${c.kind === 'marquee' ? nothing : select('timing', w('Shown'), l.inBand ? `band:${l.inBand}` : l.inBox ? `box:${l.inBox}` : 'event' in t ? t.event : '',
+      ${c.kind === 'marquee' ? nothing : select('timing', w('Shown'), l.inBand ? `band:${l.inBand}` : l.inBox ? `box:${l.inBox}` : l.throughL && 'event' in t ? `through:${t.event}` : 'event' in t ? t.event : '',
         [['', w('Timeline')], ...boxesFor(p.creative, l).map(b => [`box:${b.id}`, w('In {box}', { box: b.name })] as const), ...p.creative.events.flatMap(e => [[e.id, eventLabel(e)] as const,
+          // Seen only through the squeezeback's L: fixed on the frame, uncovered as the video shrinks.
+          ...(e.type === 'shrink' && !l.band && ['text', 'image', 'qr', 'box'].includes(c.kind) ? [[`through:${e.id}`, w('Through the L ({event})', { event: eventName(e) })] as const] : []),
           // Not offered: an L is one colour, placed on freely with its shrink. A layer an older ad put in a band
           // is offered only that band, so the select shows where it is.
           ...(l.band ? [] : bandsOf(p.creative, e.id).filter(b => b.id === l.inBand).map(b => [`band:${b.id}`, w('In {band}', { band: b.name })] as const))])],
         v => {
+          if (v.startsWith('through:')) {
+            const q = seeThroughL(p, l.id, v.slice(8));
+            if ('error' in q) return q.error;
+            return on.commit(() => q);
+          }
           if (v.startsWith('box:')) {
             const r = putInBox(p, l.id, v.slice(4));
             if ('error' in r) return r.error;
@@ -371,14 +378,15 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
           on.commit(() => q);
         })}
       ${inBand ? html`<p class="props-hint">${w('Shown with {band}: revealed and clipped with it', { band: inBand.name })}</p>` : nothing}
+      ${l.throughL ? html`<p class="props-hint" data-field="through-l">${w('Seen only through the L: uncovered as the video shrinks')}</p>` : nothing}
       ${inBox ? html`<p class="props-hint" data-field="in-box">${w('Shown with {box}: moves and is clipped with it', { box: inBox.name })}</p>` : nothing}
       ${'event' in t || inBox ? nothing : html`
         <div class="pair">
           ${number('in', w('Start'), Math.round(t.in * 10) / 10, { min: 0, step: 0.1 }, n => (n >= t.out ? w('Start must be before End') : set(x => ({ ...x, timing: { in: n, out: t.out } }))))}
           ${number('out', w('End'), Math.floor(t.out * 10) / 10, { min: 0, max: p.creative.duration, step: 0.1 }, n => (n <= t.in ? w('End must be after Start') : set(x => ({ ...x, timing: { in: t.in, out: n } }))))}
         </div>`}`)}
-    ${inBox ? nothing : section(w('Where it shows'), shownIn(p, l, on))}
-    ${inBox ? nothing : section(w('Enter and exit'), html`
+    ${inBox || l.throughL ? nothing : section(w('Where it shows'), shownIn(p, l, on))}
+    ${inBox || l.throughL ? nothing : section(w('Enter and exit'), html`
       ${select('enter', w('Enter'), l.enter, SAME(), v => set(x => ({ ...x, enter: v as Layer['enter'] })))}
       ${select('exit', w('Exit'), l.exit, SAME(), v => set(x => ({ ...x, exit: v as Layer['exit'] })))}
       ${number('transition', w('Takes (s)'), l.transition ?? 0.3, { min: 0.1, max: 3, step: 0.1 }, n => set(x => ({ ...x, transition: n })))}`, true)}
