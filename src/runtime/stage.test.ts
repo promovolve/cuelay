@@ -185,6 +185,20 @@ test('images get alt text and object-fit', () => {
   expect(img.style.objectFit).toBe('contain');
 });
 
+test('a contained image is rounded on the picture, not on the empty space beside it', () => {
+  const c = fixture();
+  c.layers[0].content = { kind: 'image', src: 'assets/logo.png', fit: 'contain' };
+  c.layers[0].style = { radius: 12 };
+  new Stage(c, root);
+  const img = el('t1').querySelector('img')!;
+  Object.defineProperties(img, { naturalWidth: { value: 400 }, naturalHeight: { value: 200 } });
+  img.dispatchEvent(new Event('load'));
+  // Sized to the picture's own shape (2:1) inside the frame, with the frame's corners.
+  expect(img.style.getPropertyValue('--r')).toBe('2');
+  expect(img.style.width).toBe(''); // the stylesheet's rule, not an inline 100%, sizes it
+  expect(STAGE_CSS).toContain('.cuelay-inner>img[style*="--r"]{width:min(100cqw,calc(100cqh * var(--r)));height:min(100cqh,calc(100cqw / var(--r)));border-radius:inherit}');
+});
+
 test('destroy removes everything', () => {
   const s = new Stage(fixture({ fonts: [{ family: 'X', src: 'x.woff2' }] }), root);
   s.destroy();

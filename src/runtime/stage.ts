@@ -38,6 +38,8 @@ export const STAGE_CSS = [
   ]),
   ...Object.entries(ENTER_CURVES).map(([name, curve]) => `${L}[data-phase=on][data-enter=${name}]{transition-timing-function:${curve}}`),
   '.cuelay-inner{width:100%;height:100%;box-sizing:border-box;overflow:hidden}',
+  // A contained picture, its shape (--r, width over height) known: sized to it inside the frame, with the frame's corners.
+  '.cuelay-inner>img[style*="--r"]{width:min(100cqw,calc(100cqh * var(--r)));height:min(100cqh,calc(100cqw / var(--r)));border-radius:inherit}',
   `.cuelay-card{display:flex;flex-direction:column;gap:${u(8)};padding:${u(12)}}`,
   '.cuelay-card p{margin:0}',
   `.cuelay-card button{font:inherit;border:0;padding:${u(8)} ${u(12)};cursor:pointer}`,
@@ -272,6 +274,17 @@ export class Stage {
         img.alt = layer.name;
         img.src = c.src;
         Object.assign(img.style, { width: '100%', height: '100%', objectFit: c.fit, display: 'block' });
+        // Contained, the picture leaves empty space beside it: once its shape is known, the img is sized to the picture
+        // (centred in the frame) and takes the frame's corners, so they land on the picture.
+        if (c.fit === 'contain') {
+          Object.assign(inner.style, { containerType: 'size', display: 'grid', placeItems: 'center' });
+          img.addEventListener('load', () => {
+            const r = img.naturalWidth / img.naturalHeight;
+            if (!(r > 0) || !isFinite(r)) return;
+            Object.assign(img.style, { width: '', height: '' }); // the stylesheet sizes it by --r
+            img.style.setProperty('--r', String(r));
+          });
+        }
         break;
       }
       case 'qr': {
