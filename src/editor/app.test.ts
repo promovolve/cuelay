@@ -1992,6 +1992,15 @@ describe('tags', () => {
       expect($('[data-field="ad-variables"]')).not.toBeNull();
     });
 
+    test('adUrls false hides the QR URL and the Click URL', () => {
+      const project = serializeProject({ ...emptyProject(), qr: 'https://q.example/', click: 'https://c.example/' });
+      mount({ project });
+      expect([$('[data-field="ad-qr"]'), $('[data-field="ad-layer-click"]')].every(Boolean)).toBe(true);
+      mount({ project, adUrls: false });
+      expect([$('[data-field="ad-qr"]'), $('[data-field="ad-qr-hint"]'), $('[data-field="ad-layer-click"]')]).toEqual([null, null, null]);
+      expect($('[data-field="ad-click"]')).not.toBeNull();
+    });
+
     test('without hooks the toolbar is unchanged', () => {
       mount();
       expect(toolbar()).toEqual([true, true, true, true]);
