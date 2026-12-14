@@ -512,6 +512,22 @@ describe('a card', () => {
   const t: Layer = { ...base, id: 't', inBox: 'b', box: { x: 120, y: 60, width: 50, height: 20, h: 'start', v: 'start' }, timing: { in: 7, out: 8 } }; // its own timing: ignored
   const q: Layer = { ...t, id: 'q', content: { kind: 'qr', color: '#000000', background: '#ffffff' }, click: { url: 'https://q.example/' } };
 
+  test("a box's opacity is its fill's only: what is in it stays solid", () => {
+    new Stage(fixture({ layers: [{ ...b, style: { fill: 'linear-gradient(#000, #333)', opacity: 0.5, radius: 8 } }, t] }), root);
+    const inner = el('b').querySelector<HTMLElement>('.cuelay-inner')!;
+    expect([inner.style.opacity, inner.style.background]).toEqual(['', '']);
+    expect(el('b').style.getPropertyValue('--cuelay-fill')).toBe('linear-gradient(#000, #333)');
+    expect(el('b').style.getPropertyValue('--cuelay-fo')).toBe('0.5');
+    expect(STAGE_CSS).toContain('.cuelay-layer[data-fill]{isolation:isolate}');
+    expect(STAGE_CSS).toContain(".cuelay-layer[data-fill]::before{content:'';position:absolute;inset:0;z-index:-1;background:var(--cuelay-fill);opacity:var(--cuelay-fo,1);border-radius:inherit}");
+  });
+
+  test('an empty box still fades whole', () => {
+    new Stage(fixture({ layers: [{ ...b, style: { fill: '#000', opacity: 0.5 } }] }), root);
+    expect(el('b').querySelector<HTMLElement>('.cuelay-inner')!.style.opacity).toBe('0.5');
+    expect(el('b').hasAttribute('data-fill')).toBe(false);
+  });
+
   test("contents are drawn inside the box's .cuelay-inner", () => {
     new Stage(fixture({ layers: [b, t] }), root);
     expect(el('t').parentElement).toBe(el('b').querySelector('.cuelay-inner'));

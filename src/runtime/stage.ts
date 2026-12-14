@@ -32,6 +32,9 @@ export const STAGE_CSS = [
   // ponytail: container units (the bands' content) need Chrome 105 / Safari 16; an older CTV browser squeezes the content to the band. Upgrade path: px from a ResizeObserver.
   '.cuelay-stage{position:absolute;inset:0;overflow:hidden;pointer-events:none;container-type:size}',
   `${L}[data-band],${L}[data-holds]{overflow:hidden}`,
+  // The fill of a layer holding others, under them (its own stacking context), with the opacity alone.
+  `${L}[data-fill]{isolation:isolate}`,
+  `${L}[data-fill]::before{content:'';position:absolute;inset:0;z-index:-1;background:var(--cuelay-fill);opacity:var(--cuelay-fo,1);border-radius:inherit}`,
   `${L}[data-band]>.cuelay-inner{position:absolute;width:auto;height:auto}`,
   `${L}{position:absolute;box-sizing:border-box;pointer-events:auto;transition:opacity var(--cuelay-t,.3s),transform var(--cuelay-t,.3s),visibility 0s}`,
   `${L}[data-click]{cursor:pointer}`,
@@ -241,12 +244,18 @@ export class Stage {
     const s = layer.style;
     // A band's box style goes on the outer, so the whole band is filled while it grows.
     const boxEl = band ? outer : inner;
-    if (s.fill !== undefined) boxEl.style.background = s.fill;
+    // Holding layers (a box, or a band), its opacity is its fill's only, drawn under them: what is in it stays solid.
+    const fillOnly = this.creative.layers.some(l => l.inBox === layer.id || (band && l.inBand === layer.id));
+    if (fillOnly && s.fill !== undefined) {
+      outer.dataset.fill = '';
+      outer.style.setProperty('--cuelay-fill', s.fill);
+      if (s.opacity !== undefined) outer.style.setProperty('--cuelay-fo', String(s.opacity));
+    } else if (s.fill !== undefined) boxEl.style.background = s.fill;
     if (s.radius !== undefined) boxEl.style.borderRadius = u(s.radius);
     // A box holding layers clips them on its outer (their containing block), with its radius.
     if (this.creative.layers.some(l => l.inBox === layer.id)) { outer.dataset.holds = ''; outer.style.borderRadius = boxEl.style.borderRadius; }
     if (s.borderWidth !== undefined) boxEl.style.border = `${u(s.borderWidth)} solid ${s.borderColor ?? 'currentColor'}`;
-    if (s.opacity !== undefined) boxEl.style.opacity = String(s.opacity);
+    if (s.opacity !== undefined && !fillOnly) boxEl.style.opacity = String(s.opacity);
     if (band) {
       outer.dataset.band = band.piece;
       this.video(band.shrink.id, 1);
