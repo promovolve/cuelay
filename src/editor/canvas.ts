@@ -71,6 +71,14 @@ const MARGIN = 24; // px around the fitted frame
 type Handle = (typeof HANDLES)[number] | 'from' | 'to' | 'turn';
 /** Where a single selection can be turned, Figma's way: just outside its corners. */
 const TURNS = ['nw', 'ne', 'se', 'sw'] as const;
+/** The turn cursor: a curved arrow drawn for the top-left corner, turned `deg` to face the way that spot turns. */
+const turnCursor = (deg: number): string => {
+  const a = Math.round((((deg % 360) + 360) % 360) * 10) / 10, arrow = 'M6 15a7 7 0 0 1 7-7h2';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g transform="rotate(${a} 12 12)"><path d="${arrow}" fill="none" stroke="white" stroke-width="4"/><path d="${arrow}" fill="none" stroke="black" stroke-width="2"/><path d="M14 4l5 4-5 4z" fill="black" stroke="white"/></g></svg>`;
+  return `url('data:image/svg+xml,${encodeURIComponent(svg)}') 12 12`;
+};
+/** Where each turn spot's arrow faces, before the layer's own turn: the knob sits between nw and ne. */
+const TURN_AT = { nw: 0, ne: 90, se: 180, sw: 270, knob: 45 } as const;
 type Gesture = {
   pointer: number; x: number; y: number;
   /** The project when the gesture began: every move is computed from it, not from the last move. */
@@ -79,6 +87,8 @@ type Gesture = {
   pan?: { zoom: number; x: number; y: number };
   /** A press on empty space: where it began, in frame units, and the selection Shift keeps. */
   band?: { x: number; y: number; keep: string[] };
+  /** A turn: where the pressed spot's arrow faced before the layer's turn (TURN_AT). */
+  turnAt?: number;
 };
 
 const ASSET = /^assets\//;
@@ -429,14 +439,16 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
         <svg class="cuelay-path"><path d=${ends.map(([, , d]) => `M${cx} ${cy}l${d.x} ${d.y}`).join('')}></path></svg>
         ${ends.map(([k, , d]) => html`<i data-handle=${k} title=${k === 'from' ? w('Where it comes from') : w('Where it leaves to')} style="left:${cx + d.x}px;top:${cy + d.y}px"></i>`)}` : nothing;
     };
+    /** The layer's turn as drawn: its own and its box's. */
+    const turnOf = (l: Layer) => (l.rotate ?? 0) + (p.creative.layers.find(b => b.id === l.inBox)?.rotate ?? 0);
     render(html`
       ${[...ls].map(lOutline)}
       ${selected.filter(l => !(l.band && 'event' in l.timing)).map(l => html`
         <div class="cuelay-outline" data-selected=${l.id} ?data-ghost=${ghosts.has(l.id)} ?data-locked=${!!p.locked?.includes(l.id)}
           style="left:${l.box.x}px;top:${l.box.y}px;width:${l.box.width}px;height:${l.box.height}px;transform-origin:0 0;transform:${turnCss(l, p.creative.layers)}">
           ${selected.length === 1 && pressable(l) && !l.band ? [
-            TURNS.map(c => html`<i data-handle="turn" data-corner=${c} title=${w('Turn (Shift: by 15°)')}></i>`), // under the resize handles
-            html`<i data-handle="turn" data-knob title=${w('Turn (Shift: by 15°)')}></i>`, // the one to see: above the top edge
+            TURNS.map(c => html`<i data-handle="turn" data-corner=${c} title=${w('Turn (Shift: by 15°)')} style="--cuelay-turn:${turnCursor(TURN_AT[c] + turnOf(l))}"></i>`), // under the resize handles
+            html`<i data-handle="turn" data-knob title=${w('Turn (Shift: by 15°)')} style="--cuelay-turn:${turnCursor(TURN_AT.knob + turnOf(l))}"></i>`, // the one to see: above the top edge
             HANDLES.map(h => html`<i data-handle=${h}></i>`), trail(l)] : nothing}
           ${note(l) ? html`<span class="cuelay-when">${note(l)}</span>` : nothing}
         </div>`)}
@@ -489,15 +501,18 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     if (!editing() || e.button !== 0 || gesture) return;
     const p = store.state;
     const ui = o.ui();
-    const begin = (ids: string[], handle?: Handle): void => {
-      gesture = { pointer: e.pointerId, x: e.clientX, y: e.clientY, base: p, ids, handle, moved: false };
+    const begin = (ids: string[], handle?: Handle, turnAt?: number): void => {
+      gesture = { pointer: e.pointerId, x: e.clientX, y: e.clientY, base: p, ids, handle, moved: false, ...(turnAt !== undefined && { turnAt }) };
       // A captured pointer keeps reporting outside the frame and the window. Synthetic pointers can't be captured.
       try { frame.setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
       // No preventDefault: the press must still take focus out of a field, or Delete would edit the field.
     };
 
     const handle = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-handle]')?.dataset.handle : undefined;
-    if (handle && ui.selection.length === 1) return begin(ui.selection, handle as Handle);
+    if (handle && ui.selection.length === 1) {
+      const corner = (e.target as Element).closest<HTMLElement>('[data-handle]')?.dataset.corner as (typeof TURNS)[number] | undefined;
+      return begin(ui.selection, handle as Handle, handle === 'turn' ? TURN_AT[corner ?? 'knob'] : undefined);
+    }
 
     const r = frame.getBoundingClientRect();
     const x = (e.clientX - r.left) / scale;
@@ -560,6 +575,9 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
         const at = (cx: number, cy: number) => ({ x: (cx - r.left) / scale, y: (cy - r.top) / scale });
         const a = Math.round(turnAngle(l, layers, at(g.x, g.y), at(e.clientX, e.clientY), e.shiftKey) * 10) / 10;
         next = updateLayer(g.base, l.id, x => { const { rotate: _, ...rest } = x; return a ? { ...rest, rotate: a } : rest; });
+        // The arrow keeps facing the way it turns: on the frame, as the pointer is captured there.
+        frame.dataset.turning = '';
+        frame.style.setProperty('--cuelay-turn', turnCursor((g.turnAt ?? TURN_AT.knob) + a + (layers.find(b => b.id === l.inBox)?.rotate ?? 0)));
       } else next = setBox(g.base, l.id, turnedResize(l, layers, k, dx, dy, keptShape(l, src => pictureShape(o.assetUrl(src)) ?? pictureShape(src))));
     } else {
       const moving = layers.filter(l => g.ids.includes(l.id) && !g.base.locked?.includes(l.id)); // a locked layer stays put
@@ -591,6 +609,8 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     const { pointer } = gesture;
     gesture = null;
     guides = [];
+    delete frame.dataset.turning;
+    frame.style.removeProperty('--cuelay-turn');
     band = undefined;
     try { frame.releasePointerCapture(pointer); } catch { /* already released */ }
     update();

@@ -1174,3 +1174,28 @@ test('a turned layer’s slide path is drawn in the frame’s direction', () => 
   const dot = host.querySelector<HTMLElement>('[data-handle="from"]')!;
   expect([parseFloat(dot.style.left), parseFloat(dot.style.top)].map(v => Math.round(v))).toEqual([50, 125]);
 });
+
+describe('the turn cursor faces the way it turns', () => {
+  const cursor = (el: Element) => (el as HTMLElement).style.getPropertyValue('--cuelay-turn');
+  test('each corner and the knob have their own arrow, turned with the layer', () => {
+    mount(updateLayer(project(), 'box-1', l => ({ ...l, rotate: 90 })), { selection: ['box-1'] });
+    const at = (sel: string) => cursor(host.querySelector(`[data-handle="turn"]${sel}`)!);
+    // The arrow is drawn for the top-left corner (0); the others step by 90, the knob (top middle) is 45. Plus the layer's 90.
+    expect(at('[data-corner="nw"]')).toContain('rotate(90');
+    expect(at('[data-corner="ne"]')).toContain('rotate(180');
+    expect(at('[data-corner="se"]')).toContain('rotate(270');
+    expect(at('[data-corner="sw"]')).toContain('rotate(0');
+    expect(at('[data-knob]')).toContain('rotate(135');
+  });
+  test('while turning, the arrow turns with the layer', () => {
+    mount(project(), { selection: ['box-1'] });
+    const knob = host.querySelector<HTMLElement>('[data-handle="turn"][data-knob]')!;
+    fire('pointerdown', 70, -10, {}, knob);
+    move(100, 20);
+    move(130, 45); // a quarter turn
+    expect(frame().hasAttribute('data-turning')).toBe(true);
+    expect(cursor(frame())).toContain('rotate(135'); // the knob's 45, plus 90
+    up(130, 45);
+    expect(frame().hasAttribute('data-turning')).toBe(false);
+  });
+});

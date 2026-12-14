@@ -246,10 +246,12 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 [data-handle=s] { left: 50%; top: 100%; cursor: ns-resize; }
 [data-handle=sw] { left: 0; top: 100%; cursor: nesw-resize; }
 [data-handle=w] { left: 0; top: 50%; cursor: ew-resize; }
+/* While turning, the arrow follows the layer round. */
+.cuelay-frame[data-turning], .cuelay-frame[data-turning] * { cursor: var(--cuelay-turn), crosshair !important; }
 /* Turn zones (Figma's): just outside each corner, unseen, under the resize handles; a curved-arrow cursor. */
 .cuelay-outline [data-handle=turn] {
   width: calc(16px / var(--k, 1)); height: calc(16px / var(--k, 1)); background: none; border: 0;
-  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M6 15a7 7 0 0 1 7-7h2' fill='none' stroke='white' stroke-width='4'/%3E%3Cpath d='M6 15a7 7 0 0 1 7-7h2' fill='none' stroke='black' stroke-width='2'/%3E%3Cpath d='M14 4l5 4-5 4z' fill='black' stroke='white'/%3E%3C/svg%3E") 12 12, crosshair;
+  cursor: var(--cuelay-turn), crosshair; /* the arrow, turned per spot and with the layer (canvas.ts turnCursor) */
 }
 .cuelay-outline [data-handle=turn][data-corner=nw] { left: 0; top: 0; transform: translate(-100%, -100%); }
 .cuelay-outline [data-handle=turn][data-corner=ne] { left: 100%; top: 0; transform: translate(0, -100%); }
