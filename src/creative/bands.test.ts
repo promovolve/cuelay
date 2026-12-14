@@ -1,4 +1,4 @@
-import { bandRect, syncBands, type Frac } from './bands';
+import { bandRect, syncBands, videoFrac, type Frac } from './bands';
 import type { BandLayout, BandPiece, Layer, PlayerEvent } from './creative';
 import { fixture } from './fixture';
 
@@ -89,4 +89,10 @@ test('syncBands takes a layer out of a band that is gone or no longer a band', (
   expect(gone.layers[0].box).toEqual(kid.box);
   const plain = syncBands(fixture({ events: [ev], layers: [{ ...base, id: 'b', timing: { event: 's' } }, kid] }));
   expect('inBand' in plain.layers[1]).toBe(false);
+});
+
+test("videoFrac: the shrunk video's rectangle, anchored at its corner", () => {
+  expect(videoFrac('top-left', 0.6)).toEqual({ x: 0, y: 0, w: 0.6, h: 0.6 });
+  const r = videoFrac('bottom-right', 0.6);
+  expect([r.x, r.y, r.w, r.h].map(v => Math.round(v * 100) / 100)).toEqual([0.4, 0.4, 0.6, 0.6]);
 });

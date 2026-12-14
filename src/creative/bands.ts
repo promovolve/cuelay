@@ -21,6 +21,11 @@ export function bandRect(piece: BandPiece, layout: BandLayout, corner: Corner, s
   };
 }
 
+/** The shrunk video's rectangle, `scale` = its share of the frame, anchored at the shrink's corner. */
+export function videoFrac(corner: Corner, scale: number): Frac {
+  return { x: corner.endsWith('right') ? 1 - scale : 0, y: corner.startsWith('bottom') ? 1 - scale : 0, w: scale, h: scale };
+}
+
 /** The band layers bound to this shrink. */
 export const bandsOf = (c: Creative, shrinkId: string): Layer[] =>
   c.layers.filter(l => l.band && 'event' in l.timing && l.timing.event === shrinkId);

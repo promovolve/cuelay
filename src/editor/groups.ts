@@ -41,6 +41,8 @@ export function groupLayers(p: Project, picked: string[]): { project: Project; i
   const ids = [...picked, ...layers.filter(l => l.inBox && picked.includes(l.inBox) && !picked.includes(l.id)).map(l => l.id)];
   const members = layers.filter(l => ids.includes(l.id) && !l.band); // a squeezeback's bands stay under everything: never in a group
   if (members.length < 2) return { error: w('Select two or more layers to group.') };
+  // They stay at the bottom, under every other layer, so a group of them can't be one run with others.
+  if (members.some(l => l.throughL) && members.some(l => !l.throughL)) return { error: w('A layer seen through the L can only be grouped with others seen through it.') };
   if (members.some(l => groupOf(p, l.id))) return { error: w("A layer in a group can't be grouped again: groups don't nest.") };
   const rest = layers.filter(l => !ids.includes(l.id));
   const below = layers.indexOf(members[members.length - 1]) - (members.length - 1); // layers under the block

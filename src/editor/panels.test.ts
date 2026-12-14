@@ -5,7 +5,7 @@ import { properties } from './properties';
 import '../qr/main'; // the encoder the editor installs in app.ts, for the QR panel
 import { qrFor } from '../qr/draw';
 import { plainSnapshot } from '../vast/fixtures';
-import { addEvent, addLayer, addSqueezeback, addTag, eventName, bindLayer, placeInBand, setMemberScan, setOrientation, setPlacement, setReference, updateLayer } from './actions';
+import { addEvent, addLayer, addSqueezeback, addTag, eventName, bindLayer, placeInBand, seeThroughL, setMemberScan, setOrientation, setPlacement, setReference, updateLayer } from './actions';
 import { mountApp } from './app';
 import { Store } from './store';
 import type { Ui } from './app';
@@ -674,7 +674,7 @@ test('delete event', () => {
 test('timing select binds a layer to an event and back', () => {
   mount(withEvents(), ['box-2']);
   // By the event's name, which stays put when the event moves.
-  expect(options('timing')).toEqual(['Timeline', 'With Pause 1', 'With Pause 2', 'With Shrink 3', 'With Extend 4']);
+  expect(options('timing')).toEqual(['Timeline', 'With Pause 1', 'With Pause 2', 'With Shrink 3', 'Through the L (Shrink 3)', 'With Extend 4']);
   expect(field('timing').value).toBe('');
   change('timing', 'pause-1');
   expect(layer('box-2').timing).toEqual({ event: 'pause-1' });
@@ -832,6 +832,42 @@ describe('a layer in a box', () => {
     expect([store.state.hidden, store.state.locked, store.version]).toEqual([['box-1'], ['box-1'], 0]);
     act('box-1', 'hide'); // shown again: the content's own toggle is its own
     expect([row('text-2').hasAttribute('data-hidden'), btn('hide').disabled, btn('hide').getAttribute('aria-label')]).toEqual([false, false, 'Hide Text 1']);
+  });
+});
+
+describe('seen through the L', () => {
+  const made = () => {
+    const r = addSqueezeback(addLayer(addLayer(emptyProject(), 'text').project, 'marquee').project, 4);
+    if ('error' in r) throw new Error(r.error);
+    return { p: r.project, shrink: r.id, name: eventName(r.project.creative.events.find(e => e.id === r.id)!) };
+  };
+
+  test('Shown offers Through the L for each squeezeback, right after its entry', () => {
+    const { p, shrink, name } = made();
+    mount(p, ['text-1']);
+    const options = [...field<HTMLSelectElement>('timing').options].map(o => [o.value, o.textContent]);
+    const at = options.findIndex(([v]) => v === shrink);
+    expect(options[at + 1]).toEqual([`through:${shrink}`, `Through the L (${name})`]);
+    mount(p, ['marquee-2']);
+    expect(root.querySelector('.properties [data-field="timing"]')).toBeNull(); // a marquee has no Shown at all
+  });
+
+  test('choosing it sees the layer through the L', () => {
+    const { p, shrink } = made();
+    mount(p, ['text-1']);
+    change('timing', `through:${shrink}`);
+    expect(layer('text-1').throughL).toBe(true);
+  });
+
+  test('with it chosen: the hint, and no Start/End, Where it shows or Enter and exit', () => {
+    const { p, shrink } = made();
+    const q = seeThroughL(p, 'text-1', shrink);
+    if ('error' in q) throw new Error(q.error);
+    mount(q, ['text-1']);
+    expect(field('through-l').textContent).toBe('Seen only through the L: uncovered as the video shrinks');
+    // happy-dom misreports a select's value past its second option: the selected attribute is what lit sets.
+    expect(root.querySelector(`.properties [data-field="timing"] option[selected]`)!.getAttribute('value')).toBe(`through:${shrink}`);
+    for (const f of ['in', 'out', 'enter', 'exit', 'placement']) expect(root.querySelector(`.properties [data-field="${f}"]`)).toBeNull();
   });
 });
 
