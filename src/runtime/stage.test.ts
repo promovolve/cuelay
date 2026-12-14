@@ -560,3 +560,36 @@ describe('a card', () => {
     expect(clicked).toEqual(['q']);
   });
 });
+
+describe('a layer shown with a squeezeback', () => {
+  const shrink = { id: 'shrink-1', type: 'shrink', at: 1, duration: 4, scale: 0.6, transition: 1, corner: 'top-left', layout: 'corner', fallback: 'showAnyway' } as const;
+  const make = () => {
+    const base = fixture().layers[0];
+    return new Stage(fixture({ events: [shrink], layers: [{ ...base, id: 'x', timing: { event: 'shrink-1' } }] }), root);
+  };
+  const on = () => 'on' as const;
+
+  test('appears only once the video has finished shrinking', () => {
+    const s = make();
+    s.video('shrink-1', 0.8); // on its way down
+    s.update(1.5, on);
+    expect(el('x').dataset.phase).toBe('before');
+    s.video('shrink-1', 0.6); // there
+    s.update(2, on);
+    expect(el('x').dataset.phase).toBe('on');
+  });
+
+  test('leaves as soon as the video starts growing back', () => {
+    const s = make();
+    s.video('shrink-1', 0.6);
+    s.update(2, on);
+    s.update(5, () => 'after');
+    expect(el('x').dataset.phase).toBe('after');
+  });
+
+  test('a player that would not shrink the video shows it for the window, as before', () => {
+    const s = make(); // no resize granted: no scale known
+    s.update(1.5, on);
+    expect(el('x').dataset.phase).toBe('on');
+  });
+});

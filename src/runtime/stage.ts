@@ -146,7 +146,7 @@ export class Stage {
       const toEnd = !('event' in layer.timing) && layer.exit !== 'none' && layer.timing.out >= this.creative.duration;
       const phase = layer.inBox ? 'on' // its box shows and hides it
         : this.dismissed.has(layer.id) || (toEnd && t >= this.creative.duration - (layer.transition ?? TRANSITION_S)) ? 'after'
-        : !b ? layerPhase(layer, t, eventPhase)
+        : !b ? this.settled(layer, layerPhase(layer, t, eventPhase))
         : (this.scales.get(b.shrink.id) ?? 1) < 1 ? 'on'
         : eventPhase(b.shrink.id) === 'before' ? 'before' : 'after';
       const was = this.phases.get(layer.id);
@@ -181,6 +181,13 @@ export class Stage {
     this.sheet.remove();
     this.scoped?.remove();
     this.els.clear();
+  }
+
+  /** Shown with a squeezeback whose video is still on its way down: it enters once the video is at its size. With no
+   *  size granted (a player that won't shrink it) nothing is held. Its way back is after the window: the layer has left. */
+  private settled(layer: Layer, phase: Phase): Phase {
+    const e = phase === 'on' && 'event' in layer.timing ? this.creative.events.find(x => x.id === (layer.timing as { event: string }).event) : undefined;
+    return e?.type === 'shrink' && (this.scales.get(e.id) ?? e.scale) > e.scale + 1e-6 ? 'before' : phase;
   }
 
   /** What is in a box is on while its box is. */
