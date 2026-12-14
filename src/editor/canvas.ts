@@ -13,6 +13,7 @@ import { pictureShape, Stage } from '../runtime/stage';
 import { clickUrl as qrClickUrl } from '../runtime/qr';
 import { qrFor } from '../qr/draw';
 import { layerPhase, shrinkScaleAt, windowPhase, type Phase } from '../runtime/timing';
+import { videoFrac } from '../creative/bands';
 import { eventName, eventWindow, keptShape, MIN_SIZE, moveLayers, setBox, shippedCreative, shrunk, updateLayer } from './actions';
 import type { FrameSize, Ui } from './app';
 import { tagClickThrough } from '../vast/tag';
@@ -297,15 +298,30 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
   /** A band is shown while its video is smaller, as the Stage does; any other layer by its timing. */
   const visible = (l: Layer): boolean => l.inBand
     ? inBandVisible(l.inBand)
-    : l.band && 'event' in l.timing
+    : (l.band || l.throughL) && 'event' in l.timing // seen through the L: while the L is
     ? shrunkNow(store.state.creative.events.find(x => x.id === (l.timing as { event: string }).event))
-    : layerPhase(l, o.ui().time, eventPhase) === 'on';
+    : layerPhase(l, o.ui().time, eventPhase) === 'on' && !settling(l);
+  /** Bound to a squeezeback whose video is still shrinking: the Stage holds it back until the video is at its size. */
+  const settling = (l: Layer): boolean => {
+    const e = 'event' in l.timing ? store.state.creative.events.find(x => x.id === (l.timing as { event: string }).event) : undefined;
+    return e?.type === 'shrink' && shrinkScaleAt(e, o.ui().time) > e.scale + 1e-6;
+  };
   /** A layer in a band shows exactly when its band does and the layout gives the band a place. */
   const inBandVisible = (id: string): boolean => {
     const b = store.state.creative.layers.find(x => x.id === id);
     return !!b && visible(b) && placed(b);
   };
   const placed = (l: Layer): boolean => hasPlace(store.state.creative, l);
+  /** A point (design px) on the shrunk video at the playhead: a layer seen through the L is not there to press. */
+  const onVideo = (l: Layer, x: number, y: number): boolean => {
+    const { events, frame: f } = store.state.creative;
+    const e = l.throughL && 'event' in l.timing ? events.find(x => x.id === (l.timing as { event: string }).event) : undefined;
+    if (e?.type !== 'shrink') return false;
+    const s = shrinkScaleAt(e, o.ui().time);
+    if (s >= 1) return false; // the video whole: no L, and selected it shows whole (dimmed) to be placed
+    const v = videoFrac(e.corner, s);
+    return x >= v.x * f.width && x < (v.x + v.w) * f.width && y >= v.y * f.height && y < (v.y + v.h) * f.height;
+  };
   /** What a press or the band can pick: shown now (or selected; it shows dimmed, saying when), and neither hidden, locked nor a band without a place. */
   const pressable = (l: Layer): boolean => {
     const p = store.state;
@@ -402,6 +418,8 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     if (!words) typing = undefined;
     for (const el of stageRoot.querySelectorAll<HTMLElement>('.cuelay-layer[data-layer]')) {
       el.toggleAttribute('data-ghost', ghosts.has(el.dataset.layer!));
+      // A layer seen through the L, selected outside its time: shown whole (dimmed) to be placed, not cut to the L.
+      if (ghosts.has(el.dataset.layer!)) { const h = el.closest<HTMLElement>('.cuelay-l'); if (h) h.style.clipPath = 'none'; }
       el.toggleAttribute('data-editing', el.dataset.layer === typing); // the words show in the editor over it instead
     }
     for (const l of p.creative.layers) if (l.content.kind === 'card') stage!.thank(l.id, !!ui.thanks && selected.includes(l));
@@ -475,7 +493,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     const y = (e.clientY - r.top) / scale;
     const all = store.state.creative.layers;
     const inside = (l: Layer) => {
-      if (!pressable(l)) return false;
+      if (!pressable(l) || onVideo(l, x, y)) return false; // seen through the L: not where the shrunk video is
       const q = toLocal(l, all, { x, y }); // where the press is in the layer's unturned frame
       return q.x >= l.box.x && q.x < l.box.x + l.box.width && q.y >= l.box.y && q.y < l.box.y + l.box.height;
     };
@@ -553,9 +571,10 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
       const y = g.band.y + dy;
       band = { x: Math.min(x, g.band.x), y: Math.min(y, g.band.y), width: Math.abs(dx), height: Math.abs(dy) };
       const b = band;
+      // A band wholly on the shrunk video touches nothing seen through the L.
       const touched = layers.filter(l => {
         const t = turnedBounds(l, layers); // as drawn
-        return pressable(l) && t.x < b.x + b.width && b.x < t.x + t.width && t.y < b.y + b.height && b.y < t.y + t.height;
+        return pressable(l) && !(onVideo(l, b.x, b.y) && onVideo(l, b.x + b.width, b.y + b.height)) && t.x < b.x + b.width && b.x < t.x + t.width && t.y < b.y + b.height && b.y < t.y + t.height;
       });
       const ids = new Set(touched.flatMap(l => pressSelection(g.base, l.id)));
       o.setUi({ selection: [...g.band.keep, ...layers.map(l => l.id).filter(id => ids.has(id) && !g.band!.keep.includes(id))] });

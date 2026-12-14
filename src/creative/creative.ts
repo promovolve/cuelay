@@ -71,6 +71,8 @@ export type Layer = {
   inBand?: string;
   /** In this box: shown, moved and clipped with it, with its timing. The box is in the frame, like any layer's. */
   inBox?: string;
+  /** Seen only through the L of the shrink it is bound to: fixed on the frame, cut to the L as the video shrinks. */
+  throughL?: true;
   /** Only for players of this shape; absent = both. Not on a layer that follows an event or a band (orientation.ts). */
   orientation?: Orientation;
   /** Only for screens or only for the web; absent = both. Follows like orientation. */
@@ -204,6 +206,13 @@ function layer(v: unknown, p: string, shrinks: Map<string, BandLayout | undefine
     oneOf(l.band, BANDS, `${p}.band`);
     // A corner band under another layout is fine: it has no size until the layout gives it the corner.
     if (!('event' in t && shrinks.get(t.event as string))) fail(`${p}.band`, 'must be bound to a shrink');
+  }
+  if (l.throughL !== undefined) {
+    const q = `${p}.throughL`, kind = (l.content as { kind?: unknown }).kind;
+    if (l.throughL !== true) fail(q, 'must be true');
+    if (!('event' in t && shrinks.get(t.event as string))) fail(q, 'must be bound to a shrink');
+    if (l.band !== undefined || l.inBand !== undefined || l.inBox !== undefined) fail(q, 'not for a band or what is in a band or a box');
+    if (!['text', 'image', 'qr', 'box'].includes(kind as string)) fail(q, 'only text, an image, a QR code or a box');
   }
   if (l.orientation !== undefined) {
     oneOf(l.orientation, ORIENTATIONS, `${p}.orientation`);

@@ -1,7 +1,7 @@
 // The one renderer, shared by the overlay and (plan 4) the editor canvas. Knows nothing about SIMID.
 // Every creative string goes through textContent or a style property; nothing is parsed as HTML.
 import { FROM, offFrame, TO, type BandLayout, type BandPiece, type Creative, type Layer, type Pin, type TextStyle } from '../creative/creative';
-import { bandRect } from '../creative/bands';
+import { bandRect, videoFrac } from '../creative/bands';
 import { boxCss, u } from './layout';
 import { clickUrl, renderQrLayer } from './qr';
 import { layerPhase, type Phase, type Shrink } from './timing';
@@ -36,6 +36,7 @@ export const STAGE_CSS = [
   // The fill of a layer holding others, under them (its own stacking context), with the opacity alone.
   `${L}[data-fill]{isolation:isolate}`,
   `${L}[data-fill]::before{content:'';position:absolute;inset:0;z-index:-1;background:var(--cuelay-fill);opacity:var(--cuelay-fo,1);border-radius:inherit}`,
+  '.cuelay-l{position:absolute;inset:0;pointer-events:none}',
   `${L}[data-band]>.cuelay-inner{position:absolute;width:auto;height:auto}`,
   `${L}{position:absolute;box-sizing:border-box;pointer-events:auto;transition:opacity var(--cuelay-t,.3s),translate var(--cuelay-t,.3s),scale var(--cuelay-t,.3s),visibility 0s}`,
   `${L}[data-click]{cursor:pointer}`,
@@ -93,6 +94,8 @@ export class Stage {
   private readonly dismissed = new Set<string>();
   /** The video's recorded scale per shrink id (absent = 1). */
   private readonly scales = new Map<string, number>();
+  /** Per shrink, the full-frame holder of the layers seen through its L, cut to the L. */
+  private readonly holders = new Map<string, HTMLElement>();
   private readonly bands = new Map<string, { piece: BandPiece; layout: BandLayout; shrink: Shrink }>();
   /** `p` is the last progress written (0 at in, 1 at out). */
   private readonly marquees: { span: HTMLElement; in: number; out: number; p: number }[] = [];
@@ -112,7 +115,7 @@ export class Stage {
     // design on a 361×203 player draws everything at 0.56 (IMA on iPhone), and pins only decide the spare space.
     this.container.style.setProperty('--u', `min(calc(100cqw / ${creative.frame.width}), calc(100cqh / ${creative.frame.height}))`);
     // What is in a band goes inside it (after the bands exist, whatever the array order); one whose band is not in this creative is not drawn.
-    for (const layer of creative.layers) if (!layer.inBand && !layer.inBox) this.container.appendChild(this.renderLayer(layer));
+    for (const layer of creative.layers) if (!layer.inBand && !layer.inBox) (layer.throughL ? this.holder(layer) : this.container).appendChild(this.renderLayer(layer));
     // What is in a box goes inside it too, which clips it (with its radius) and shows, hides and moves it.
     for (const layer of creative.layers) {
       const host = layer.inBand && this.bands.has(layer.inBand) ? layer.inBand : layer.inBox && this.els.has(layer.inBox) ? layer.inBox : '';
@@ -140,6 +143,27 @@ export class Stage {
       const [top, height] = grow === 'y' ? edge(r.y, r.h, c.startsWith('top')) : [`${pct(r.y)}%`, `${pct(r.h)}%`];
       Object.assign(this.els.get(l.id)!.style, { left, top, width, height });
     }
+    const h = this.holders.get(shrinkId), e = this.creative.events.find(x => x.id === shrinkId);
+    if (h && e?.type === 'shrink') {
+      // The frame, then the video as a hole (evenodd): only the L is seen, and pressed.
+      const v = videoFrac(e.corner, scale), x = pct(v.x), y = pct(v.y), x2 = pct(v.x + v.w), y2 = pct(v.y + v.h);
+      h.style.clipPath = `polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,${x}% ${y}%,${x2}% ${y}%,${x2}% ${y2}%,${x}% ${y2}%,${x}% ${y}%)`;
+    }
+  }
+
+  /** The holder of the layers seen through this layer's shrink's L: made where the first of them is drawn, which
+   *  withLayers keeps right above the bands; cut away whole until the player grants a size. */
+  private holder(layer: Layer): HTMLElement {
+    const id = (layer.timing as { event: string }).event;
+    let h = this.holders.get(id);
+    if (!h) {
+      h = this.container.appendChild(document.createElement('div'));
+      h.className = 'cuelay-l';
+      h.dataset.shrink = id;
+      h.style.clipPath = 'inset(50%)';
+      this.holders.set(id, h);
+    }
+    return h;
   }
 
   update(t: number, eventPhase: (id: string) => Phase): void {
@@ -154,14 +178,16 @@ export class Stage {
     for (const layer of this.creative.layers) {
       if (!this.els.has(layer.id)) continue;
       const b = this.bands.get(layer.inBand ?? layer.id);
+      // A band, what is in it and what is seen through the L are on while the video is smaller.
+      const sh = b?.shrink.id ?? (layer.throughL ? (layer.timing as { event: string }).event : undefined);
       // A band is on while the video is shrunk; whole again (or never granted) it is before the shrink, after otherwise.
       // One lasting to the video's end leaves its transition early: after the end there is no video to see its exit on.
       const toEnd = !('event' in layer.timing) && layer.exit !== 'none' && layer.timing.out >= this.creative.duration;
       const phase = layer.inBox ? 'on' // its box shows and hides it
         : this.dismissed.has(layer.id) || (toEnd && t >= this.creative.duration - (layer.transition ?? TRANSITION_S)) ? 'after'
-        : !b ? layerPhase(layer, t, eventPhase)
-        : (this.scales.get(b.shrink.id) ?? 1) < 1 ? 'on'
-        : eventPhase(b.shrink.id) === 'before' ? 'before' : 'after';
+        : !sh ? this.settled(layer, layerPhase(layer, t, eventPhase))
+        : (this.scales.get(sh) ?? 1) < 1 ? 'on'
+        : eventPhase(sh) === 'before' ? 'before' : 'after';
       const was = this.phases.get(layer.id);
       if (was === phase) continue;
       this.phases.set(layer.id, phase);
@@ -196,6 +222,16 @@ export class Stage {
     this.els.clear();
   }
 
+  /** Shown with a squeezeback whose video is still on its way down: it enters once the video is at its size. With no
+   *  size granted (a player that won't shrink it) nothing is held. Its way back is after the window: the layer has left. */
+  private settled(layer: Layer, phase: Phase): Phase {
+    const e = phase === 'on' && 'event' in layer.timing ? this.creative.events.find(x => x.id === (layer.timing as { event: string }).event) : undefined;
+    if (e?.type !== 'shrink') return phase;
+    // Held only while the video is on its way down: whole (bands report 1, or the player refused or halted) is not.
+    const s = this.scales.get(e.id) ?? e.scale;
+    return s < 1 && s > e.scale + 1e-6 ? 'before' : phase;
+  }
+
   /** What is in a box is on while its box is. */
   private on(layer: Layer): boolean { return this.phases.get(layer.inBox ?? layer.id) === 'on'; }
 
@@ -204,7 +240,9 @@ export class Stage {
     outer.className = 'cuelay-layer';
     // What is in a box is always on, with no entrance or exit of its own: its box's are the card's.
     const held = layer.inBox ? 'none' : '';
-    Object.assign(outer.dataset, { layer: layer.id, enter: held || layer.enter, exit: held || layer.exit, phase: held ? 'on' : 'before' });
+    // What is seen through the L has none either: the L uncovers it.
+    const none = held || (layer.throughL ? 'none' : '');
+    Object.assign(outer.dataset, { layer: layer.id, enter: none || layer.enter, exit: none || layer.exit, phase: held ? 'on' : 'before' });
     outer.style.setProperty('--cuelay-t', `${layer.transition ?? TRANSITION_S}s`);
     for (const [k, d] of [['f', layer.from ?? FROM], ['t', layer.to ?? TO]] as const) {
       outer.style.setProperty(`--cuelay-${k}x`, u(d.x));
