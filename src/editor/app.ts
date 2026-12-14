@@ -99,6 +99,8 @@ export type AppDeps = {
   takeFile?: (file: File, kind: 'video' | 'image') => Promise<Chosen>;
   /** `false` hides the Ad panel's Answer link, for a host that sets it on each booking. Default `true`. */
   answers?: boolean;
+  /** `false` hides the Ad panel's QR URL and Click URL, for a host whose players get no AdParameters from it. Default `true`. */
+  adUrls?: boolean;
   /** `true` for a host that tells its screens' players when a member scans an ad's QR code (`<cuelay-video>`'s `scanned`):
    *  the QR panel then offers the member scan. Nothing in SIMID or IMA reports a scan. Default `false`. */
   scans?: boolean;
@@ -874,6 +876,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     refuse: message => setUi({ error: message }),
     showThanks: thanks => setUi({ thanks }),
     answers: deps.answers,
+    adUrls: deps.adUrls,
     scans: deps.scans,
   };
   const tagEvents: TagEvents = {
