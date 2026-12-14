@@ -216,6 +216,18 @@ test('drawn again (as on every move of a drag), a picture whose shape is known i
   expect(el('t1').querySelector<HTMLElement>('.cuelay-inner')!.style.getPropertyValue('--r')).toBe('0.5'); // no load needed
 });
 
+test('a turned layer is drawn turned about its centre', () => {
+  new Stage(fixture({ layers: [{ ...fixture().layers[0], rotate: 30 }] }), root);
+  expect(el('t1').style.rotate).toBe('30deg');
+});
+
+test('entrances and exits use translate and scale, so they compose with a turn', () => {
+  expect(STAGE_CSS).not.toMatch(/transform:(translate|scale)/);
+  expect(STAGE_CSS).toContain('translate:var(--cuelay-fx) var(--cuelay-fy)');
+  expect(STAGE_CSS).toContain('scale:.8');
+  expect(STAGE_CSS).toMatch(/\.cuelay-layer\{[^}]*transition:opacity var\(--cuelay-t,\.3s\),translate var\(--cuelay-t,\.3s\),scale var\(--cuelay-t,\.3s\)/);
+});
+
 test('destroy removes everything', () => {
   const s = new Stage(fixture({ fonts: [{ family: 'X', src: 'x.woff2' }] }), root);
   s.destroy();

@@ -26,6 +26,12 @@ test('colours and gradients are still colours', () => {
   }
 });
 
+test('a layer may be turned', () => {
+  const c = fixture();
+  c.layers[0].rotate = 30;
+  expect(parseCreative(c).layers[0].rotate).toBe(30);
+});
+
 test('a radius is a size or a pill', () => {
   const c = fixture();
   c.layers[0].style.radius = 'pill';
@@ -33,6 +39,8 @@ test('a radius is a size or a pill', () => {
 });
 
 const cases: [string, (c: Creative) => void, RegExp][] = [
+  ['a turn past 180', c => { c.layers[0].rotate = 200; }, /^layers\[0\]\.rotate/],
+  ['a turn that is not a number', c => { (c.layers[0] as { rotate: unknown }).rotate = 'x'; }, /^layers\[0\]\.rotate/],
   ['a radius that is neither a size nor a pill', c => { (c.layers[0].style as { radius: unknown }).radius = 'round'; }, /^layers\[0\]\.style\.radius/],
   ['version 2', c => { (c as { version: number }).version = 2; }, /version/],
   // Colours become CSS background/color: a value that loads something would be a host the review never lists.
@@ -82,6 +90,11 @@ describe('parseCreative bands', () => {
     const msg = 'layers[0].band: must be bound to a shrink';
     expect(() => parseCreative(withBand({ in: 1, out: 2 }, 'vertical', [shrink('s', 5, 6)]))).toThrow(msg);
     expect(() => parseCreative(withBand({ event: 's' }, 'vertical', [pause]))).toThrow(msg);
+  });
+  test('refuses a turned band: it fills its L', () => {
+    const c = withBand({ event: 's' }, 'vertical', [shrink('s', 5, 6)]);
+    c.layers[0].rotate = 10;
+    expect(() => parseCreative(c)).toThrow(/rotate/);
   });
   test('accepts a corner band under any layout (it has no size unless the layout is corner)', () => {
     expect(() => parseCreative(withBand({ event: 's' }, 'corner', [shrink('s', 5, 6)]))).not.toThrow();
