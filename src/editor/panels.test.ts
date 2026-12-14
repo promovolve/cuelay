@@ -1371,3 +1371,13 @@ test('a contained image: W sets H to the picture shape, H sets W; Contain packs 
   expect(layer(r.id).box).toMatchObject({ x: 60, y: 10, width: 100, height: 50 }); // packed around its centre
   shapes = {};
 });
+
+test('a picture whose shape becomes known after the panel was drawn: W still keeps it', () => {
+  const r = addLayer(three(), 'image', { src: 'assets/late.png', width: 100, height: 100 });
+  shapes = {};
+  mount(setBox(r.project, r.id, { x: 10, y: 10, width: 100, height: 100 }), [r.id]);
+  shapes = { 'assets/late.png': 2 }; // loaded after the panel was drawn, nothing drawn since
+  change('width', '300');
+  expect(layer(r.id).box).toMatchObject({ width: 300, height: 150 });
+  shapes = {};
+});

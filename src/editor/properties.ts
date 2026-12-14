@@ -244,10 +244,12 @@ function eventPanel(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResult
 
 function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
   const set = (f: (l: Layer) => Layer): void => on.commit(q => updateLayer(q, l.id, f));
-  const shape = on.shapeOf ? keptShape(l, on.shapeOf) : undefined;
-  // Kept to its picture's shape: the other side follows the one typed.
-  const box = (b: Partial<Box>): void => on.commit(q => setBox(q, l.id, !shape ? b
-    : b.width !== undefined ? { ...b, height: b.width / shape } : b.height !== undefined ? { ...b, width: b.height * shape } : b));
+  // Kept to its picture's shape (looked up when typed: the picture may load after the panel is drawn): the other side follows.
+  const box = (b: Partial<Box>): void => on.commit(q => {
+    const shape = on.shapeOf ? keptShape(l, on.shapeOf) : undefined;
+    return setBox(q, l.id, !shape ? b
+      : b.width !== undefined ? { ...b, height: b.width / shape } : b.height !== undefined ? { ...b, width: b.height * shape } : b);
+  });
   const style = (s: Partial<BoxStyle>): void => set(x => ({ ...x, style: { ...x.style, ...s } }));
   /** The layer's text style: a card keeps it under `text`, text and marquee under `style`. */
   const text = (s: Partial<TextStyle>): void => set(x => {
