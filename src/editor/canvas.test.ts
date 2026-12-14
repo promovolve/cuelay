@@ -1092,8 +1092,8 @@ describe('turning and resizing turned layers', () => {
 
   test('a single selection has a turn zone outside each corner; several have none', () => {
     mount(project(), { selection: ['box-1'] });
-    expect(host.querySelectorAll('[data-handle="turn"]').length).toBe(4);
-    expect([...host.querySelectorAll<HTMLElement>('[data-handle="turn"]')].map(e => e.dataset.corner)).toEqual(['nw', 'ne', 'se', 'sw']);
+    expect([...host.querySelectorAll<HTMLElement>('[data-handle="turn"][data-corner]')].map(e => e.dataset.corner)).toEqual(['nw', 'ne', 'se', 'sw']);
+    expect(host.querySelectorAll('[data-handle="turn"][data-knob]').length).toBe(1); // and a knob above the top edge
     canvas.destroy(); host.remove();
     mount(project(), { selection: ['box-1', 'text-2'] });
     expect(host.querySelectorAll('[data-handle="turn"]').length).toBe(0);
@@ -1108,6 +1108,16 @@ describe('turning and resizing turned layers', () => {
     store.undo();
     expect('rotate' in layer('box-1')).toBe(false);
     expect(store.canUndo).toBe(false);
+  });
+
+  test('dragging the knob turns the layer too', () => {
+    mount(project(), { selection: ['box-1'] });
+    const knob = host.querySelector<HTMLElement>('[data-handle="turn"][data-knob]')!;
+    fire('pointerdown', 70, -10, {}, knob); // above box-1's centre (70,45)
+    move(100, 20);
+    move(130, 45); // right of the centre: a quarter turn
+    up(130, 45);
+    expect(layer('box-1').rotate).toBeCloseTo(90, 1);
   });
 
   test('Shift turns by 15°', () => {
