@@ -255,14 +255,10 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .cuelay-outline [data-handle=turn][data-corner=ne] { left: 100%; top: 0; transform: translate(0, -100%); }
 .cuelay-outline [data-handle=turn][data-corner=se] { left: 100%; top: 100%; transform: none; }
 .cuelay-outline [data-handle=turn][data-corner=sw] { left: 0; top: 100%; transform: translate(-100%, 0); }
-/* The knob: a round handle on a short stem above the top edge, clear of the "Shown …" note. */
+/* The knob: a round handle just off the top-right corner, diagonally out, clear of the corner's resize square. */
 .cuelay-outline [data-handle=turn][data-knob] {
-  left: 50%; top: calc(-30px / var(--k, 1)); width: calc(11px / var(--k, 1)); height: calc(11px / var(--k, 1));
+  left: calc(100% + 16px / var(--k, 1)); top: calc(-16px / var(--k, 1)); width: calc(11px / var(--k, 1)); height: calc(11px / var(--k, 1));
   border-radius: 50%; background: #fff; border: calc(1.5px / var(--k, 1)) solid var(--accent); transform: translate(-50%, -50%);
-}
-.cuelay-outline [data-handle=turn][data-knob]::after {
-  content: ''; position: absolute; left: 50%; top: 100%; width: calc(1.5px / var(--k, 1)); height: calc(20px / var(--k, 1));
-  background: var(--accent); transform: translateX(-50%); pointer-events: none;
 }
 /* A slide's way in (filled) and way out (hollow): dots on a dashed line from the layer's center, off the frame too. */
 .cuelay-outline [data-handle=from], .cuelay-outline [data-handle=to] { border-radius: 50%; cursor: grab; width: calc(11px / var(--k, 1)); height: calc(11px / var(--k, 1)); }

@@ -436,7 +436,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
           style="left:${l.box.x}px;top:${l.box.y}px;width:${l.box.width}px;height:${l.box.height}px;transform-origin:0 0;transform:${turnCss(l, p.creative.layers)}">
           ${selected.length === 1 && pressable(l) && !l.band ? [
             TURNS.map(c => html`<i data-handle="turn" data-corner=${c} title=${w('Turn (Shift: by 15°)')}></i>`), // under the resize handles
-            html`<i data-handle="turn" data-knob title=${w('Turn (Shift: by 15°)')}></i>`, // the one to see: above the top edge
+            html`<i data-handle="turn" data-knob title=${w('Turn (Shift: by 15°)')}></i>`, // the one to see: just off the top-right corner
             HANDLES.map(h => html`<i data-handle=${h}></i>`), trail(l)] : nothing}
           ${note(l) ? html`<span class="cuelay-when">${note(l)}</span>` : nothing}
         </div>`)}
