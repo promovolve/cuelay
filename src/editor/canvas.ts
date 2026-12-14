@@ -21,7 +21,7 @@ import { pressSelection, toggleSelection } from './groups';
 import { slideAt, slideColor } from './slides';
 import { HANDLES, mountCrop } from './crop';
 import { snap, type Guide, type Rect } from './snap';
-import { resized } from './turn';
+import { resized, toLocal, turnCss, turnedBounds } from './turn';
 import type { Store } from './store';
 import { w } from './words';
 
@@ -130,7 +130,7 @@ const ZOOMS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
 /** How a shortcut's modifier is written in a tooltip: ⌘ on a Mac, Ctrl+ elsewhere. */
 export const MOD = typeof navigator !== 'undefined' && /Mac|iP/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 
-function union(boxes: Box[]): Rect {
+function union(boxes: Rect[]): Rect {
   const x = Math.min(...boxes.map(b => b.x));
   const y = Math.min(...boxes.map(b => b.y));
   return { x, y, width: Math.max(...boxes.map(b => b.x + b.width)) - x, height: Math.max(...boxes.map(b => b.y + b.height)) - y };
@@ -428,14 +428,14 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
       ${[...ls].map(lOutline)}
       ${selected.filter(l => !(l.band && 'event' in l.timing)).map(l => html`
         <div class="cuelay-outline" data-selected=${l.id} ?data-ghost=${ghosts.has(l.id)} ?data-locked=${!!p.locked?.includes(l.id)}
-          style="left:${l.box.x}px;top:${l.box.y}px;width:${l.box.width}px;height:${l.box.height}px">
+          style="left:${l.box.x}px;top:${l.box.y}px;width:${l.box.width}px;height:${l.box.height}px;transform-origin:0 0;transform:${turnCss(l, p.creative.layers)}">
           ${selected.length === 1 && pressable(l) && !l.band ? [HANDLES.map(h => html`<i data-handle=${h}></i>`), trail(l)] : nothing}
           ${note(l) ? html`<span class="cuelay-when">${note(l)}</span>` : nothing}
         </div>`)}
       ${guides.map(g => html`<div class="cuelay-guide" data-axis=${g.axis} data-at=${g.at} style="${g.axis === 'x' ? 'left' : 'top'}:${g.at}px"></div>`)}
       ${playing.length ? html`<div class="cuelay-player">${playing.map(e => html`<p>${playerNote(e)}</p>`)}</div>` : nothing}
       ${typed && words ? html`<textarea class="cuelay-text-edit" aria-label=${w('Text')} spellcheck="false" .value=${words.text}
-        style="left:${typed.box.x}px;top:${typed.box.y}px;width:${typed.box.width}px;height:${typed.box.height}px;font-family:${words.style.family};font-size:${words.style.size}px;font-weight:${words.style.weight};color:${words.style.color};text-align:${words.style.align};line-height:${words.style.lineHeight}"
+        style="left:${typed.box.x}px;top:${typed.box.y}px;width:${typed.box.width}px;height:${typed.box.height}px;transform-origin:0 0;transform:${turnCss(typed, p.creative.layers)};font-family:${words.style.family};font-size:${words.style.size}px;font-weight:${words.style.weight};color:${words.style.color};text-align:${words.style.align};line-height:${words.style.lineHeight}"
         @keydown=${(e: KeyboardEvent) => {
           if (e.key === 'Escape') { dropTyping = true; (e.target as HTMLElement).blur(); }
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) (e.target as HTMLElement).blur();
@@ -451,8 +451,13 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     const r = frame.getBoundingClientRect();
     const x = (e.clientX - r.left) / scale;
     const y = (e.clientY - r.top) / scale;
-    const inside = (l: Layer) => pressable(l) && x >= l.box.x && x < l.box.x + l.box.width && y >= l.box.y && y < l.box.y + l.box.height;
-    const top = [...store.state.creative.layers].reverse();
+    const all = store.state.creative.layers;
+    const inside = (l: Layer) => {
+      if (!pressable(l)) return false;
+      const q = toLocal(l, all, { x, y }); // where the press is in the layer's unturned frame
+      return q.x >= l.box.x && q.x < l.box.x + l.box.width && q.y >= l.box.y && q.y < l.box.y + l.box.height;
+    };
+    const top = [...all].reverse();
     const hit = top.find(inside);
     return hit?.band ? top.find(l => l.inBand === hit.id && inside(l)) ?? hit : hit; // under a band's press, what is in it first
   }
@@ -523,7 +528,10 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
       const y = g.band.y + dy;
       band = { x: Math.min(x, g.band.x), y: Math.min(y, g.band.y), width: Math.abs(dx), height: Math.abs(dy) };
       const b = band;
-      const touched = layers.filter(l => pressable(l) && l.box.x < b.x + b.width && b.x < l.box.x + l.box.width && l.box.y < b.y + b.height && b.y < l.box.y + l.box.height);
+      const touched = layers.filter(l => {
+        const t = turnedBounds(l, layers); // as drawn
+        return pressable(l) && t.x < b.x + b.width && b.x < t.x + t.width && t.y < b.y + b.height && b.y < t.y + t.height;
+      });
       const ids = new Set(touched.flatMap(l => pressSelection(g.base, l.id)));
       o.setUi({ selection: [...g.band.keep, ...layers.map(l => l.id).filter(id => ids.has(id) && !g.band!.keep.includes(id))] });
       return;
@@ -543,9 +551,9 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     } else {
       const moving = layers.filter(l => g.ids.includes(l.id) && !g.base.locked?.includes(l.id)); // a locked layer stays put
       if (!moving.length) return end();
-      const rect = union(moving.map(l => l.box));
+      const rect = union(moving.map(l => turnedBounds(l, layers)));
       const { frame: designed } = g.base.creative;
-      const others = [...layers.filter(l => !g.ids.includes(l.id) && visible(l)).map(l => l.box), ...(shrinkOn ? [shrunk(designed, shrinkOn.scale, shrinkOn.corner)] : [])];
+      const others = [...layers.filter(l => !g.ids.includes(l.id) && visible(l)).map(l => turnedBounds(l, layers)), ...(shrinkOn ? [shrunk(designed, shrinkOn.scale, shrinkOn.corner)] : [])];
       const s = snap({ ...rect, x: rect.x + dx, y: rect.y + dy }, others, designed, 4 / scale); // 4 screen px
       dx += s.dx;
       dy += s.dy;

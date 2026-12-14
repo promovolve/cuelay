@@ -7,6 +7,7 @@ import { addEvent, addLayer, addTag, addSqueezeback, bindLayer, placeInBand, set
 import { Store } from './store';
 import type { Ui } from './app';
 import { emptyProject, type Project } from '../project/project';
+import { turnCss } from './turn';
 
 let host: HTMLElement;
 let store: Store<Project>;
@@ -1040,4 +1041,42 @@ test('a contained image resizes at its picture shape: no space between the pictu
   up(0, 30);
   expect(box(r.id)).toMatchObject({ x: 0, width: 160, height: 80 }); // the opposite corner stays
   expect(box(r.id).y + box(r.id).height).toBe(105);
+});
+
+describe('turned layers on the canvas', () => {
+  /** box-1 (20,20 100×50) turned 90 about its centre (70,45): drawn over 45..95 × −5..95. */
+  const turned = (): Project => updateLayer(project(), 'box-1', l => ({ ...l, rotate: 90 }));
+
+  test('the outline is turned with the layer', () => {
+    const p = turned();
+    mount(p, { selection: ['box-1'] });
+    const o = host.querySelector<HTMLElement>('[data-selected="box-1"]')!;
+    expect(o.style.transform).toBe(turnCss(p.creative.layers[0], p.creative.layers));
+  });
+
+  test('a press hits the turned shape, not the unturned rectangle', () => {
+    mount(turned());
+    click(110, 25); // in the unturned rectangle only
+    expect(ui.selection).toEqual([]);
+    click(70, 80); // in the turned shape only
+    expect(ui.selection).toEqual(['box-1']);
+  });
+
+  test('inside a turned box, a press hits what is in it where it is drawn', () => {
+    // text-2 (30,30 40×20) in box-1: its centre (50,40) is drawn at (75,25).
+    mount(updateLayer(setBox(turned(), 'text-2', { x: 30, y: 30, width: 40, height: 20 }), 'text-2', l => ({ ...l, inBox: 'box-1' })));
+    click(75, 25);
+    expect(ui.selection).toEqual(['text-2']);
+    click(50, 40); // where it would be unturned: the box there
+    expect(ui.selection).toEqual(['box-1']);
+  });
+
+  test('drag-select takes the turned shape', () => {
+    mount(turned());
+    down(100, 75); // outside both; the band 90..100 × 75..85 meets the turned shape (45..95 × −5..95), not the unturned (y 20..70)
+    move(95, 80);
+    move(90, 85);
+    up(90, 85);
+    expect(ui.selection).toEqual(['box-1']);
+  });
 });
