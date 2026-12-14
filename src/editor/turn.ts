@@ -1,8 +1,10 @@
 // A layer's turn on the canvas: pure, in design-frame px. A layer is drawn turned about its own centre, inside its
 // box's turn about the box's centre (what is in a box turns with it). Its `box` stays the unturned rectangle.
 import type { Box, Layer } from '../creative/creative';
-import { MIN_SIZE } from './actions';
 import type { Rect } from './snap';
+
+/** The smallest a layer's side gets, in design px. */
+export const MIN_SIZE = 8;
 
 export type Point = { x: number; y: number };
 
@@ -33,6 +35,20 @@ export function toLocal(l: Layer, layers: readonly Layer[], p: Point): Point {
   const h = holderOf(l, layers);
   const q = h ? turn(p, centre(h.box), -(h.rotate ?? 0)) : p;
   return turn(q, centre(l.box), -(l.rotate ?? 0));
+}
+
+/**
+ * `l` moved out of box `from` and into box `to` (either may be absent), staying where it is drawn: its centre and its
+ * turn on screen are kept, its box and rotate made relative to `to`.
+ */
+export function drawnIn(l: Layer, from: Layer | undefined, to: Layer | undefined): Layer {
+  const a = from?.rotate ?? 0, b = to?.rotate ?? 0;
+  if (!a && !b) return l;
+  const c = centre(l.box);
+  const seen = from ? turn(c, centre(from.box), a) : c;
+  const at = to ? turn(seen, centre(to.box), -b) : seen;
+  const r = wrapAngle((l.rotate ?? 0) + a - b), { rotate: _, ...rest } = l;
+  return { ...rest, ...(r && { rotate: Math.round(r * 10) / 10 }), box: { ...l.box, x: Math.round(at.x - l.box.width / 2), y: Math.round(at.y - l.box.height / 2) } };
 }
 
 /** The outer bounds of `l` as drawn. */

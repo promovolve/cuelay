@@ -1099,3 +1099,29 @@ describe('setImage', () => {
     expect(layer(setImage(d.p, d.id, 'assets/b.svg', { width: 0, height: 0 }), d.id).box).toMatchObject({ width: 200, height: 200 });
   });
 });
+
+describe('in and out of a turned box', () => {
+  /** box-1 (0,0 200×100) turned 90 about (100,50); text-2 (130,40 40×20), centre (150,50). */
+  const made = () => {
+    let p = addLayer(addLayer(emptyProject(), 'box').project, 'text').project;
+    p = setBox(setBox(p, 'box-1', { x: 0, y: 0, width: 200, height: 100 }), 'text-2', { x: 130, y: 40, width: 40, height: 20 });
+    return updateLayer(p, 'box-1', l => ({ ...l, rotate: 90 }));
+  };
+  const text = (p: Project) => p.creative.layers.find(l => l.id === 'text-2')!;
+  test('put in, it stays where it is drawn: its centre and its turn', () => {
+    const r = putInBox(made(), 'text-2', 'box-1');
+    if ('error' in r) throw new Error(r.error);
+    const t = text(r.project);
+    // Drawn at (150,50) before; in the box turned 90 about (100,50), that is (100,0) in the box's frame.
+    expect(t.box).toMatchObject({ x: 80, y: -10 });
+    expect(t.rotate).toBe(-90);
+  });
+  test('taken out, it stays where it is drawn', () => {
+    const r = putInBox(made(), 'text-2', 'box-1');
+    if ('error' in r) throw new Error(r.error);
+    const t = text(bindLayer(r.project, 'text-2', null));
+    expect(t.inBox).toBeUndefined();
+    expect(t.box).toMatchObject({ x: 130, y: 40 });
+    expect('rotate' in t).toBe(false);
+  });
+});

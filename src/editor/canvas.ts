@@ -420,7 +420,10 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     };
     /** A slide's or rise's way in and way out: a line from the layer's center to each dot, dragged to move it. */
     const trail = (l: Layer) => {
-      const ends = ([['from', l.enter, l.from ?? FROM], ['to', l.exit, l.to ?? TO]] as const).filter(([, p]) => travels(p));
+      // The way in and out are in the frame's directions; the outline is turned with the layer: turned back to draw them.
+      const a = -(((l.rotate ?? 0) + (p.creative.layers.find(b => b.id === l.inBox)?.rotate ?? 0)) * Math.PI) / 180;
+      const back = (d: Offset): Offset => ({ x: d.x * Math.cos(a) - d.y * Math.sin(a), y: d.x * Math.sin(a) + d.y * Math.cos(a) });
+      const ends = ([['from', l.enter, back(l.from ?? FROM)], ['to', l.exit, back(l.to ?? TO)]] as const).filter(([, p]) => travels(p));
       const cx = l.box.width / 2, cy = l.box.height / 2;
       return ends.length ? html`
         <svg class="cuelay-path"><path d=${ends.map(([, , d]) => `M${cx} ${cy}l${d.x} ${d.y}`).join('')}></path></svg>
@@ -549,7 +552,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
         const d: Offset = l[k] ?? (k === 'from' ? FROM : TO);
         let x = Math.round(d.x + dx), y = Math.round(d.y + dy);
         if (e.shiftKey) { if (Math.abs(x) >= Math.abs(y)) y = 0; else x = 0; } // straight across or up and down
-        const at = clearFrame(l.box, { x, y }, g.base.creative.frame);
+        const at = clearFrame(l.box, { x, y }, g.base.creative.frame, l.rotate);
         next = updateLayer(g.base, l.id, x => ({ ...x, [k]: at }));
       } else if (k === 'turn') {
         const r = frame.getBoundingClientRect();

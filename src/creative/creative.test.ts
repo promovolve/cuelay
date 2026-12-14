@@ -26,6 +26,15 @@ test('colours and gradients are still colours', () => {
   }
 });
 
+test('off the frame, a turned box counts as drawn', () => {
+  // A 40×400 strip turned 90 is drawn 400 wide about its centre (20,300): 60 to the left, it still shows.
+  const b = { x: 0, y: 100, width: 40, height: 400, h: 'start', v: 'start' } as const, f = { width: 640, height: 360 };
+  expect(offFrame(b, { x: -60, y: 0 }, f)).toBe(true);
+  expect(offFrame(b, { x: -60, y: 0 }, f, 90)).toBe(false);
+  expect(offFrame(b, { x: -221, y: 0 }, f, 90)).toBe(true);
+  expect(clearFrame(b, { x: -100, y: 0 }, f, 90).x).toBeLessThanOrEqual(-220); // stretched till it is clear as drawn
+});
+
 test('a layer may be turned', () => {
   const c = fixture();
   c.layers[0].rotate = 30;

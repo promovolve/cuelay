@@ -1157,3 +1157,10 @@ describe('turning and resizing turned layers', () => {
     expect(layer('box-1').box).toMatchObject({ x: 20, y: 20 });
   });
 });
+
+test('a turned layer’s slide path is drawn in the frame’s direction', () => {
+  // box-1 (100×50) turned 90 and sliding in from 100 to the left: in its turned outline, that is 100 down.
+  mount(updateLayer(project(), 'box-1', l => ({ ...l, rotate: 90, enter: 'slide', from: { x: -100, y: 0 } })), { selection: ['box-1'] });
+  const dot = host.querySelector<HTMLElement>('[data-handle="from"]')!;
+  expect([parseFloat(dot.style.left), parseFloat(dot.style.top)].map(v => Math.round(v))).toEqual([50, 125]);
+});

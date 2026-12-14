@@ -209,7 +209,7 @@ export class Stage {
     for (const [k, d] of [['f', layer.from ?? FROM], ['t', layer.to ?? TO]] as const) {
       outer.style.setProperty(`--cuelay-${k}x`, u(d.x));
       outer.style.setProperty(`--cuelay-${k}y`, u(d.y));
-      outer.style.setProperty(`--cuelay-${k}a`, offFrame(layer.box, d, this.creative.frame) ? '1' : '0');
+      outer.style.setProperty(`--cuelay-${k}a`, offFrame(layer.box, d, this.creative.frame, layer.rotate) ? '1' : '0');
     }
     const shrink = layer.band && 'event' in layer.timing
       ? this.creative.events.find((e): e is Shrink => e.id === (layer.timing as { event: string }).event && e.type === 'shrink')

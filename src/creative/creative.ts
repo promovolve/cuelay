@@ -15,12 +15,23 @@ export const FROM: Offset = { x: 0, y: 20 }; // absent: up from just below
 export const TO: Offset = { x: 0, y: -20 };
 export const travels = (p: Preset) => p === 'slide' || p === 'rise';
 
-/** Whether the box, moved by `d`, is wholly outside the frame. */
-export const offFrame = (b: Box, d: Offset, f: { width: number; height: number }): boolean =>
-  b.x + d.x >= f.width || b.x + b.width + d.x <= 0 || b.y + d.y >= f.height || b.y + b.height + d.y <= 0;
+type Rect = { x: number; y: number; width: number; height: number };
+/** The outer bounds of the box turned `rotate` degrees about its centre: what is drawn. */
+const drawn = (b: Rect, rotate = 0): Rect => {
+  if (!rotate) return b;
+  const a = (rotate * Math.PI) / 180, w = Math.abs(b.width * Math.cos(a)) + Math.abs(b.height * Math.sin(a)), h = Math.abs(b.width * Math.sin(a)) + Math.abs(b.height * Math.cos(a));
+  return { x: b.x + (b.width - w) / 2, y: b.y + (b.height - h) / 2, width: w, height: h };
+};
 
-/** `d`, or, when it puts the box's center off the frame, `d` stretched until no edge of the box shows. */
-export function clearFrame(b: Box, d: Offset, f: { width: number; height: number }): Offset {
+/** Whether the box (turned `rotate` about its centre), moved by `d`, is wholly outside the frame. */
+export const offFrame = (box: Rect, d: Offset, f: { width: number; height: number }, rotate = 0): boolean => {
+  const b = drawn(box, rotate);
+  return b.x + d.x >= f.width || b.x + b.width + d.x <= 0 || b.y + d.y >= f.height || b.y + b.height + d.y <= 0;
+};
+
+/** `d`, or, when it puts the box's center off the frame, `d` stretched until no edge of the box (as drawn) shows. */
+export function clearFrame(box: Rect, d: Offset, f: { width: number; height: number }, rotate = 0): Offset {
+  const b = drawn(box, rotate);
   const cx = b.x + b.width / 2 + d.x, cy = b.y + b.height / 2 + d.y;
   if ((cx >= 0 && cx <= f.width && cy >= 0 && cy <= f.height) || offFrame(b, d, f)) return d;
   const need = (v: number, at: number, size: number, frame: number) => (v > 0 ? (frame - at) / v : v < 0 ? -(at + size) / v : Infinity);
