@@ -644,3 +644,14 @@ describe('seen through the L', () => {
     expect(el('pb').parentElement!.classList.contains('cuelay-l')).toBe(true);
   });
 });
+
+test('I1: a refused squeezeback that has bands still shows its layers for the window', () => {
+  const shrink = { id: 'shrink-1', type: 'shrink', at: 1, duration: 4, scale: 0.6, transition: 1, corner: 'top-left', layout: 'corner', fallback: 'showAnyway' } as const;
+  const base = fixture().layers[0];
+  const s = new Stage(fixture({ events: [shrink], layers: [
+    { ...base, id: 'bv', band: 'vertical', timing: { event: 'shrink-1' }, content: { kind: 'box' } },
+    { ...base, id: 'x', timing: { event: 'shrink-1' } },
+  ] }), root);
+  s.update(2, () => 'on');
+  expect(el('x').dataset.phase).toBe('on');
+});

@@ -295,7 +295,12 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     ? inBandVisible(l.inBand)
     : (l.band || l.throughL) && 'event' in l.timing // seen through the L: while the L is
     ? shrunkNow(store.state.creative.events.find(x => x.id === (l.timing as { event: string }).event))
-    : layerPhase(l, o.ui().time, eventPhase) === 'on';
+    : layerPhase(l, o.ui().time, eventPhase) === 'on' && !settling(l);
+  /** Bound to a squeezeback whose video is still shrinking: the Stage holds it back until the video is at its size. */
+  const settling = (l: Layer): boolean => {
+    const e = 'event' in l.timing ? store.state.creative.events.find(x => x.id === (l.timing as { event: string }).event) : undefined;
+    return e?.type === 'shrink' && shrinkScaleAt(e, o.ui().time) > e.scale + 1e-6;
+  };
   /** A layer in a band shows exactly when its band does and the layout gives the band a place. */
   const inBandVisible = (id: string): boolean => {
     const b = store.state.creative.layers.find(x => x.id === id);
@@ -307,7 +312,9 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     const { events, frame: f } = store.state.creative;
     const e = l.throughL && 'event' in l.timing ? events.find(x => x.id === (l.timing as { event: string }).event) : undefined;
     if (e?.type !== 'shrink') return false;
-    const v = videoFrac(e.corner, shrinkScaleAt(e, o.ui().time));
+    const s = shrinkScaleAt(e, o.ui().time);
+    if (s >= 1) return false; // the video whole: no L, and selected it shows whole (dimmed) to be placed
+    const v = videoFrac(e.corner, s);
     return x >= v.x * f.width && x < (v.x + v.w) * f.width && y >= v.y * f.height && y < (v.y + v.h) * f.height;
   };
   /** What a press or the band can pick: shown now (or selected; it shows dimmed, saying when), and neither hidden, locked nor a band without a place. */
@@ -406,6 +413,8 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     if (!words) typing = undefined;
     for (const el of stageRoot.querySelectorAll<HTMLElement>('.cuelay-layer[data-layer]')) {
       el.toggleAttribute('data-ghost', ghosts.has(el.dataset.layer!));
+      // A layer seen through the L, selected outside its time: shown whole (dimmed) to be placed, not cut to the L.
+      if (ghosts.has(el.dataset.layer!)) { const h = el.closest<HTMLElement>('.cuelay-l'); if (h) h.style.clipPath = 'none'; }
       el.toggleAttribute('data-editing', el.dataset.layer === typing); // the words show in the editor over it instead
     }
     for (const l of p.creative.layers) if (l.content.kind === 'card') stage!.thank(l.id, !!ui.thanks && selected.includes(l));

@@ -1070,6 +1070,18 @@ describe('seen through the L on the canvas', () => {
     up(m.inVideo.x + 20, m.inVideo.y + 20);
   });
 
+  test('I3: selected outside the shrink, it shows whole and dimmed, and can be dragged by its body', () => {
+    const m = made();
+    mount(m.p, { selection: ['text-2'] });
+    at(1);
+    expect(host.querySelector<HTMLElement>('.cuelay-l')!.style.clipPath).toBe('none');
+    const before = box('text-2').x;
+    down(m.inL.x, m.inL.y);
+    move(m.inL.x - 10, m.inL.y);
+    up(m.inL.x - 10, m.inL.y);
+    expect(box('text-2').x).toBe(before - 10);
+  });
+
   test("outside the shrink it can't be pressed", () => {
     const m = made();
     mount(m.p);
@@ -1077,4 +1089,15 @@ describe('seen through the L on the canvas', () => {
     click(m.inL.x, m.inL.y);
     expect(ui.selection).not.toContain('text-2');
   });
+});
+
+test('I2: a layer bound to a squeezeback is not pressable while the video is still shrinking', () => {
+  const r = addSqueezeback(project(), 5);
+  if ('error' in r) throw new Error(r.error);
+  mount(bindLayer(r.project, 'text-2', r.id));
+  ui = { ...ui, time: 5.3 }; // inside the 1 s transition in
+  canvas.update();
+  const b = box('text-2');
+  click(b.x + 2, b.y + 2);
+  expect(ui.selection).not.toContain('text-2');
 });

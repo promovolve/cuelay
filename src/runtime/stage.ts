@@ -213,7 +213,10 @@ export class Stage {
    *  size granted (a player that won't shrink it) nothing is held. Its way back is after the window: the layer has left. */
   private settled(layer: Layer, phase: Phase): Phase {
     const e = phase === 'on' && 'event' in layer.timing ? this.creative.events.find(x => x.id === (layer.timing as { event: string }).event) : undefined;
-    return e?.type === 'shrink' && (this.scales.get(e.id) ?? e.scale) > e.scale + 1e-6 ? 'before' : phase;
+    if (e?.type !== 'shrink') return phase;
+    // Held only while the video is on its way down: whole (bands report 1, or the player refused or halted) is not.
+    const s = this.scales.get(e.id) ?? e.scale;
+    return s < 1 && s > e.scale + 1e-6 ? 'before' : phase;
   }
 
   /** What is in a box is on while its box is. */

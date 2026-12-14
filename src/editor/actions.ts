@@ -26,10 +26,19 @@ export const withLayers = (p: Project, layers: Layer[]): Project =>
 
 /** What is in a box is in exactly its box's group, so a card is never grouped apart. */
 export function cardGroups(p: Project): Project {
-  const held = p.creative.layers.filter(l => l.inBox);
-  if (!held.length || !p.groups.length) return p;
+  if (!p.groups.length) return p;
+  const { layers } = p.creative;
+  const held = layers.filter(l => l.inBox);
+  // Seen through the L, itself or as its box is: such layers stay at the bottom, so a group (one run) can't mix them.
+  const through = new Set(layers.filter(l => l.throughL || (l.inBox && layers.find(b => b.id === l.inBox)?.throughL)).map(l => l.id));
   const groups = p.groups
-    .map(g => ({ ...g, layers: [...g.layers.filter(id => !held.some(l => l.id === id)), ...held.filter(l => g.layers.includes(l.inBox!)).map(l => l.id)] }))
+    .map(g => {
+      let ids = [...g.layers.filter(id => !held.some(l => l.id === id)), ...held.filter(l => g.layers.includes(l.inBox!)).map(l => l.id)];
+      // Mixed: it keeps whichever kind most of it is (a tie keeps the layers that are not seen through the L).
+      const t = ids.filter(id => through.has(id));
+      if (t.length && t.length < ids.length) ids = t.length * 2 > ids.length ? t : ids.filter(id => !through.has(id));
+      return { ...g, layers: ids };
+    })
     .filter(g => g.layers.length);
   return { ...p, groups };
 }
