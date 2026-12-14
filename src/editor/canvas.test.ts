@@ -3,8 +3,10 @@ import '../qr/main';
 import { FRAME_SIZES, mountCanvas, shownCreative, viewShape } from './canvas';
 import { plainSnapshot } from '../vast/fixtures';
 import { CURATED, fontFile } from '../fonts/catalogue';
-import { addEvent, addLayer, addTag, addSqueezeback, bindLayer, placeInBand, setBox, setLayout, setMemberScan, setOrientation, setPlacement, toggleHidden, toggleLocked, updateLayer } from './actions';
+import { addEvent, addLayer, addTag, addSqueezeback, bindLayer, placeInBand, seeThroughL, setBox, setLayout, setMemberScan, setOrientation, setPlacement, toggleHidden, toggleLocked, updateLayer } from './actions';
 import { Store } from './store';
+import { videoFrac } from '../creative/bands';
+import type { PlayerEvent } from '../creative/creative';
 import type { Ui } from './app';
 import { emptyProject, type Project } from '../project/project';
 
@@ -1020,6 +1022,59 @@ describe('a card on the canvas', () => {
     mount(toggleHidden(card(), 'box-1'));
     at(1);
     press('text-2');
+    expect(ui.selection).not.toContain('text-2');
+  });
+});
+
+describe('seen through the L on the canvas', () => {
+  /** A squeezeback at 5 s, and text-2 over the whole frame, seen through its L. */
+  const made = () => {
+    const r = addSqueezeback(project(), 5);
+    if ('error' in r) throw new Error(r.error);
+    const { width, height } = r.project.creative.frame;
+    const q = seeThroughL(setBox(r.project, 'text-2', { x: 0, y: 0, width, height }), 'text-2', r.id);
+    if ('error' in q) throw new Error(q.error);
+    const e = q.creative.events.find(x => x.id === r.id) as Extract<PlayerEvent, { type: 'shrink' }>;
+    const v = videoFrac(e.corner, e.scale);
+    return {
+      p: q, shrunk: e.at + (e.transition ?? 0) + 0.1,
+      inL: { x: v.x === 0 ? width - 5 : 5, y: v.y === 0 ? height - 5 : 5 },
+      inVideo: { x: (v.x + v.w / 2) * width, y: (v.y + v.h / 2) * height },
+    };
+  };
+  const at = (time: number) => { ui = { ...ui, time }; canvas.update(); };
+
+  test('a press in the L selects it', () => {
+    const m = made();
+    mount(m.p);
+    at(m.shrunk);
+    click(m.inL.x, m.inL.y);
+    expect(ui.selection).toEqual(['text-2']);
+  });
+
+  test('a press on the video area does not', () => {
+    const m = made();
+    mount(m.p);
+    at(m.shrunk);
+    click(m.inVideo.x, m.inVideo.y);
+    expect(ui.selection).not.toContain('text-2');
+  });
+
+  test('a drag-select over the video area leaves it out', () => {
+    const m = made();
+    mount(m.p);
+    at(m.shrunk);
+    down(m.inVideo.x, m.inVideo.y);
+    move(m.inVideo.x + 20, m.inVideo.y + 20);
+    expect(ui.selection).not.toContain('text-2');
+    up(m.inVideo.x + 20, m.inVideo.y + 20);
+  });
+
+  test("outside the shrink it can't be pressed", () => {
+    const m = made();
+    mount(m.p);
+    at(1);
+    click(m.inL.x, m.inL.y);
     expect(ui.selection).not.toContain('text-2');
   });
 });
