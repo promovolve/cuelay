@@ -593,3 +593,54 @@ describe('a layer shown with a squeezeback', () => {
     expect(el('x').dataset.phase).toBe('on');
   });
 });
+
+describe('seen through the L', () => {
+  const shrink = { id: 'shrink-1', type: 'shrink', at: 1, duration: 4, scale: 0.6, transition: 1, corner: 'top-left', layout: 'corner', fallback: 'showAnyway' } as const;
+  const base = fixture().layers[0];
+  const p: Layer = { ...base, id: 'p', timing: { event: 'shrink-1' }, throughL: true, enter: 'fade', exit: 'fade',
+    content: { kind: 'image', src: 'assets/a.png', fit: 'cover' }, box: { x: 0, y: 0, width: 640, height: 360, h: 'start', v: 'start' } };
+  const make = (layers: Layer[] = [p]) => new Stage(fixture({ events: [shrink], layers }), root);
+  const holder = () => el('p').parentElement!;
+
+  test('drawn in a full-frame holder, positioned in the frame', () => {
+    make();
+    expect(holder().classList.contains('cuelay-l')).toBe(true);
+    expect(holder().dataset.shrink).toBe('shrink-1');
+    expect(el('p').style.left).toBe(boxCss(p.box, fixture().frame).left);
+  });
+
+  test("the holder's clip is the frame minus the video", () => {
+    const s = make();
+    s.video('shrink-1', 0.6);
+    expect(holder().style.clipPath).toContain('evenodd');
+    expect(holder().style.clipPath).toContain('60%');
+  });
+
+  test('on while the video is smaller, like a band', () => {
+    const s = make();
+    s.video('shrink-1', 0.8);
+    s.update(1.5, () => 'on');
+    expect(el('p').dataset.phase).toBe('on');
+    s.video('shrink-1', 1);
+    s.update(6, () => 'after');
+    expect(el('p').dataset.phase).toBe('after');
+  });
+
+  test('never on when the player refused the shrink', () => {
+    const s = make();
+    s.update(2, () => 'on');
+    expect(el('p').dataset.phase).not.toBe('on'); // as a band's: 'after' while the refused window runs
+    expect(holder().style.clipPath).toBe('inset(50%)');
+  });
+
+  test('no entrance or exit of its own', () => {
+    make();
+    expect([el('p').dataset.enter, el('p').dataset.exit]).toEqual(['none', 'none']);
+  });
+
+  test('a box seen through the L keeps its contents inside it', () => {
+    make([{ ...p, id: 'pb', content: { kind: 'box' } }, { ...base, id: 't', inBox: 'pb', timing: { event: 'shrink-1' } }]);
+    expect(el('t').parentElement).toBe(el('pb').querySelector('.cuelay-inner'));
+    expect(el('pb').parentElement!.classList.contains('cuelay-l')).toBe(true);
+  });
+});
