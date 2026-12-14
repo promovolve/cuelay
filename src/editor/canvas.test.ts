@@ -7,7 +7,7 @@ import { addEvent, addLayer, addTag, addSqueezeback, bindLayer, placeInBand, set
 import { Store } from './store';
 import type { Ui } from './app';
 import { emptyProject, type Project } from '../project/project';
-import { turnCss } from './turn';
+import { toFrame, turnCss } from './turn';
 
 let host: HTMLElement;
 let store: Store<Project>;
@@ -1078,5 +1078,82 @@ describe('turned layers on the canvas', () => {
     move(90, 85);
     up(90, 85);
     expect(ui.selection).toEqual(['box-1']);
+  });
+});
+
+describe('turning and resizing turned layers', () => {
+  const zone = (corner: string) => host.querySelector<HTMLElement>(`[data-handle="turn"][data-corner="${corner}"]`)!;
+  const layer = (id: string) => store.state.creative.layers.find(l => l.id === id)!;
+  /** From (125,15), round box-1's centre (70,45) by `deg`. */
+  const round = (deg: number) => {
+    const a = Math.atan2(15 - 45, 125 - 70) + (deg * Math.PI) / 180;
+    return { x: 70 + 50 * Math.cos(a), y: 45 + 50 * Math.sin(a) };
+  };
+
+  test('a single selection has a turn zone outside each corner; several have none', () => {
+    mount(project(), { selection: ['box-1'] });
+    expect(host.querySelectorAll('[data-handle="turn"]').length).toBe(4);
+    expect([...host.querySelectorAll<HTMLElement>('[data-handle="turn"]')].map(e => e.dataset.corner)).toEqual(['nw', 'ne', 'se', 'sw']);
+    canvas.destroy(); host.remove();
+    mount(project(), { selection: ['box-1', 'text-2'] });
+    expect(host.querySelectorAll('[data-handle="turn"]').length).toBe(0);
+  });
+
+  test('dragging a turn zone turns the layer round its centre; one undo puts it back', () => {
+    mount(project(), { selection: ['box-1'] });
+    fire('pointerdown', 125, 15, {}, zone('ne'));
+    for (const d of [30, 60, 90]) { const q = round(d); move(q.x, q.y); }
+    up(round(90).x, round(90).y);
+    expect(layer('box-1').rotate).toBeCloseTo(90, 1);
+    store.undo();
+    expect('rotate' in layer('box-1')).toBe(false);
+    expect(store.canUndo).toBe(false);
+  });
+
+  test('Shift turns by 15°', () => {
+    mount(project(), { selection: ['box-1'] });
+    fire('pointerdown', 125, 15, {}, zone('ne'));
+    const q = round(52);
+    fire('pointermove', q.x, q.y, { shiftKey: true });
+    up(q.x, q.y);
+    expect(layer('box-1').rotate).toBe(45);
+  });
+
+  test('a turned layer resizes along its own sides, the opposite edge staying put', () => {
+    const p = updateLayer(project(), 'box-1', l => ({ ...l, rotate: 90 }));
+    mount(p, { selection: ['box-1'] });
+    const westMiddle = () => { const l = layer('box-1'); return toFrame(l, [l], { x: l.box.x, y: l.box.y + l.box.height / 2 }); };
+    const was = westMiddle();
+    fire('pointerdown', 70, 95, {}, handle('e')); // its east edge is drawn at the bottom
+    move(70, 105);
+    move(70, 115);
+    up(70, 115);
+    expect(layer('box-1').box).toMatchObject({ width: 120, height: 50 });
+    expect(westMiddle().x).toBeCloseTo(was.x, 0);
+    expect(westMiddle().y).toBeCloseTo(was.y, 0);
+  });
+
+  test('a turned contained image keeps its picture shape', () => {
+    const r = addLayer(emptyProject(), 'image', { src: 'assets/turn-1.png', width: 100, height: 100 });
+    mount(updateLayer(setBox(r.project, r.id, { x: 20, y: 20, width: 100, height: 50 }), r.id, l => ({ ...l, rotate: 30 })), { selection: [r.id] });
+    const img = host.querySelector<HTMLImageElement>('.cuelay-stage img')!;
+    Object.defineProperties(img, { naturalWidth: { value: 200 }, naturalHeight: { value: 100 } });
+    img.dispatchEvent(new Event('load'));
+    fire('pointerdown', 0, 0, {}, handle('se'));
+    move(15, 5);
+    up(30, 10);
+    const b = layer(r.id).box;
+    expect(b.width / b.height).toBeCloseTo(2, 1);
+  });
+
+  test('moving a layer alone inside a turned box moves it along the box', () => {
+    const p = updateLayer(updateLayer(setBox(project(), 'text-2', { x: 30, y: 30, width: 40, height: 20 }), 'text-2', l => ({ ...l, inBox: 'box-1' })), 'box-1', l => ({ ...l, rotate: 90 }));
+    mount(p, { selection: ['text-2'] });
+    down(75, 25); // text-2's centre, as drawn
+    move(75, 30);
+    move(75, 35);
+    up(75, 35);
+    expect(layer('text-2').box).toMatchObject({ x: 40, y: 30 }); // screen down is the box's own +x
+    expect(layer('box-1').box).toMatchObject({ x: 20, y: 20 });
   });
 });

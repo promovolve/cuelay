@@ -21,7 +21,7 @@ import { pressSelection, toggleSelection } from './groups';
 import { slideAt, slideColor } from './slides';
 import { HANDLES, mountCrop } from './crop';
 import { snap, type Guide, type Rect } from './snap';
-import { resized, toLocal, turnCss, turnedBounds } from './turn';
+import { toLocal, turnAngle, turnCss, turnedBounds, turnedResize } from './turn';
 import type { Store } from './store';
 import { w } from './words';
 
@@ -68,7 +68,9 @@ export type CanvasOptions = {
 };
 
 const MARGIN = 24; // px around the fitted frame
-type Handle = (typeof HANDLES)[number] | 'from' | 'to';
+type Handle = (typeof HANDLES)[number] | 'from' | 'to' | 'turn';
+/** Where a single selection can be turned, Figma's way: just outside its corners. */
+const TURNS = ['nw', 'ne', 'se', 'sw'] as const;
 type Gesture = {
   pointer: number; x: number; y: number;
   /** The project when the gesture began: every move is computed from it, not from the last move. */
@@ -429,7 +431,9 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
       ${selected.filter(l => !(l.band && 'event' in l.timing)).map(l => html`
         <div class="cuelay-outline" data-selected=${l.id} ?data-ghost=${ghosts.has(l.id)} ?data-locked=${!!p.locked?.includes(l.id)}
           style="left:${l.box.x}px;top:${l.box.y}px;width:${l.box.width}px;height:${l.box.height}px;transform-origin:0 0;transform:${turnCss(l, p.creative.layers)}">
-          ${selected.length === 1 && pressable(l) && !l.band ? [HANDLES.map(h => html`<i data-handle=${h}></i>`), trail(l)] : nothing}
+          ${selected.length === 1 && pressable(l) && !l.band ? [
+            TURNS.map(c => html`<i data-handle="turn" data-corner=${c} title=${w('Turn (Shift: by 15°)')}></i>`), // under the resize handles
+            HANDLES.map(h => html`<i data-handle=${h}></i>`), trail(l)] : nothing}
           ${note(l) ? html`<span class="cuelay-when">${note(l)}</span>` : nothing}
         </div>`)}
       ${guides.map(g => html`<div class="cuelay-guide" data-axis=${g.axis} data-at=${g.at} style="${g.axis === 'x' ? 'left' : 'top'}:${g.at}px"></div>`)}
@@ -547,10 +551,23 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
         if (e.shiftKey) { if (Math.abs(x) >= Math.abs(y)) y = 0; else x = 0; } // straight across or up and down
         const at = clearFrame(l.box, { x, y }, g.base.creative.frame);
         next = updateLayer(g.base, l.id, x => ({ ...x, [k]: at }));
-      } else next = setBox(g.base, l.id, resized(l.box, k, dx, dy, keptShape(l, src => pictureShape(o.assetUrl(src)) ?? pictureShape(src))));
+      } else if (k === 'turn') {
+        const r = frame.getBoundingClientRect();
+        const at = (cx: number, cy: number) => ({ x: (cx - r.left) / scale, y: (cy - r.top) / scale });
+        const a = Math.round(turnAngle(l, layers, at(g.x, g.y), at(e.clientX, e.clientY), e.shiftKey) * 10) / 10;
+        next = updateLayer(g.base, l.id, x => { const { rotate: _, ...rest } = x; return a ? { ...rest, rotate: a } : rest; });
+      } else next = setBox(g.base, l.id, turnedResize(l, layers, k, dx, dy, keptShape(l, src => pictureShape(o.assetUrl(src)) ?? pictureShape(src))));
     } else {
       const moving = layers.filter(l => g.ids.includes(l.id) && !g.base.locked?.includes(l.id)); // a locked layer stays put
       if (!moving.length) return end();
+      // All held by one turned box that stays: they move along the box, the drag turned into its frame; no snapping.
+      const holder = layers.find(b => b.id === moving[0].inBox);
+      if (holder?.rotate && !g.ids.includes(holder.id) && moving.every(l => l.inBox === holder.id)) {
+        const a = (-holder.rotate * Math.PI) / 180;
+        store[g.moved ? 'replace' : 'commit'](() => moveLayers(g.base, g.ids, dx * Math.cos(a) - dy * Math.sin(a), dx * Math.sin(a) + dy * Math.cos(a)));
+        g.moved = true;
+        return;
+      }
       const rect = union(moving.map(l => turnedBounds(l, layers)));
       const { frame: designed } = g.base.creative;
       const others = [...layers.filter(l => !g.ids.includes(l.id) && visible(l)).map(l => turnedBounds(l, layers)), ...(shrinkOn ? [shrunk(designed, shrinkOn.scale, shrinkOn.corner)] : [])];
