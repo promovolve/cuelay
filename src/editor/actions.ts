@@ -20,7 +20,9 @@ const DUPLICATE_OFFSET = 16;
 /** Every change to the layers comes through here: a squeezeback's bands stay under every other layer, whatever is
  *  added or moved later, and every card stays whole (syncBoxes). */
 export const withLayers = (p: Project, layers: Layer[]): Project =>
-  cardGroups({ ...p, creative: { ...p.creative, layers: syncBoxes(p.creative.layers, [...layers.filter(l => l.band), ...layers.filter(l => !l.band)]) } });
+  cardGroups({ ...p, creative: { ...p.creative, layers: syncBoxes(p.creative.layers, [
+    ...layers.filter(l => l.band), ...layers.filter(l => !l.band && l.throughL), ...layers.filter(l => !l.band && !l.throughL),
+  ]) } });
 
 /** What is in a box is in exactly its box's group, so a card is never grouped apart. */
 export function cardGroups(p: Project): Project {
@@ -453,7 +455,7 @@ function addBand(p: Project, shrink: Extract<PlayerEvent, { type: 'shrink' }>, p
 }
 
 const synced = (p: Project): Project => ({ ...p, creative: syncBands(p.creative) });
-const dropBand = ({ band: _, inBand: __, inBox: ___, ...l }: Layer): Layer => l;
+const dropBand = ({ band: _, inBand: __, inBox: ___, throughL: ____, ...l }: Layer): Layer => l;
 /** A layer that now follows an event or a band: it takes its shape and placement, so carries none of its own. */
 const following = ({ orientation: _, placement: __, ...l }: Layer): Layer => l;
 /** A layer let go of what it followed: out of its band, and still for the shape and placement it showed in. */
@@ -487,6 +489,16 @@ export function putInBox(p: Project, layerId: string, boxId: string): { project:
     return x.id === boxId && moved ? { ...x, click: l.click } : x;
   });
   return { project: withLayers(p, layers), ...(dropped && { dropped }) };
+}
+
+/** Shows a text, image, QR code or box only through a shrink's L: bound to it, fixed on the frame, under all but the bands. */
+export function seeThroughL(p: Project, layerId: string, shrinkId: string): Project | { error: string } {
+  const l = p.creative.layers.find(x => x.id === layerId);
+  const e = p.creative.events.find(x => x.id === shrinkId);
+  if (!l || e?.type !== 'shrink' || l.band || !['text', 'image', 'qr', 'box'].includes(l.content.kind)) {
+    return { error: w('Only text, an image, a QR code or a box can be seen through the L.') };
+  }
+  return synced(updateLayer(p, layerId, x => ({ ...following(dropBand(x)), timing: { event: shrinkId }, throughL: true })));
 }
 
 export function placeInBand(p: Project, layerId: string, bandId: string): Project {
