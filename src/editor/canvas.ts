@@ -21,6 +21,7 @@ import { pressSelection, toggleSelection } from './groups';
 import { slideAt, slideColor } from './slides';
 import { HANDLES, mountCrop } from './crop';
 import { snap, type Guide, type Rect } from './snap';
+import { resized } from './turn';
 import type { Store } from './store';
 import { w } from './words';
 
@@ -133,27 +134,6 @@ function union(boxes: Box[]): Rect {
   const x = Math.min(...boxes.map(b => b.x));
   const y = Math.min(...boxes.map(b => b.y));
   return { x, y, width: Math.max(...boxes.map(b => b.x + b.width)) - x, height: Math.max(...boxes.map(b => b.y + b.height)) - y };
-}
-
-/**
- * A box resized from `handle` by (dx, dy), the opposite side staying where it is. With a shape `r` (width over height)
- * it keeps it: the side dragged most leads, and an edge handle grows the other side about its middle.
- */
-function resized(b: Box, handle: Handle, dx: number, dy: number, r?: number): Partial<Box> {
-  const out: Partial<Box> = {};
-  if (handle.includes('e')) out.width = Math.max(MIN_SIZE, Math.round(b.width + dx));
-  if (handle.includes('w')) { out.width = Math.max(MIN_SIZE, Math.round(b.width - dx)); out.x = b.x + b.width - out.width; }
-  if (handle.includes('s')) out.height = Math.max(MIN_SIZE, Math.round(b.height + dy));
-  if (handle.includes('n')) { out.height = Math.max(MIN_SIZE, Math.round(b.height - dy)); out.y = b.y + b.height - out.height; }
-  if (!r) return out;
-  const across = /[ew]/.test(handle), down = /[ns]/.test(handle);
-  const byWidth = across && (!down || Math.abs(dx) / b.width >= Math.abs(dy) / b.height);
-  const width = byWidth ? out.width! : out.height! * r, height = byWidth ? out.width! / r : out.height!;
-  return {
-    width, height,
-    x: handle.includes('w') ? b.x + b.width - width : across ? b.x : b.x + (b.width - width) / 2,
-    y: handle.includes('n') ? b.y + b.height - height : down ? b.y : b.y + (b.height - height) / 2,
-  };
 }
 
 export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
