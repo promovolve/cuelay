@@ -1,6 +1,7 @@
 // Every change the editor makes to a project: pure functions that return a new project and share
 // what did not change (undo keeps the old one).
 import { bandsOf, fitInBand, hasPlace, syncBands } from '../creative/bands';
+import { drawnIn, MIN_SIZE } from './turn';
 import type { BandLayout, BandPiece, Box, Content, Corner, Creative, Layer, Orientation, Placement, PlayerEvent, TextStyle } from '../creative/creative';
 import { follows, meets, whereOf, type Where } from '../creative/orientation';
 import { baseUrlProblem } from '../export/export';
@@ -14,7 +15,7 @@ import { w } from './words';
 import { syncBoxes } from '../creative/boxes';
 import { BOX_KINDS } from '../creative/creative';
 
-export const MIN_SIZE = 8;
+export { MIN_SIZE } from './turn';
 const DUPLICATE_OFFSET = 16;
 
 /** Every change to the layers comes through here: a squeezeback's bands stay under every other layer, whatever is
@@ -492,9 +493,12 @@ const dropBand = ({ band: _, inBand: __, inBox: ___, throughL: ____, ...l }: Lay
 /** A layer that now follows an event or a band: it takes its shape and placement, so carries none of its own. */
 const following = ({ orientation: _, placement: __, ...l }: Layer): Layer => l;
 /** A layer let go of what it followed: out of its band, and still for the shape and placement it showed in. */
+/** Out of its box (if any), where it is drawn: a turned box's turn stays on it. */
+const unboxed = (p: Project, l: Layer): Layer => drawnIn(l, l.inBox ? p.creative.layers.find(b => b.id === l.inBox) : undefined, undefined);
+
 function freed(p: Project, l: Layer): Layer {
   const { orientation, placement } = whereOf(p.creative, l);
-  return { ...dropBand(l), ...(orientation && { orientation }), ...(placement && { placement }) };
+  return { ...dropBand(unboxed(p, l)), ...(orientation && { orientation }), ...(placement && { placement }) };
 }
 
 /**
@@ -518,7 +522,10 @@ export function putInBox(p: Project, layerId: string, boxId: string): { project:
   const moved = !keepsClick && l.click && !b.click;
   const dropped = !keepsClick && l.click && b.click ? l.click.url : undefined;
   const layers = p.creative.layers.map(x => {
-    if (x.id === layerId) { const inside = following(dropBand(x)), { click: _, ...rest } = inside; return { ...(keepsClick ? inside : rest), inBox: boxId }; }
+    if (x.id === layerId) {
+      const inside = following(dropBand(drawnIn(x, x.inBox ? p.creative.layers.find(y => y.id === x.inBox) : undefined, b))), { click: _, ...rest } = inside;
+      return { ...(keepsClick ? inside : rest), inBox: boxId };
+    }
     return x.id === boxId && moved ? { ...x, click: l.click } : x;
   });
   return { project: withLayers(p, layers), ...(dropped && { dropped }) };
@@ -617,7 +624,7 @@ export function bindLayer(p: Project, id: string, eventId: string | null): Proje
       const e = 'event' in l.timing ? event(l.timing.event) : undefined;
       return { ...freed(p, l), ...(e && { timing: eventWindow(p, e) }) };
     }
-    if (eventId !== null) return l.content.kind === 'marquee' || !event(eventId) ? l : { ...following(dropBand(l)), timing: { event: eventId } };
+    if (eventId !== null) return l.content.kind === 'marquee' || !event(eventId) ? l : { ...following(dropBand(unboxed(p, l))), timing: { event: eventId } };
     const e = 'event' in l.timing ? event(l.timing.event) : undefined;
     return e ? { ...freed(p, l), timing: eventWindow(p, e) } : l;
   }));

@@ -9,6 +9,7 @@ import { videoFrac } from '../creative/bands';
 import type { PlayerEvent } from '../creative/creative';
 import type { Ui } from './app';
 import { emptyProject, type Project } from '../project/project';
+import { toFrame, turnCss } from './turn';
 
 let host: HTMLElement;
 let store: Store<Project>;
@@ -114,7 +115,7 @@ test('click selects, shift-click toggles, empty click clears', () => {
   click(30, 30);
   expect(ui.selection).toEqual(['box-1']);
   expect(host.querySelectorAll('.cuelay-outline').length).toBe(1);
-  expect(host.querySelectorAll('[data-handle]').length).toBe(8);
+  expect(host.querySelectorAll('[data-handle]:not([data-handle=turn])').length).toBe(8);
   click(310, 210, { shiftKey: true });
   expect(ui.selection).toEqual(['box-1', 'text-2']);
   expect(host.querySelectorAll('.cuelay-outline').length).toBe(2);
@@ -451,7 +452,7 @@ test('preview sizes disable editing, and a press there says why', () => {
   ui = { ...ui, frame: 'design' };
   canvas.update();
   expect(frame().style.width).toBe('640px');
-  expect(host.querySelectorAll('[data-handle]').length).toBe(8);
+  expect(host.querySelectorAll('[data-handle]:not([data-handle=turn])').length).toBe(8);
 });
 
 test('pointer deltas are divided by the scale', () => {
@@ -1042,6 +1043,163 @@ test('a contained image resizes at its picture shape: no space between the pictu
   up(0, 30);
   expect(box(r.id)).toMatchObject({ x: 0, width: 160, height: 80 }); // the opposite corner stays
   expect(box(r.id).y + box(r.id).height).toBe(105);
+});
+
+describe('turned layers on the canvas', () => {
+  /** box-1 (20,20 100×50) turned 90 about its centre (70,45): drawn over 45..95 × −5..95. */
+  const turned = (): Project => updateLayer(project(), 'box-1', l => ({ ...l, rotate: 90 }));
+
+  test('the outline is turned with the layer', () => {
+    const p = turned();
+    mount(p, { selection: ['box-1'] });
+    const o = host.querySelector<HTMLElement>('[data-selected="box-1"]')!;
+    expect(o.style.transform).toBe(turnCss(p.creative.layers[0], p.creative.layers));
+  });
+
+  test('a press hits the turned shape, not the unturned rectangle', () => {
+    mount(turned());
+    click(110, 25); // in the unturned rectangle only
+    expect(ui.selection).toEqual([]);
+    click(70, 80); // in the turned shape only
+    expect(ui.selection).toEqual(['box-1']);
+  });
+
+  test('inside a turned box, a press hits what is in it where it is drawn', () => {
+    // text-2 (30,30 40×20) in box-1: its centre (50,40) is drawn at (75,25).
+    mount(updateLayer(setBox(turned(), 'text-2', { x: 30, y: 30, width: 40, height: 20 }), 'text-2', l => ({ ...l, inBox: 'box-1' })));
+    click(75, 25);
+    expect(ui.selection).toEqual(['text-2']);
+    click(50, 40); // where it would be unturned: the box there
+    expect(ui.selection).toEqual(['box-1']);
+  });
+
+  test('drag-select takes the turned shape', () => {
+    mount(turned());
+    down(100, 75); // outside both; the band 90..100 × 75..85 meets the turned shape (45..95 × −5..95), not the unturned (y 20..70)
+    move(95, 80);
+    move(90, 85);
+    up(90, 85);
+    expect(ui.selection).toEqual(['box-1']);
+  });
+});
+
+describe('turning and resizing turned layers', () => {
+  const zone = (corner: string) => host.querySelector<HTMLElement>(`[data-handle="turn"][data-corner="${corner}"]`)!;
+  const layer = (id: string) => store.state.creative.layers.find(l => l.id === id)!;
+  /** From (125,15), round box-1's centre (70,45) by `deg`. */
+  const round = (deg: number) => {
+    const a = Math.atan2(15 - 45, 125 - 70) + (deg * Math.PI) / 180;
+    return { x: 70 + 50 * Math.cos(a), y: 45 + 50 * Math.sin(a) };
+  };
+
+  test('a single selection has a turn zone outside each corner; several have none', () => {
+    mount(project(), { selection: ['box-1'] });
+    expect([...host.querySelectorAll<HTMLElement>('[data-handle="turn"][data-corner]')].map(e => e.dataset.corner)).toEqual(['nw', 'ne', 'se', 'sw']);
+    expect(host.querySelectorAll('[data-handle="turn"][data-knob]').length).toBe(1); // and a knob above the top edge
+    canvas.destroy(); host.remove();
+    mount(project(), { selection: ['box-1', 'text-2'] });
+    expect(host.querySelectorAll('[data-handle="turn"]').length).toBe(0);
+  });
+
+  test('dragging a turn zone turns the layer round its centre; one undo puts it back', () => {
+    mount(project(), { selection: ['box-1'] });
+    fire('pointerdown', 125, 15, {}, zone('ne'));
+    for (const d of [30, 60, 90]) { const q = round(d); move(q.x, q.y); }
+    up(round(90).x, round(90).y);
+    expect(layer('box-1').rotate).toBeCloseTo(90, 1);
+    store.undo();
+    expect('rotate' in layer('box-1')).toBe(false);
+    expect(store.canUndo).toBe(false);
+  });
+
+  test('dragging the knob turns the layer too', () => {
+    mount(project(), { selection: ['box-1'] });
+    const knob = host.querySelector<HTMLElement>('[data-handle="turn"][data-knob]')!;
+    fire('pointerdown', 70, -10, {}, knob); // above box-1's centre (70,45)
+    move(100, 20);
+    move(130, 45); // right of the centre: a quarter turn
+    up(130, 45);
+    expect(layer('box-1').rotate).toBeCloseTo(90, 1);
+  });
+
+  test('Shift turns by 15°', () => {
+    mount(project(), { selection: ['box-1'] });
+    fire('pointerdown', 125, 15, {}, zone('ne'));
+    const q = round(52);
+    fire('pointermove', q.x, q.y, { shiftKey: true });
+    up(q.x, q.y);
+    expect(layer('box-1').rotate).toBe(45);
+  });
+
+  test('a turned layer resizes along its own sides, the opposite edge staying put', () => {
+    const p = updateLayer(project(), 'box-1', l => ({ ...l, rotate: 90 }));
+    mount(p, { selection: ['box-1'] });
+    const westMiddle = () => { const l = layer('box-1'); return toFrame(l, [l], { x: l.box.x, y: l.box.y + l.box.height / 2 }); };
+    const was = westMiddle();
+    fire('pointerdown', 70, 95, {}, handle('e')); // its east edge is drawn at the bottom
+    move(70, 105);
+    move(70, 115);
+    up(70, 115);
+    expect(layer('box-1').box).toMatchObject({ width: 120, height: 50 });
+    expect(westMiddle().x).toBeCloseTo(was.x, 0);
+    expect(westMiddle().y).toBeCloseTo(was.y, 0);
+  });
+
+  test('a turned contained image keeps its picture shape', () => {
+    const r = addLayer(emptyProject(), 'image', { src: 'assets/turn-1.png', width: 100, height: 100 });
+    mount(updateLayer(setBox(r.project, r.id, { x: 20, y: 20, width: 100, height: 50 }), r.id, l => ({ ...l, rotate: 30 })), { selection: [r.id] });
+    const img = host.querySelector<HTMLImageElement>('.cuelay-stage img')!;
+    Object.defineProperties(img, { naturalWidth: { value: 200 }, naturalHeight: { value: 100 } });
+    img.dispatchEvent(new Event('load'));
+    fire('pointerdown', 0, 0, {}, handle('se'));
+    move(15, 5);
+    up(30, 10);
+    const b = layer(r.id).box;
+    expect(b.width / b.height).toBeCloseTo(2, 1);
+  });
+
+  test('moving a layer alone inside a turned box moves it along the box', () => {
+    const p = updateLayer(updateLayer(setBox(project(), 'text-2', { x: 30, y: 30, width: 40, height: 20 }), 'text-2', l => ({ ...l, inBox: 'box-1' })), 'box-1', l => ({ ...l, rotate: 90 }));
+    mount(p, { selection: ['text-2'] });
+    down(75, 25); // text-2's centre, as drawn
+    move(75, 30);
+    move(75, 35);
+    up(75, 35);
+    expect(layer('text-2').box).toMatchObject({ x: 40, y: 30 }); // screen down is the box's own +x
+    expect(layer('box-1').box).toMatchObject({ x: 20, y: 20 });
+  });
+});
+
+test('a turned layer’s slide path is drawn in the frame’s direction', () => {
+  // box-1 (100×50) turned 90 and sliding in from 100 to the left: in its turned outline, that is 100 down.
+  mount(updateLayer(project(), 'box-1', l => ({ ...l, rotate: 90, enter: 'slide', from: { x: -100, y: 0 } })), { selection: ['box-1'] });
+  const dot = host.querySelector<HTMLElement>('[data-handle="from"]')!;
+  expect([parseFloat(dot.style.left), parseFloat(dot.style.top)].map(v => Math.round(v))).toEqual([50, 125]);
+});
+
+describe('the turn cursor faces the way it turns', () => {
+  const cursor = (el: Element) => (el as HTMLElement).style.getPropertyValue('--cuelay-turn');
+  test('each corner and the knob have their own arrow, turned with the layer', () => {
+    mount(updateLayer(project(), 'box-1', l => ({ ...l, rotate: 90 })), { selection: ['box-1'] });
+    const at = (sel: string) => cursor(host.querySelector(`[data-handle="turn"]${sel}`)!);
+    // The arrow is drawn for the top-left corner (0); the others step by 90, the knob (top middle) is 45. Plus the layer's 90.
+    expect(at('[data-corner="nw"]')).toContain('rotate(90');
+    expect(at('[data-corner="ne"]')).toContain('rotate(180');
+    expect(at('[data-corner="se"]')).toContain('rotate(270');
+    expect(at('[data-corner="sw"]')).toContain('rotate(0');
+    expect(at('[data-knob]')).toContain('rotate(135');
+  });
+  test('while turning, the arrow turns with the layer', () => {
+    mount(project(), { selection: ['box-1'] });
+    const knob = host.querySelector<HTMLElement>('[data-handle="turn"][data-knob]')!;
+    fire('pointerdown', 70, -10, {}, knob);
+    move(100, 20);
+    move(130, 45); // a quarter turn
+    expect(frame().hasAttribute('data-turning')).toBe(true);
+    expect(cursor(frame())).toContain('rotate(135'); // the knob's 45, plus 90
+    up(130, 45);
+    expect(frame().hasAttribute('data-turning')).toBe(false);
+  });
 });
 
 describe('seen through the L on the canvas', () => {

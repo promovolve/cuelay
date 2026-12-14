@@ -198,7 +198,7 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
   outline: calc(1.5px / var(--k, 1)) solid var(--accent);
 }
 /* A selected layer outside its time: dimmed in its resting pose, with when it is shown. Beats the Stage's hiding rules. */
-.cuelay-editor .cuelay-stage-root .cuelay-layer[data-ghost][data-phase] { visibility: visible; opacity: 0.35; transform: none; transition: none; }
+.cuelay-editor .cuelay-stage-root .cuelay-layer[data-ghost][data-phase] { visibility: visible; opacity: 0.35; translate: none; scale: none; transition: none; } /* its turn stays */
 .cuelay-outline[data-ghost] { outline-style: dashed; }
 /* A squeezeback's L: its outline is drawn, the frame's box is not (it would cross the video). */
 .cuelay-outline[data-l] { outline: none; pointer-events: none; }
@@ -246,6 +246,26 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 [data-handle=s] { left: 50%; top: 100%; cursor: ns-resize; }
 [data-handle=sw] { left: 0; top: 100%; cursor: nesw-resize; }
 [data-handle=w] { left: 0; top: 50%; cursor: ew-resize; }
+/* While turning, the arrow follows the layer round. */
+.cuelay-frame[data-turning], .cuelay-frame[data-turning] * { cursor: var(--cuelay-turn), crosshair !important; }
+/* Turn zones (Figma's): just outside each corner, unseen, under the resize handles; a curved-arrow cursor. */
+.cuelay-outline [data-handle=turn] {
+  width: calc(16px / var(--k, 1)); height: calc(16px / var(--k, 1)); background: none; border: 0;
+  cursor: var(--cuelay-turn), crosshair; /* the arrow, turned per spot and with the layer (canvas.ts turnCursor) */
+}
+.cuelay-outline [data-handle=turn][data-corner=nw] { left: 0; top: 0; transform: translate(-100%, -100%); }
+.cuelay-outline [data-handle=turn][data-corner=ne] { left: 100%; top: 0; transform: translate(0, -100%); }
+.cuelay-outline [data-handle=turn][data-corner=se] { left: 100%; top: 100%; transform: none; }
+.cuelay-outline [data-handle=turn][data-corner=sw] { left: 0; top: 100%; transform: translate(-100%, 0); }
+/* The knob: a round handle on a short stem above the top edge, clear of the "Shown …" note. */
+.cuelay-outline [data-handle=turn][data-knob] {
+  left: 50%; top: calc(-30px / var(--k, 1)); width: calc(11px / var(--k, 1)); height: calc(11px / var(--k, 1));
+  border-radius: 50%; background: #fff; border: calc(1.5px / var(--k, 1)) solid var(--accent); transform: translate(-50%, -50%);
+}
+.cuelay-outline [data-handle=turn][data-knob]::after {
+  content: ''; position: absolute; left: 50%; top: 100%; width: calc(1.5px / var(--k, 1)); height: calc(20px / var(--k, 1));
+  background: var(--accent); transform: translateX(-50%); pointer-events: none;
+}
 /* A slide's way in (filled) and way out (hollow): dots on a dashed line from the layer's center, off the frame too. */
 .cuelay-outline [data-handle=from], .cuelay-outline [data-handle=to] { border-radius: 50%; cursor: grab; width: calc(11px / var(--k, 1)); height: calc(11px / var(--k, 1)); }
 .cuelay-outline [data-handle=from] { background: var(--accent); }

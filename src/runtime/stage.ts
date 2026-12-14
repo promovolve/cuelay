@@ -9,11 +9,12 @@ import { layerPhase, type Phase, type Shrink } from './timing';
 const POSES: Record<string, [enter: string, exit: string]> = {
   fade: ['opacity:0', 'opacity:0'],
   // The layer's from and to points (Stage sets them), faded only where it would be seen.
-  slide: ['opacity:var(--cuelay-fa);transform:translate(var(--cuelay-fx),var(--cuelay-fy))', 'opacity:var(--cuelay-ta);transform:translate(var(--cuelay-tx),var(--cuelay-ty))'],
-  pop: ['opacity:0;transform:scale(.8)', 'opacity:0;transform:scale(.8)'],
+  // translate and scale, not transform: they compose with a layer's rotate, so a slide still travels across the frame.
+  slide: ['opacity:var(--cuelay-fa);translate:var(--cuelay-fx) var(--cuelay-fy)', 'opacity:var(--cuelay-ta);translate:var(--cuelay-tx) var(--cuelay-ty)'],
+  pop: ['opacity:0;scale:.8', 'opacity:0;scale:.8'],
   // Promovolve's: rise floats away as it leaves; stamp is a hanko press, arriving large and settling.
-  rise: ['opacity:var(--cuelay-fa);transform:translate(var(--cuelay-fx),var(--cuelay-fy)) scale(.96)', 'opacity:var(--cuelay-ta);transform:translate(var(--cuelay-tx),var(--cuelay-ty)) scale(.96)'],
-  stamp: ['opacity:0;transform:scale(1.18)', 'opacity:0;transform:scale(1.18)'],
+  rise: ['opacity:var(--cuelay-fa);translate:var(--cuelay-fx) var(--cuelay-fy);scale:.96', 'opacity:var(--cuelay-ta);translate:var(--cuelay-tx) var(--cuelay-ty);scale:.96'],
+  stamp: ['opacity:0;scale:1.18', 'opacity:0;scale:1.18'],
 };
 /** An entrance's curve, where it isn't the plain ease: the curve of the style a transition goes to is the one used. */
 const ENTER_CURVES: Record<string, string> = { pop: 'cubic-bezier(.34,1.56,.64,1)', stamp: 'cubic-bezier(.5,0,.2,1)' };
@@ -37,9 +38,9 @@ export const STAGE_CSS = [
   `${L}[data-fill]::before{content:'';position:absolute;inset:0;z-index:-1;background:var(--cuelay-fill);opacity:var(--cuelay-fo,1);border-radius:inherit}`,
   '.cuelay-l{position:absolute;inset:0;pointer-events:none}',
   `${L}[data-band]>.cuelay-inner{position:absolute;width:auto;height:auto}`,
-  `${L}{position:absolute;box-sizing:border-box;pointer-events:auto;transition:opacity var(--cuelay-t,.3s),transform var(--cuelay-t,.3s),visibility 0s}`,
+  `${L}{position:absolute;box-sizing:border-box;pointer-events:auto;transition:opacity var(--cuelay-t,.3s),translate var(--cuelay-t,.3s),scale var(--cuelay-t,.3s),visibility 0s}`,
   `${L}[data-click]{cursor:pointer}`,
-  `${HIDDEN}{visibility:hidden;pointer-events:none;transition:opacity var(--cuelay-t,.3s),transform var(--cuelay-t,.3s),visibility 0s var(--cuelay-t,.3s)}`,
+  `${HIDDEN}{visibility:hidden;pointer-events:none;transition:opacity var(--cuelay-t,.3s),translate var(--cuelay-t,.3s),scale var(--cuelay-t,.3s),visibility 0s var(--cuelay-t,.3s)}`,
   `${L}[data-phase=before][data-enter=none],${L}[data-phase=after][data-exit=none]{transition:none}`,
   ...Object.entries(POSES).flatMap(([name, [enter, exit]]) => [
     `${L}[data-phase=before][data-enter=${name}]{${enter}}`,
@@ -246,7 +247,7 @@ export class Stage {
     for (const [k, d] of [['f', layer.from ?? FROM], ['t', layer.to ?? TO]] as const) {
       outer.style.setProperty(`--cuelay-${k}x`, u(d.x));
       outer.style.setProperty(`--cuelay-${k}y`, u(d.y));
-      outer.style.setProperty(`--cuelay-${k}a`, offFrame(layer.box, d, this.creative.frame) ? '1' : '0');
+      outer.style.setProperty(`--cuelay-${k}a`, offFrame(layer.box, d, this.creative.frame, layer.rotate) ? '1' : '0');
     }
     const shrink = layer.band && 'event' in layer.timing
       ? this.creative.events.find((e): e is Shrink => e.id === (layer.timing as { event: string }).event && e.type === 'shrink')
@@ -263,6 +264,7 @@ export class Stage {
       const f = bandRect(host.piece, host.layout, host.shrink.corner, host.shrink.scale), fr = this.creative.frame;
       Object.assign(outer.style, boxCss({ ...layer.box, x: layer.box.x - f.x * fr.width, y: layer.box.y - f.y * fr.height }, { width: f.w * fr.width, height: f.h * fr.height }));
     } else Object.assign(outer.style, boxCss(layer.box, this.creative.frame));
+    if (layer.rotate) outer.style.rotate = `${layer.rotate}deg`; // about its centre; composes with the presets' translate and scale
     this.phases.set(layer.id, held ? 'on' : 'before');
     this.els.set(layer.id, outer);
     if ((layer.click && !layer.inBox) || layer.content.kind === 'qr') {

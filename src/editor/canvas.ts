@@ -22,6 +22,7 @@ import { pressSelection, toggleSelection } from './groups';
 import { slideAt, slideColor } from './slides';
 import { HANDLES, mountCrop } from './crop';
 import { snap, type Guide, type Rect } from './snap';
+import { toLocal, turnAngle, turnCss, turnedBounds, turnedResize } from './turn';
 import type { Store } from './store';
 import { w } from './words';
 
@@ -68,7 +69,19 @@ export type CanvasOptions = {
 };
 
 const MARGIN = 24; // px around the fitted frame
-type Handle = (typeof HANDLES)[number] | 'from' | 'to';
+type Handle = (typeof HANDLES)[number] | 'from' | 'to' | 'turn';
+/** Where a single selection can be turned, Figma's way: just outside its corners. */
+const TURNS = ['nw', 'ne', 'se', 'sw'] as const;
+/** The turn cursor: a curved arrow with a head at each end (it turns both ways), drawn for the top-left corner, turned `deg` to face the way that spot turns. */
+const turnCursor = (deg: number): string => {
+  const a = Math.round((((deg % 360) + 360) % 360) * 10) / 10;
+  // One outline: a band round the corner, a head on each end (it turns both ways), black with a white edge, like the system's other pointers.
+  const arrow = 'M2.5 17L6.5 22L10.5 17H8A9 9 0 0 1 17 8V10.5L22 6.5L17 2.5V5A12 12 0 0 0 5 17Z';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path transform="rotate(${a} 12 12)" d="${arrow}" fill="black" stroke="white" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+  return `url('data:image/svg+xml,${encodeURIComponent(svg)}') 12 12`;
+};
+/** Where each turn spot's arrow faces, before the layer's own turn: the knob sits between nw and ne. */
+const TURN_AT = { nw: 0, ne: 90, se: 180, sw: 270, knob: 45 } as const;
 type Gesture = {
   pointer: number; x: number; y: number;
   /** The project when the gesture began: every move is computed from it, not from the last move. */
@@ -77,6 +90,8 @@ type Gesture = {
   pan?: { zoom: number; x: number; y: number };
   /** A press on empty space: where it began, in frame units, and the selection Shift keeps. */
   band?: { x: number; y: number; keep: string[] };
+  /** A turn: where the pressed spot's arrow faced before the layer's turn (TURN_AT). */
+  turnAt?: number;
 };
 
 const ASSET = /^assets\//;
@@ -130,31 +145,10 @@ const ZOOMS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
 /** How a shortcut's modifier is written in a tooltip: ⌘ on a Mac, Ctrl+ elsewhere. */
 export const MOD = typeof navigator !== 'undefined' && /Mac|iP/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 
-function union(boxes: Box[]): Rect {
+function union(boxes: Rect[]): Rect {
   const x = Math.min(...boxes.map(b => b.x));
   const y = Math.min(...boxes.map(b => b.y));
   return { x, y, width: Math.max(...boxes.map(b => b.x + b.width)) - x, height: Math.max(...boxes.map(b => b.y + b.height)) - y };
-}
-
-/**
- * A box resized from `handle` by (dx, dy), the opposite side staying where it is. With a shape `r` (width over height)
- * it keeps it: the side dragged most leads, and an edge handle grows the other side about its middle.
- */
-function resized(b: Box, handle: Handle, dx: number, dy: number, r?: number): Partial<Box> {
-  const out: Partial<Box> = {};
-  if (handle.includes('e')) out.width = Math.max(MIN_SIZE, Math.round(b.width + dx));
-  if (handle.includes('w')) { out.width = Math.max(MIN_SIZE, Math.round(b.width - dx)); out.x = b.x + b.width - out.width; }
-  if (handle.includes('s')) out.height = Math.max(MIN_SIZE, Math.round(b.height + dy));
-  if (handle.includes('n')) { out.height = Math.max(MIN_SIZE, Math.round(b.height - dy)); out.y = b.y + b.height - out.height; }
-  if (!r) return out;
-  const across = /[ew]/.test(handle), down = /[ns]/.test(handle);
-  const byWidth = across && (!down || Math.abs(dx) / b.width >= Math.abs(dy) / b.height);
-  const width = byWidth ? out.width! : out.height! * r, height = byWidth ? out.width! / r : out.height!;
-  return {
-    width, height,
-    x: handle.includes('w') ? b.x + b.width - width : across ? b.x : b.x + (b.width - width) / 2,
-    y: handle.includes('n') ? b.y + b.height - height : down ? b.y : b.y + (b.height - height) / 2,
-  };
 }
 
 export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
@@ -456,24 +450,32 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     };
     /** A slide's or rise's way in and way out: a line from the layer's center to each dot, dragged to move it. */
     const trail = (l: Layer) => {
-      const ends = ([['from', l.enter, l.from ?? FROM], ['to', l.exit, l.to ?? TO]] as const).filter(([, p]) => travels(p));
+      // The way in and out are in the frame's directions; the outline is turned with the layer: turned back to draw them.
+      const a = -(((l.rotate ?? 0) + (p.creative.layers.find(b => b.id === l.inBox)?.rotate ?? 0)) * Math.PI) / 180;
+      const back = (d: Offset): Offset => ({ x: d.x * Math.cos(a) - d.y * Math.sin(a), y: d.x * Math.sin(a) + d.y * Math.cos(a) });
+      const ends = ([['from', l.enter, back(l.from ?? FROM)], ['to', l.exit, back(l.to ?? TO)]] as const).filter(([, p]) => travels(p));
       const cx = l.box.width / 2, cy = l.box.height / 2;
       return ends.length ? html`
         <svg class="cuelay-path"><path d=${ends.map(([, , d]) => `M${cx} ${cy}l${d.x} ${d.y}`).join('')}></path></svg>
         ${ends.map(([k, , d]) => html`<i data-handle=${k} title=${k === 'from' ? w('Where it comes from') : w('Where it leaves to')} style="left:${cx + d.x}px;top:${cy + d.y}px"></i>`)}` : nothing;
     };
+    /** The layer's turn as drawn: its own and its box's. */
+    const turnOf = (l: Layer) => (l.rotate ?? 0) + (p.creative.layers.find(b => b.id === l.inBox)?.rotate ?? 0);
     render(html`
       ${[...ls].map(lOutline)}
       ${selected.filter(l => !(l.band && 'event' in l.timing)).map(l => html`
         <div class="cuelay-outline" data-selected=${l.id} ?data-ghost=${ghosts.has(l.id)} ?data-locked=${!!p.locked?.includes(l.id)}
-          style="left:${l.box.x}px;top:${l.box.y}px;width:${l.box.width}px;height:${l.box.height}px">
-          ${selected.length === 1 && pressable(l) && !l.band ? [HANDLES.map(h => html`<i data-handle=${h}></i>`), trail(l)] : nothing}
+          style="left:${l.box.x}px;top:${l.box.y}px;width:${l.box.width}px;height:${l.box.height}px;transform-origin:0 0;transform:${turnCss(l, p.creative.layers)}">
+          ${selected.length === 1 && pressable(l) && !l.band ? [
+            TURNS.map(c => html`<i data-handle="turn" data-corner=${c} title=${w('Turn (Shift: by 15°)')} style="--cuelay-turn:${turnCursor(TURN_AT[c] + turnOf(l))}"></i>`), // under the resize handles
+            html`<i data-handle="turn" data-knob title=${w('Turn (Shift: by 15°)')} style="--cuelay-turn:${turnCursor(TURN_AT.knob + turnOf(l))}"></i>`, // the one to see: above the top edge
+            HANDLES.map(h => html`<i data-handle=${h}></i>`), trail(l)] : nothing}
           ${note(l) ? html`<span class="cuelay-when">${note(l)}</span>` : nothing}
         </div>`)}
       ${guides.map(g => html`<div class="cuelay-guide" data-axis=${g.axis} data-at=${g.at} style="${g.axis === 'x' ? 'left' : 'top'}:${g.at}px"></div>`)}
       ${playing.length ? html`<div class="cuelay-player">${playing.map(e => html`<p>${playerNote(e)}</p>`)}</div>` : nothing}
       ${typed && words ? html`<textarea class="cuelay-text-edit" aria-label=${w('Text')} spellcheck="false" .value=${words.text}
-        style="left:${typed.box.x}px;top:${typed.box.y}px;width:${typed.box.width}px;height:${typed.box.height}px;font-family:${words.style.family};font-size:${words.style.size}px;font-weight:${words.style.weight};color:${words.style.color};text-align:${words.style.align};line-height:${words.style.lineHeight}"
+        style="left:${typed.box.x}px;top:${typed.box.y}px;width:${typed.box.width}px;height:${typed.box.height}px;transform-origin:0 0;transform:${turnCss(typed, p.creative.layers)};font-family:${words.style.family};font-size:${words.style.size}px;font-weight:${words.style.weight};color:${words.style.color};text-align:${words.style.align};line-height:${words.style.lineHeight}"
         @keydown=${(e: KeyboardEvent) => {
           if (e.key === 'Escape') { dropTyping = true; (e.target as HTMLElement).blur(); }
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) (e.target as HTMLElement).blur();
@@ -489,8 +491,13 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     const r = frame.getBoundingClientRect();
     const x = (e.clientX - r.left) / scale;
     const y = (e.clientY - r.top) / scale;
-    const inside = (l: Layer) => pressable(l) && !onVideo(l, x, y) && x >= l.box.x && x < l.box.x + l.box.width && y >= l.box.y && y < l.box.y + l.box.height;
-    const top = [...store.state.creative.layers].reverse();
+    const all = store.state.creative.layers;
+    const inside = (l: Layer) => {
+      if (!pressable(l) || onVideo(l, x, y)) return false; // seen through the L: not where the shrunk video is
+      const q = toLocal(l, all, { x, y }); // where the press is in the layer's unturned frame
+      return q.x >= l.box.x && q.x < l.box.x + l.box.width && q.y >= l.box.y && q.y < l.box.y + l.box.height;
+    };
+    const top = [...all].reverse();
     const hit = top.find(inside);
     return hit?.band ? top.find(l => l.inBand === hit.id && inside(l)) ?? hit : hit; // under a band's press, what is in it first
   }
@@ -514,15 +521,18 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     if (!editing() || e.button !== 0 || gesture) return;
     const p = store.state;
     const ui = o.ui();
-    const begin = (ids: string[], handle?: Handle): void => {
-      gesture = { pointer: e.pointerId, x: e.clientX, y: e.clientY, base: p, ids, handle, moved: false };
+    const begin = (ids: string[], handle?: Handle, turnAt?: number): void => {
+      gesture = { pointer: e.pointerId, x: e.clientX, y: e.clientY, base: p, ids, handle, moved: false, ...(turnAt !== undefined && { turnAt }) };
       // A captured pointer keeps reporting outside the frame and the window. Synthetic pointers can't be captured.
       try { frame.setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
       // No preventDefault: the press must still take focus out of a field, or Delete would edit the field.
     };
 
     const handle = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-handle]')?.dataset.handle : undefined;
-    if (handle && ui.selection.length === 1) return begin(ui.selection, handle as Handle);
+    if (handle && ui.selection.length === 1) {
+      const corner = (e.target as Element).closest<HTMLElement>('[data-handle]')?.dataset.corner as (typeof TURNS)[number] | undefined;
+      return begin(ui.selection, handle as Handle, handle === 'turn' ? TURN_AT[corner ?? 'knob'] : undefined);
+    }
 
     const r = frame.getBoundingClientRect();
     const x = (e.clientX - r.left) / scale;
@@ -562,7 +572,10 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
       band = { x: Math.min(x, g.band.x), y: Math.min(y, g.band.y), width: Math.abs(dx), height: Math.abs(dy) };
       const b = band;
       // A band wholly on the shrunk video touches nothing seen through the L.
-      const touched = layers.filter(l => pressable(l) && !(onVideo(l, b.x, b.y) && onVideo(l, b.x + b.width, b.y + b.height)) && l.box.x < b.x + b.width && b.x < l.box.x + l.box.width && l.box.y < b.y + b.height && b.y < l.box.y + l.box.height);
+      const touched = layers.filter(l => {
+        const t = turnedBounds(l, layers); // as drawn
+        return pressable(l) && !(onVideo(l, b.x, b.y) && onVideo(l, b.x + b.width, b.y + b.height)) && t.x < b.x + b.width && b.x < t.x + t.width && t.y < b.y + b.height && b.y < t.y + t.height;
+      });
       const ids = new Set(touched.flatMap(l => pressSelection(g.base, l.id)));
       o.setUi({ selection: [...g.band.keep, ...layers.map(l => l.id).filter(id => ids.has(id) && !g.band!.keep.includes(id))] });
       return;
@@ -576,15 +589,31 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
         const d: Offset = l[k] ?? (k === 'from' ? FROM : TO);
         let x = Math.round(d.x + dx), y = Math.round(d.y + dy);
         if (e.shiftKey) { if (Math.abs(x) >= Math.abs(y)) y = 0; else x = 0; } // straight across or up and down
-        const at = clearFrame(l.box, { x, y }, g.base.creative.frame);
+        const at = clearFrame(l.box, { x, y }, g.base.creative.frame, l.rotate);
         next = updateLayer(g.base, l.id, x => ({ ...x, [k]: at }));
-      } else next = setBox(g.base, l.id, resized(l.box, k, dx, dy, keptShape(l, src => pictureShape(o.assetUrl(src)) ?? pictureShape(src))));
+      } else if (k === 'turn') {
+        const r = frame.getBoundingClientRect();
+        const at = (cx: number, cy: number) => ({ x: (cx - r.left) / scale, y: (cy - r.top) / scale });
+        const a = Math.round(turnAngle(l, layers, at(g.x, g.y), at(e.clientX, e.clientY), e.shiftKey) * 10) / 10;
+        next = updateLayer(g.base, l.id, x => { const { rotate: _, ...rest } = x; return a ? { ...rest, rotate: a } : rest; });
+        // The arrow keeps facing the way it turns: on the frame, as the pointer is captured there.
+        frame.dataset.turning = '';
+        frame.style.setProperty('--cuelay-turn', turnCursor((g.turnAt ?? TURN_AT.knob) + a + (layers.find(b => b.id === l.inBox)?.rotate ?? 0)));
+      } else next = setBox(g.base, l.id, turnedResize(l, layers, k, dx, dy, keptShape(l, src => pictureShape(o.assetUrl(src)) ?? pictureShape(src))));
     } else {
       const moving = layers.filter(l => g.ids.includes(l.id) && !g.base.locked?.includes(l.id)); // a locked layer stays put
       if (!moving.length) return end();
-      const rect = union(moving.map(l => l.box));
+      // All held by one turned box that stays: they move along the box, the drag turned into its frame; no snapping.
+      const holder = layers.find(b => b.id === moving[0].inBox);
+      if (holder?.rotate && !g.ids.includes(holder.id) && moving.every(l => l.inBox === holder.id)) {
+        const a = (-holder.rotate * Math.PI) / 180;
+        store[g.moved ? 'replace' : 'commit'](() => moveLayers(g.base, g.ids, dx * Math.cos(a) - dy * Math.sin(a), dx * Math.sin(a) + dy * Math.cos(a)));
+        g.moved = true;
+        return;
+      }
+      const rect = union(moving.map(l => turnedBounds(l, layers)));
       const { frame: designed } = g.base.creative;
-      const others = [...layers.filter(l => !g.ids.includes(l.id) && visible(l)).map(l => l.box), ...(shrinkOn ? [shrunk(designed, shrinkOn.scale, shrinkOn.corner)] : [])];
+      const others = [...layers.filter(l => !g.ids.includes(l.id) && visible(l)).map(l => turnedBounds(l, layers)), ...(shrinkOn ? [shrunk(designed, shrinkOn.scale, shrinkOn.corner)] : [])];
       const s = snap({ ...rect, x: rect.x + dx, y: rect.y + dy }, others, designed, 4 / scale); // 4 screen px
       dx += s.dx;
       dy += s.dy;
@@ -601,6 +630,8 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
     const { pointer } = gesture;
     gesture = null;
     guides = [];
+    delete frame.dataset.turning;
+    frame.style.removeProperty('--cuelay-turn');
     band = undefined;
     try { frame.releasePointerCapture(pointer); } catch { /* already released */ }
     update();

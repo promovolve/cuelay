@@ -1423,3 +1423,14 @@ test('a picture whose shape becomes known after the panel was drawn: W still kee
   expect(layer(r.id).box).toMatchObject({ width: 300, height: 150 });
   shapes = {};
 });
+
+test('rotation', () => {
+  mount(three(), ['box-2']);
+  expect(field('rotate').value).toBe('0');
+  change('rotate', '30');
+  expect(layer('box-2').rotate).toBe(30);
+  change('rotate', '270');
+  expect(layer('box-2').rotate).toBe(-90); // wrapped into −180..180
+  change('rotate', '0');
+  expect('rotate' in layer('box-2')).toBe(false);
+});
