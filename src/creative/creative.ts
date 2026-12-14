@@ -54,6 +54,8 @@ export type Layer = {
   style: BoxStyle; content: Content; click?: { url?: string };
   /** One piece of the L the shrunk video leaves; only on a layer bound to a shrink. Absent = a free layer. */
   band?: BandPiece;
+  /** Turned this many degrees (−180..180, clockwise) about its centre; absent = 0. Never on a band: it fills its L. */
+  rotate?: number;
   /** Shown in this band: revealed and clipped with it. The box is in the frame, where it shows once the video has shrunk. */
   inBand?: string;
   /** In this box: shown, moved and clipped with it, with its timing. The box is in the frame, like any layer's. */
@@ -208,6 +210,10 @@ function layer(v: unknown, p: string, shrinks: Map<string, BandLayout | undefine
   oneOf(l.exit, PRESETS, `${p}.exit`);
   for (const k of ['from', 'to'] as const) optional(l, k, (x, q) => { const o = obj(x, q); num(o.x, `${q}.x`); num(o.y, `${q}.y`); }, p);
   optional(l, 'transition', (x, q) => { if (num(x, q) < 0.1 || (x as number) > 3) fail(q, 'must be 0.1-3'); }, p);
+  optional(l, 'rotate', (x, q) => {
+    if (Math.abs(num(x, q)) > 180) fail(q, 'must be -180 to 180');
+    if (l.band !== undefined) fail(q, 'a band is not turned: it fills its L');
+  }, p);
   const s = obj(l.style, `${p}.style`);
   optional(s, 'fill', colour, `${p}.style`);
   optional(s, 'radius', (x, q) => (x === 'pill' ? x : num(x, q, 'nonneg')), `${p}.style`);

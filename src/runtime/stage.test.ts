@@ -222,7 +222,7 @@ test('a turned layer is drawn turned about its centre', () => {
 });
 
 test('entrances and exits use translate and scale, so they compose with a turn', () => {
-  expect(STAGE_CSS).not.toMatch(/transform:(translate|scale)/);
+  expect(STAGE_CSS).not.toMatch(/\.cuelay-layer\[[^{]*\{[^}]*transform/); // no layer rule moves it by transform
   expect(STAGE_CSS).toContain('translate:var(--cuelay-fx) var(--cuelay-fy)');
   expect(STAGE_CSS).toContain('scale:.8');
   expect(STAGE_CSS).toMatch(/\.cuelay-layer\{[^}]*transition:opacity var\(--cuelay-t,\.3s\),translate var\(--cuelay-t,\.3s\),scale var\(--cuelay-t,\.3s\)/);
@@ -505,15 +505,15 @@ test('a slide comes from the layer’s from point and leaves toward its to point
   expect(['fx', 'fy', 'fa', 'tx', 'ty', 'ta'].map(k => v('t1', k))).toEqual([px(0), px(20), '0', px(0), px(-20), '0']); // absent: up, from 20 below
   expect(['fx', 'fa', 'tx', 'ta'].map(k => v('t2', k))).toEqual([px(-200), '1', px(30), '0']); // from off the frame: hidden already, no fade
   expect(PRESETS).toContain('slide');
-  expect(STAGE_CSS).toContain('[data-phase=before][data-enter=slide]{opacity:var(--cuelay-fa);transform:translate(var(--cuelay-fx),var(--cuelay-fy))}');
-  expect(STAGE_CSS).toContain('[data-phase=after][data-exit=slide]{opacity:var(--cuelay-ta);transform:translate(var(--cuelay-tx),var(--cuelay-ty))}');
+  expect(STAGE_CSS).toContain('[data-phase=before][data-enter=slide]{opacity:var(--cuelay-fa);translate:var(--cuelay-fx) var(--cuelay-fy)}');
+  expect(STAGE_CSS).toContain('[data-phase=after][data-exit=slide]{opacity:var(--cuelay-ta);translate:var(--cuelay-tx) var(--cuelay-ty)}');
 });
 
 test('Promovolve’s rise and stamp, and pop’s springy entrance', () => {
   expect(PRESETS).toEqual(expect.arrayContaining(['rise', 'stamp']));
-  expect(STAGE_CSS).toContain('[data-phase=before][data-enter=rise]{opacity:var(--cuelay-fa);transform:translate(var(--cuelay-fx),var(--cuelay-fy)) scale(.96)}');
-  expect(STAGE_CSS).toContain('[data-phase=after][data-exit=rise]{opacity:var(--cuelay-ta);transform:translate(var(--cuelay-tx),var(--cuelay-ty)) scale(.96)}'); // floats away
-  expect(STAGE_CSS).toContain('[data-phase=before][data-enter=stamp]{opacity:0;transform:scale(1.18)}');
+  expect(STAGE_CSS).toContain('[data-phase=before][data-enter=rise]{opacity:var(--cuelay-fa);translate:var(--cuelay-fx) var(--cuelay-fy);scale:.96}');
+  expect(STAGE_CSS).toContain('[data-phase=after][data-exit=rise]{opacity:var(--cuelay-ta);translate:var(--cuelay-tx) var(--cuelay-ty);scale:.96}'); // floats away
+  expect(STAGE_CSS).toContain('[data-phase=before][data-enter=stamp]{opacity:0;scale:1.18}');
   expect(STAGE_CSS).toContain('[data-phase=on][data-enter=pop]{transition-timing-function:cubic-bezier(.34,1.56,.64,1)}');
   expect(STAGE_CSS).toContain('[data-phase=on][data-enter=stamp]{transition-timing-function:cubic-bezier(.5,0,.2,1)}');
 });
