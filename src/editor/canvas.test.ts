@@ -113,7 +113,7 @@ test('click selects, shift-click toggles, empty click clears', () => {
   click(30, 30);
   expect(ui.selection).toEqual(['box-1']);
   expect(host.querySelectorAll('.cuelay-outline').length).toBe(1);
-  expect(host.querySelectorAll('[data-handle]').length).toBe(8);
+  expect(host.querySelectorAll('[data-handle]:not([data-handle=turn])').length).toBe(8);
   click(310, 210, { shiftKey: true });
   expect(ui.selection).toEqual(['box-1', 'text-2']);
   expect(host.querySelectorAll('.cuelay-outline').length).toBe(2);
@@ -450,7 +450,7 @@ test('preview sizes disable editing, and a press there says why', () => {
   ui = { ...ui, frame: 'design' };
   canvas.update();
   expect(frame().style.width).toBe('640px');
-  expect(host.querySelectorAll('[data-handle]').length).toBe(8);
+  expect(host.querySelectorAll('[data-handle]:not([data-handle=turn])').length).toBe(8);
 });
 
 test('pointer deltas are divided by the scale', () => {
