@@ -71,10 +71,12 @@ const MARGIN = 24; // px around the fitted frame
 type Handle = (typeof HANDLES)[number] | 'from' | 'to' | 'turn';
 /** Where a single selection can be turned, Figma's way: just outside its corners. */
 const TURNS = ['nw', 'ne', 'se', 'sw'] as const;
-/** The turn cursor: a curved arrow drawn for the top-left corner, turned `deg` to face the way that spot turns. */
+/** The turn cursor: a curved arrow with a head at each end (it turns both ways), drawn for the top-left corner, turned `deg` to face the way that spot turns. */
 const turnCursor = (deg: number): string => {
-  const a = Math.round((((deg % 360) + 360) % 360) * 10) / 10, arrow = 'M6 15a7 7 0 0 1 7-7h2';
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g transform="rotate(${a} 12 12)"><path d="${arrow}" fill="none" stroke="white" stroke-width="4"/><path d="${arrow}" fill="none" stroke="black" stroke-width="2"/><path d="M14 4l5 4-5 4z" fill="black" stroke="white"/></g></svg>`;
+  const a = Math.round((((deg % 360) + 360) % 360) * 10) / 10;
+  // One outline: a band round the corner, a head on each end (it turns both ways), black with a white edge, like the system's other pointers.
+  const arrow = 'M2.5 17L6.5 22L10.5 17H8A9 9 0 0 1 17 8V10.5L22 6.5L17 2.5V5A12 12 0 0 0 5 17Z';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path transform="rotate(${a} 12 12)" d="${arrow}" fill="black" stroke="white" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
   return `url('data:image/svg+xml,${encodeURIComponent(svg)}') 12 12`;
 };
 /** Where each turn spot's arrow faces, before the layer's own turn: the knob sits between nw and ne. */
