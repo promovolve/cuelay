@@ -8,6 +8,7 @@ import { CURATED } from '../fonts/catalogue';
 import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
 import { bandsOf } from '../creative/bands';
+import { wrapAngle } from './turn';
 import { bindLayer, boxesFor, keptShape, packed, putInBox, deleteEvent, deleteLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, updateEvent, updateLayer, withScheme } from './actions';
 import { follows, whereOf } from '../creative/orientation';
 import { KIND_NAMES, PLACE_NAMES, SHAPE_NAMES } from './canvas';
@@ -344,7 +345,11 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         ${number('y', 'Y', l.box.y, {}, n => box({ y: n }))}
         ${number('width', w('W'), l.box.width, {}, n => box({ width: n }))}
         ${number('height', w('H'), l.box.height, {}, n => box({ height: n }))}
-      </div>`)}
+      </div>
+      ${number('rotate', w('Rotation °'), l.rotate ?? 0, {}, n => set(x => {
+        const r = wrapAngle(n), { rotate: _, ...rest } = x;
+        return r ? { ...rest, rotate: r } : rest; // 0: not turned, no field
+      }))}`)}
     ${inBox ? nothing : section(w('At other player sizes'), html`
       ${select('h', w('Horizontal'), l.box.h, PINS_H(), v => box({ h: v as Pin }))}
       ${select('v', w('Vertical'), l.box.v, PINS_V(), v => box({ v: v as Pin }))}`, true)}`}
