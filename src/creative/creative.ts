@@ -29,7 +29,8 @@ export function clearFrame(b: Box, d: Offset, f: { width: number; height: number
   return { x: out(d.x), y: out(d.y) };
 }
 export type TextStyle = { family: string; size: number; weight: number; color: string; align: 'left' | 'center' | 'right'; lineHeight: number };
-export type BoxStyle = { fill?: string; radius?: number; borderWidth?: number; borderColor?: string; opacity?: number };
+/** radius: design px, or 'pill' (round ends, whatever the size). */
+export type BoxStyle = { fill?: string; radius?: number | 'pill'; borderWidth?: number; borderColor?: string; opacity?: number };
 export type Content =
   | { kind: 'box' }
   | { kind: 'text'; text: string; style: TextStyle }
@@ -218,7 +219,7 @@ function layer(v: unknown, p: string, shrinks: Map<string, BandLayout | undefine
   optional(l, 'transition', (x, q) => { if (num(x, q) < 0.1 || (x as number) > 3) fail(q, 'must be 0.1-3'); }, p);
   const s = obj(l.style, `${p}.style`);
   optional(s, 'fill', colour, `${p}.style`);
-  optional(s, 'radius', (x, q) => num(x, q, 'nonneg'), `${p}.style`);
+  optional(s, 'radius', (x, q) => (x === 'pill' ? x : num(x, q, 'nonneg')), `${p}.style`);
   optional(s, 'borderWidth', (x, q) => num(x, q, 'nonneg'), `${p}.style`);
   optional(s, 'borderColor', colour, `${p}.style`);
   optional(s, 'opacity', (x, q) => { if (num(x, q) < 0 || (x as number) > 1) fail(q, 'must be 0-1'); }, `${p}.style`);

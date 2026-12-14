@@ -147,6 +147,30 @@ export function setBox(p: Project, id: string, box: Partial<Box>): Project {
   });
 }
 
+/**
+ * An image layer shows `src` (of `size`, when known). Contained, its rectangle shrinks to the picture's shape,
+ * as big as fits in the old one around the same centre: no empty space beside the picture.
+ */
+export function setImage(p: Project, id: string, src: string, size?: { width: number; height: number }): Project {
+  const l = p.creative.layers.find(x => x.id === id);
+  if (l?.content.kind !== 'image') return p;
+  const q = updateLayer(p, id, x => ({ ...x, content: { ...l.content, src } as typeof l.content }));
+  return l.content.fit === 'contain' && size && size.width > 0 && size.height > 0 ? packed(q, id, size.width / size.height) : q;
+}
+
+/** The layer's rectangle at shape `r` (width over height), as big as fits in it, around the same centre. */
+export function packed(p: Project, id: string, r: number): Project {
+  const b = p.creative.layers.find(x => x.id === id)?.box;
+  if (!b || !(r > 0)) return p;
+  const width = Math.min(b.width, b.height * r), height = width / r;
+  return setBox(p, id, { x: b.x + (b.width - width) / 2, y: b.y + (b.height - height) / 2, width, height });
+}
+
+/** A contained image keeps its picture's shape (when known): never space between the picture and its rectangle. */
+export function keptShape(l: Layer, shapeOf: (src: string) => number | undefined): number | undefined {
+  return l.content.kind === 'image' && l.content.fit === 'contain' ? shapeOf(l.content.src) : undefined;
+}
+
 /** A locked layer stays put: a drag and a nudge leave it out; so does a band, placed by its shrink. */
 const movable = (p: Project, ids: string[]): string[] =>
   ids.filter(id => !p.locked?.includes(id) && !p.creative.layers.some(l => l.id === id && (l.band || (l.inBox && p.locked?.includes(l.inBox)))));
@@ -305,7 +329,7 @@ function scaled(l: Layer, k: number): Layer {
   const content: Content = c.kind === 'text' || c.kind === 'marquee' ? { ...c, style: text(c.style) }
     : c.kind === 'card' ? { ...c, text: text(c.text), choice: { ...c.choice, radius: px(c.choice.radius) } }
       : c;
-  const style = { ...l.style, ...(l.style.radius !== undefined && { radius: px(l.style.radius) }), ...(l.style.borderWidth !== undefined && { borderWidth: px(l.style.borderWidth) }) };
+  const style = { ...l.style, ...(typeof l.style.radius === 'number' && { radius: px(l.style.radius) }), ...(l.style.borderWidth !== undefined && { borderWidth: px(l.style.borderWidth) }) };
   return { ...l, box: { ...l.box, width: Math.max(MIN_SIZE, px(l.box.width)), height: Math.max(MIN_SIZE, px(l.box.height)) }, style, content };
 }
 

@@ -9,12 +9,12 @@ import { hasPlace } from '../creative/bands';
 import { fontFile, type CuratedFont } from '../fonts/catalogue';
 import { usedFonts } from '../fonts/export-fonts';
 import type { Project } from '../project/project';
-import { Stage } from '../runtime/stage';
+import { pictureShape, Stage } from '../runtime/stage';
 import { clickUrl as qrClickUrl } from '../runtime/qr';
 import { qrFor } from '../qr/draw';
 import { layerPhase, shrinkScaleAt, windowPhase, type Phase } from '../runtime/timing';
 import { videoFrac } from '../creative/bands';
-import { eventName, eventWindow, MIN_SIZE, moveLayers, setBox, shippedCreative, shrunk, updateLayer } from './actions';
+import { eventName, eventWindow, keptShape, MIN_SIZE, moveLayers, setBox, shippedCreative, shrunk, updateLayer } from './actions';
 import type { FrameSize, Ui } from './app';
 import { tagClickThrough } from '../vast/tag';
 import { tagInView } from './tags';
@@ -136,14 +136,25 @@ function union(boxes: Box[]): Rect {
   return { x, y, width: Math.max(...boxes.map(b => b.x + b.width)) - x, height: Math.max(...boxes.map(b => b.y + b.height)) - y };
 }
 
-/** A box resized from `handle` by (dx, dy), the opposite side staying where it is. */
-function resized(b: Box, handle: Handle, dx: number, dy: number): Partial<Box> {
+/**
+ * A box resized from `handle` by (dx, dy), the opposite side staying where it is. With a shape `r` (width over height)
+ * it keeps it: the side dragged most leads, and an edge handle grows the other side about its middle.
+ */
+function resized(b: Box, handle: Handle, dx: number, dy: number, r?: number): Partial<Box> {
   const out: Partial<Box> = {};
   if (handle.includes('e')) out.width = Math.max(MIN_SIZE, Math.round(b.width + dx));
   if (handle.includes('w')) { out.width = Math.max(MIN_SIZE, Math.round(b.width - dx)); out.x = b.x + b.width - out.width; }
   if (handle.includes('s')) out.height = Math.max(MIN_SIZE, Math.round(b.height + dy));
   if (handle.includes('n')) { out.height = Math.max(MIN_SIZE, Math.round(b.height - dy)); out.y = b.y + b.height - out.height; }
-  return out;
+  if (!r) return out;
+  const across = /[ew]/.test(handle), down = /[ns]/.test(handle);
+  const byWidth = across && (!down || Math.abs(dx) / b.width >= Math.abs(dy) / b.height);
+  const width = byWidth ? out.width! : out.height! * r, height = byWidth ? out.width! / r : out.height!;
+  return {
+    width, height,
+    x: handle.includes('w') ? b.x + b.width - width : across ? b.x : b.x + (b.width - width) / 2,
+    y: handle.includes('n') ? b.y + b.height - height : down ? b.y : b.y + (b.height - height) / 2,
+  };
 }
 
 export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
@@ -567,7 +578,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
         if (e.shiftKey) { if (Math.abs(x) >= Math.abs(y)) y = 0; else x = 0; } // straight across or up and down
         const at = clearFrame(l.box, { x, y }, g.base.creative.frame);
         next = updateLayer(g.base, l.id, x => ({ ...x, [k]: at }));
-      } else next = setBox(g.base, l.id, resized(l.box, k, dx, dy));
+      } else next = setBox(g.base, l.id, resized(l.box, k, dx, dy, keptShape(l, src => pictureShape(o.assetUrl(src)) ?? pictureShape(src))));
     } else {
       const moving = layers.filter(l => g.ids.includes(l.id) && !g.base.locked?.includes(l.id)); // a locked layer stays put
       if (!moving.length) return end();

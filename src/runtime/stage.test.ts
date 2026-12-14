@@ -185,6 +185,37 @@ test('images get alt text and object-fit', () => {
   expect(img.style.objectFit).toBe('contain');
 });
 
+test('a contained image is rounded on the picture, not on the empty space beside it', () => {
+  const c = fixture();
+  c.layers[0].content = { kind: 'image', src: 'assets/round-1.png', fit: 'contain' };
+  c.layers[0].style = { radius: 12 };
+  new Stage(c, root);
+  const img = el('t1').querySelector('img')!;
+  const inner = img.parentElement!;
+  // Not known yet: the picture fills the frame (contained), no centring that would stretch it.
+  expect(inner.style.getPropertyValue('--r')).toBe('');
+  Object.defineProperties(img, { naturalWidth: { value: 400 }, naturalHeight: { value: 200 } });
+  img.dispatchEvent(new Event('load'));
+  // Sized to the picture's own shape (2:1) inside the frame, with the frame's corners.
+  expect(inner.style.getPropertyValue('--r')).toBe('2');
+  expect(img.style.width).toBe(''); // the stylesheet sizes it, not an inline 100%
+  expect(STAGE_CSS).toContain('.cuelay-inner>img{width:100%;height:100%;display:block}');
+  expect(STAGE_CSS).toContain('.cuelay-inner[style*="--r"]{container-type:size;display:grid;place-items:center}');
+  expect(STAGE_CSS).toContain('.cuelay-inner[style*="--r"]>img{width:min(100cqw,calc(100cqh * var(--r)));height:min(100cqh,calc(100cqw / var(--r)));border-radius:inherit}');
+});
+
+test('drawn again (as on every move of a drag), a picture whose shape is known is right at once', () => {
+  const c = fixture();
+  c.layers[0].content = { kind: 'image', src: 'assets/round-2.png', fit: 'contain' };
+  new Stage(c, root);
+  const img = el('t1').querySelector('img')!;
+  Object.defineProperties(img, { naturalWidth: { value: 300 }, naturalHeight: { value: 600 } });
+  img.dispatchEvent(new Event('load'));
+  root.innerHTML = '';
+  new Stage(c, root);
+  expect(el('t1').querySelector<HTMLElement>('.cuelay-inner')!.style.getPropertyValue('--r')).toBe('0.5'); // no load needed
+});
+
 test('destroy removes everything', () => {
   const s = new Stage(fixture({ fonts: [{ family: 'X', src: 'x.woff2' }] }), root);
   s.destroy();
@@ -480,6 +511,27 @@ describe('a card', () => {
   const b: Layer = { ...base, id: 'b', box: { x: 100, y: 50, width: 200, height: 100, h: 'start', v: 'start' }, timing: { in: 1, out: 5 }, content: { kind: 'box' }, style: { radius: 8 } };
   const t: Layer = { ...base, id: 't', inBox: 'b', box: { x: 120, y: 60, width: 50, height: 20, h: 'start', v: 'start' }, timing: { in: 7, out: 8 } }; // its own timing: ignored
   const q: Layer = { ...t, id: 'q', content: { kind: 'qr', color: '#000000', background: '#ffffff' }, click: { url: 'https://q.example/' } };
+
+  test("a box's opacity is its fill's only: what is in it stays solid", () => {
+    new Stage(fixture({ layers: [{ ...b, style: { fill: 'linear-gradient(#000, #333)', opacity: 0.5, radius: 8 } }, t] }), root);
+    const inner = el('b').querySelector<HTMLElement>('.cuelay-inner')!;
+    expect([inner.style.opacity, inner.style.background]).toEqual(['', '']);
+    expect(el('b').style.getPropertyValue('--cuelay-fill')).toBe('linear-gradient(#000, #333)');
+    expect(el('b').style.getPropertyValue('--cuelay-fo')).toBe('0.5');
+    expect(STAGE_CSS).toContain('.cuelay-layer[data-fill]{isolation:isolate}');
+    expect(STAGE_CSS).toContain(".cuelay-layer[data-fill]::before{content:'';position:absolute;inset:0;z-index:-1;background:var(--cuelay-fill);opacity:var(--cuelay-fo,1);border-radius:inherit}");
+  });
+
+  test('a pill: the round ends whatever the size', () => {
+    new Stage(fixture({ layers: [{ ...b, style: { radius: 'pill' } }] }), root);
+    expect(el('b').querySelector<HTMLElement>('.cuelay-inner')!.style.borderRadius).toBe('9999px');
+  });
+
+  test('an empty box still fades whole', () => {
+    new Stage(fixture({ layers: [{ ...b, style: { fill: '#000', opacity: 0.5 } }] }), root);
+    expect(el('b').querySelector<HTMLElement>('.cuelay-inner')!.style.opacity).toBe('0.5');
+    expect(el('b').hasAttribute('data-fill')).toBe(false);
+  });
 
   test("contents are drawn inside the box's .cuelay-inner", () => {
     new Stage(fixture({ layers: [b, t] }), root);

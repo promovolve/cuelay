@@ -17,7 +17,7 @@ import type { Content, Creative, Layer, Placement, PlayerEvent } from '../creati
 import { FetchError, snapshot as takeSnapshot, type Snapshot } from '../vast/snapshot';
 import { tagAdParameters } from '../vast/write';
 import { adParameters } from '../project/ad';
-import { addAsset, addEvent, addLayer, addSqueezeback, addTag, deleteEvent, deleteLayers, duplicateLayers, eventName, moveLayers, refit, setBaseUrl, setBox, setReference, shippedCreative, updateLayer, updateTag } from './actions';
+import { addAsset, addEvent, addLayer, addSqueezeback, addTag, deleteEvent, deleteLayers, duplicateLayers, eventName, moveLayers, refit, setBaseUrl, setBox, setImage, setReference, shippedCreative, updateLayer, updateTag } from './actions';
 import { FRAME_SIZES, MOD, mountCanvas, shownCreative } from './canvas';
 import { cutImage as cutPixels, toPixels } from './crop';
 import type { Rect } from './snap';
@@ -27,6 +27,7 @@ import * as files from './files';
 import { groupLayers, panelOf, pressSelection, ungroup } from './groups';
 import { fileHash, knownFiles } from './known';
 import { layersPanel, type PanelEvents } from './layers-panel';
+import { pictureShape } from '../runtime/stage';
 import { mountPreview } from './preview';
 import { properties } from './properties';
 import { review } from './review';
@@ -705,13 +706,13 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     if (deps.chooseFile) {
       const c = await deps.chooseFile('image');
       if (c) usable(c, false);
-      if (c && there()) store.commit(p => updateLayer(p, id, l => (l.content.kind === 'image' ? { ...l, content: { ...l.content, src: c.url } } : l)));
+      if (c && there()) store.commit(p => setImage(p, id, c.url, c));
       return;
     }
     if (ui.frame !== 'design' || ui.preview) throw new Error(w('Choose Design in View to add an image.'));
-    const image = await pickImage(); // the layer keeps its own box: a crop's is not used
+    const image = await pickImage(); // the layer keeps its place: contained, its rectangle shrinks to the picture
     if (!image || !there()) return;
-    store.commit(p => updateLayer(addAsset(p, image.path, image.bytes), id, l => (l.content.kind === 'image' ? { ...l, content: { ...l.content, src: image.path } } : l)));
+    store.commit(p => setImage(addAsset(p, image.path, image.bytes), id, image.path, image));
     notify(image.notice);
   }
 
@@ -873,6 +874,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     commit: f => store.commit(f),
     amend: f => store.replace(f),
     replaceImage: id => run(() => replaceImage(id))(),
+    shapeOf: src => pictureShape(assetUrl(src)) ?? pictureShape(src),
     refuse: message => setUi({ error: message }),
     showThanks: thanks => setUi({ thanks }),
     answers: deps.answers,

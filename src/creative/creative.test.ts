@@ -26,7 +26,14 @@ test('colours and gradients are still colours', () => {
   }
 });
 
+test('a radius is a size or a pill', () => {
+  const c = fixture();
+  c.layers[0].style.radius = 'pill';
+  expect(parseCreative(c).layers[0].style.radius).toBe('pill');
+});
+
 const cases: [string, (c: Creative) => void, RegExp][] = [
+  ['a radius that is neither a size nor a pill', c => { (c.layers[0].style as { radius: unknown }).radius = 'round'; }, /^layers\[0\]\.style\.radius/],
   ['version 2', c => { (c as { version: number }).version = 2; }, /version/],
   // Colours become CSS background/color: a value that loads something would be a host the review never lists.
   ['a fill that loads a URL', c => { c.layers[0].style.fill = 'url(https://t.example/p.gif)'; }, /^layers\[0\]\.style\.fill: must be a colour/],

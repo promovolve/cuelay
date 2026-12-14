@@ -21,6 +21,8 @@ export type PanelEvents = {
   amend?(f: (p: Project) => Project): void;
   /** Pick another image for an image layer (the app owns the file dialog and the assets). */
   replaceImage?(id: string): void;
+  /** A picture's shape (width over height) by its src, once shown. */
+  shapeOf?(src: string): number | undefined;
   /** Why a change was not made, or what one that was made cost (a link a box could not keep), for the banner. */
   refuse?(message: string): void;
   /** Show the selected card's thank-you on the canvas, or its question again. */

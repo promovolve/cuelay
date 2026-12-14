@@ -1026,6 +1026,24 @@ describe('a card on the canvas', () => {
   });
 });
 
+test('a contained image resizes at its picture shape: no space between the picture and its rectangle', () => {
+  const r = addLayer(emptyProject(), 'image', { src: 'assets/pack-1.png', width: 100, height: 100 });
+  mount(setBox(r.project, r.id, { x: 20, y: 20, width: 100, height: 100 }));
+  const img = host.querySelector<HTMLImageElement>('.cuelay-stage img')!;
+  Object.defineProperties(img, { naturalWidth: { value: 200 }, naturalHeight: { value: 100 } });
+  img.dispatchEvent(new Event('load'));
+  click(70, 70);
+  fire('pointerdown', 120, 70, {}, handle('e'));
+  move(160, 70);
+  up(160, 70);
+  expect(box(r.id)).toMatchObject({ x: 20, width: 140, height: 70, y: 35 }); // 2:1, centred on the edge's middle
+  fire('pointerdown', 20, 35, {}, handle('nw'));
+  move(0, 30);
+  up(0, 30);
+  expect(box(r.id)).toMatchObject({ x: 0, width: 160, height: 80 }); // the opposite corner stays
+  expect(box(r.id).y + box(r.id).height).toBe(105);
+});
+
 describe('seen through the L on the canvas', () => {
   /** A squeezeback at 5 s, and text-2 over the whole frame, seen through its L. */
   const made = () => {

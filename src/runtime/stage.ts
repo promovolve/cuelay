@@ -21,12 +21,20 @@ const L = '.cuelay-layer';
 const HIDDEN = `${L}[data-phase=before],${L}[data-phase=after]`;
 
 const TRANSITION_S = 0.3; // a layer's enter and exit, unless it sets its own
+/** Each picture's shape (width over height) by its src, once loaded: a Stage drawn again sizes it at once. */
+const ratios = new Map<string, number>();
+/** A picture's shape (width over height), once a Stage has loaded it from `url`. */
+export const pictureShape = (url: string): number | undefined => ratios.get(url);
+
 /** Layers are hidden in `before` (enter preset's pose) and `after` (exit preset's pose), over the layer's
  *  --cuelay-t: set on every layer, so one in a band never takes the band's. */
 export const STAGE_CSS = [
   // ponytail: container units (the bands' content) need Chrome 105 / Safari 16; an older CTV browser squeezes the content to the band. Upgrade path: px from a ResizeObserver.
   '.cuelay-stage{position:absolute;inset:0;overflow:hidden;pointer-events:none;container-type:size}',
   `${L}[data-band],${L}[data-holds]{overflow:hidden}`,
+  // The fill of a layer holding others, under them (its own stacking context), with the opacity alone.
+  `${L}[data-fill]{isolation:isolate}`,
+  `${L}[data-fill]::before{content:'';position:absolute;inset:0;z-index:-1;background:var(--cuelay-fill);opacity:var(--cuelay-fo,1);border-radius:inherit}`,
   '.cuelay-l{position:absolute;inset:0;pointer-events:none}',
   `${L}[data-band]>.cuelay-inner{position:absolute;width:auto;height:auto}`,
   `${L}{position:absolute;box-sizing:border-box;pointer-events:auto;transition:opacity var(--cuelay-t,.3s),transform var(--cuelay-t,.3s),visibility 0s}`,
@@ -39,6 +47,10 @@ export const STAGE_CSS = [
   ]),
   ...Object.entries(ENTER_CURVES).map(([name, curve]) => `${L}[data-phase=on][data-enter=${name}]{transition-timing-function:${curve}}`),
   '.cuelay-inner{width:100%;height:100%;box-sizing:border-box;overflow:hidden}',
+  '.cuelay-inner>img{width:100%;height:100%;display:block}',
+  // A contained picture, its shape (--r, width over height) known: sized to it, centred in the frame, with the frame's corners.
+  '.cuelay-inner[style*="--r"]{container-type:size;display:grid;place-items:center}',
+  '.cuelay-inner[style*="--r"]>img{width:min(100cqw,calc(100cqh * var(--r)));height:min(100cqh,calc(100cqw / var(--r)));border-radius:inherit}',
   `.cuelay-card{display:flex;flex-direction:column;gap:${u(8)};padding:${u(12)}}`,
   '.cuelay-card p{margin:0}',
   `.cuelay-card button{font:inherit;border:0;padding:${u(8)} ${u(12)};cursor:pointer}`,
@@ -270,12 +282,18 @@ export class Stage {
     const s = layer.style;
     // A band's box style goes on the outer, so the whole band is filled while it grows.
     const boxEl = band ? outer : inner;
-    if (s.fill !== undefined) boxEl.style.background = s.fill;
-    if (s.radius !== undefined) boxEl.style.borderRadius = u(s.radius);
+    // Holding layers (a box, or a band), its opacity is its fill's only, drawn under them: what is in it stays solid.
+    const fillOnly = this.creative.layers.some(l => l.inBox === layer.id || (band && l.inBand === layer.id));
+    if (fillOnly && s.fill !== undefined) {
+      outer.dataset.fill = '';
+      outer.style.setProperty('--cuelay-fill', s.fill);
+      if (s.opacity !== undefined) outer.style.setProperty('--cuelay-fo', String(s.opacity));
+    } else if (s.fill !== undefined) boxEl.style.background = s.fill;
+    if (s.radius !== undefined) boxEl.style.borderRadius = s.radius === 'pill' ? '9999px' : u(s.radius); // a pill: CSS rounds the ends
     // A box holding layers clips them on its outer (their containing block), with its radius.
     if (this.creative.layers.some(l => l.inBox === layer.id)) { outer.dataset.holds = ''; outer.style.borderRadius = boxEl.style.borderRadius; }
     if (s.borderWidth !== undefined) boxEl.style.border = `${u(s.borderWidth)} solid ${s.borderColor ?? 'currentColor'}`;
-    if (s.opacity !== undefined) boxEl.style.opacity = String(s.opacity);
+    if (s.opacity !== undefined && !fillOnly) boxEl.style.opacity = String(s.opacity);
     if (band) {
       outer.dataset.band = band.piece;
       this.video(band.shrink.id, 1);
@@ -309,7 +327,18 @@ export class Stage {
         const img = inner.appendChild(document.createElement('img'));
         img.alt = layer.name;
         img.src = c.src;
-        Object.assign(img.style, { width: '100%', height: '100%', objectFit: c.fit, display: 'block' });
+        img.style.objectFit = c.fit;
+        // Contained, the picture leaves empty space beside it: once its shape (--r) is known, the stylesheet sizes the img
+        // to the picture, centred in the frame, with the frame's corners. Remembered, so a redraw (a drag) is right at once.
+        if (c.fit === 'contain') {
+          const shape = (r: number) => inner.style.setProperty('--r', String(r));
+          const known = ratios.get(c.src);
+          if (known) shape(known);
+          else img.addEventListener('load', () => {
+            const r = img.naturalWidth / img.naturalHeight;
+            if (r > 0 && isFinite(r)) shape(ratios.set(c.src, r).get(c.src)!);
+          });
+        }
         break;
       }
       case 'qr': {

@@ -5,7 +5,7 @@ import { properties } from './properties';
 import '../qr/main'; // the encoder the editor installs in app.ts, for the QR panel
 import { qrFor } from '../qr/draw';
 import { plainSnapshot } from '../vast/fixtures';
-import { addEvent, addLayer, addSqueezeback, addTag, eventName, bindLayer, placeInBand, seeThroughL, setMemberScan, setOrientation, setPlacement, setReference, updateLayer } from './actions';
+import { addEvent, addLayer, addSqueezeback, addTag, eventName, bindLayer, placeInBand, setMemberScan, setBox, setOrientation, setPlacement, setReference, updateLayer, seeThroughL } from './actions';
 import { mountApp } from './app';
 import { Store } from './store';
 import type { Ui } from './app';
@@ -30,6 +30,7 @@ function three(): Project {
   return addLayer(p, 'image', { src: 'assets/aaaaaaaa.png', width: 100, height: 50 }).project;
 }
 let show: (u: Partial<Ui>) => void;
+let shapes: Record<string, number> = {};
 function mount(p = three(), selection: string[] = [], event?: string): void {
   root = document.body.appendChild(document.createElement('div'));
   store = new Store(p);
@@ -42,6 +43,7 @@ function mount(p = three(), selection: string[] = [], event?: string): void {
     commit: f => store.commit(f),
     amend: f => store.replace(f),
     replaceImage: id => { replaced.push(id); },
+    shapeOf: src => shapes[src],
     refuse: message => { refused.push(message); },
     showThanks: on => show({ thanks: on }),
   };
@@ -335,6 +337,12 @@ test('box style', () => {
   expect('fill' in layer('box-2').style).toBe(false);
   change('fill-on', true);
   expect(layer('box-2').style.fill).toMatch(/^#[0-9a-f]{6}$/);
+  change('pill', true);
+  expect(layer('box-2').style.radius).toBe('pill');
+  expect(has('radius')).toBe(false); // a pill has no radius to type
+  change('pill', false);
+  expect(layer('box-2').style.radius).toBe(0);
+  expect(has('radius')).toBe(true);
 });
 
 test('a colour shows as it is picked, and one pick is one undo step', () => {
@@ -484,7 +492,7 @@ describe('add image', () => {
     expect(app.store.version).toBe(0);
   });
 
-  test('replace swaps the image and keeps the box', async () => {
+  test('replace swaps the image; contained, the rectangle shrinks to its shape around the same centre', async () => {
     file = png();
     size = { width: 120, height: 40 };
     start();
@@ -498,7 +506,7 @@ describe('add image', () => {
     await whole();
     await vi.waitFor(() => expect(layers()[0].content).not.toEqual(before.content));
     expect(layers()[0].content).toMatchObject({ kind: 'image', src: expect.stringMatching(/^assets\/[0-9a-f]{8}\.webp$/), fit: 'contain' });
-    expect(layers()[0].box).toEqual(before.box);
+    expect(layers()[0].box).toEqual({ ...before.box, x: before.box.x + 40, width: 40 });
     expect(Object.keys(app.store.state.assets).length).toBe(2);
     app.store.undo();
     expect(layers()[0]).toBe(before);
@@ -1388,4 +1396,30 @@ test('rise and stamp are offered for 登場 and 退場', () => {
   for (const f of ['enter', 'exit']) expect([...field<HTMLSelectElement>(f).options].map(o => o.value)).toEqual(expect.arrayContaining(['rise', 'stamp']));
   change('enter', 'stamp');
   expect(layer('box-2').enter).toBe('stamp');
+});
+
+test('a contained image: W sets H to the picture shape, H sets W; Contain packs the rectangle to it', () => {
+  const r = addLayer(three(), 'image', { src: 'assets/pic.png', width: 100, height: 100 });
+  shapes = { 'assets/pic.png': 2 };
+  mount(setBox(r.project, r.id, { x: 10, y: 10, width: 100, height: 100 }), [r.id]);
+  change('width', '300');
+  expect(layer(r.id).box).toMatchObject({ x: 10, y: 10, width: 300, height: 150 });
+  change('height', '50');
+  expect(layer(r.id).box).toMatchObject({ width: 100, height: 50 });
+  change('fit', 'fill');
+  change('width', '200');
+  expect(layer(r.id).box).toMatchObject({ width: 200, height: 50 }); // filled: free
+  change('fit', 'contain');
+  expect(layer(r.id).box).toMatchObject({ x: 60, y: 10, width: 100, height: 50 }); // packed around its centre
+  shapes = {};
+});
+
+test('a picture whose shape becomes known after the panel was drawn: W still keeps it', () => {
+  const r = addLayer(three(), 'image', { src: 'assets/late.png', width: 100, height: 100 });
+  shapes = {};
+  mount(setBox(r.project, r.id, { x: 10, y: 10, width: 100, height: 100 }), [r.id]);
+  shapes = { 'assets/late.png': 2 }; // loaded after the panel was drawn, nothing drawn since
+  change('width', '300');
+  expect(layer(r.id).box).toMatchObject({ width: 300, height: 150 });
+  shapes = {};
 });

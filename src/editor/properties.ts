@@ -8,7 +8,7 @@ import { CURATED } from '../fonts/catalogue';
 import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
 import { bandsOf } from '../creative/bands';
-import { bindLayer, boxesFor, putInBox, seeThroughL, deleteEvent, deleteLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, updateEvent, updateLayer, withScheme } from './actions';
+import { bindLayer, boxesFor, keptShape, packed, putInBox, seeThroughL, deleteEvent, deleteLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, updateEvent, updateLayer, withScheme } from './actions';
 import { follows, whereOf } from '../creative/orientation';
 import { KIND_NAMES, PLACE_NAMES, SHAPE_NAMES } from './canvas';
 import type { Ui } from './app';
@@ -244,7 +244,12 @@ function eventPanel(p: Project, e: PlayerEvent, on: PanelEvents): TemplateResult
 
 function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
   const set = (f: (l: Layer) => Layer): void => on.commit(q => updateLayer(q, l.id, f));
-  const box = (b: Partial<Box>): void => on.commit(q => setBox(q, l.id, b));
+  // Kept to its picture's shape (looked up when typed: the picture may load after the panel is drawn): the other side follows.
+  const box = (b: Partial<Box>): void => on.commit(q => {
+    const shape = on.shapeOf ? keptShape(l, on.shapeOf) : undefined;
+    return setBox(q, l.id, !shape ? b
+      : b.width !== undefined ? { ...b, height: b.width / shape } : b.height !== undefined ? { ...b, width: b.height * shape } : b);
+  });
   const style = (s: Partial<BoxStyle>): void => set(x => ({ ...x, style: { ...x.style, ...s } }));
   /** The layer's text style: a card keeps it under `text`, text and marquee under `style`. */
   const text = (s: Partial<TextStyle>): void => set(x => {
@@ -279,7 +284,11 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
       ${textControls(c.style, text, c.kind === 'text')}
       ${smallType(p, l, c.style.size)}`) : nothing}
     ${c.kind === 'image' ? section(w('Image'), html`
-      ${select('fit', w('Fit'), c.fit, FIT(), v => set(x => (x.content.kind === 'image' ? { ...x, content: { ...x.content, fit: v as typeof c.fit } } : x)))}
+      ${select('fit', w('Fit'), c.fit, FIT(), v => on.commit(q => {
+        const r = updateLayer(q, l.id, x => (x.content.kind === 'image' ? { ...x, content: { ...x.content, fit: v as typeof c.fit } } : x));
+        const s = v === 'contain' ? on.shapeOf?.(c.src) : undefined;
+        return s ? packed(r, l.id, s) : r; // contained: packed to the picture
+      }))}
       <button data-action="replace-image" @click=${() => on.replaceImage?.(l.id)}>${w('Replace image')}</button>`) : nothing}
     ${c.kind === 'card' ? html`
       ${section(w('Question'), html`
@@ -388,7 +397,9 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
           else set(x => { const { fill: _, ...rest } = x.style; return { ...x, style: rest }; });
         }}><span>${w('Fill')}</span></label>
       ${s.fill === undefined ? nothing : color('fill', w('Fill colour'), s.fill, v => style({ fill: v }))}
-      ${number('radius', w('Radius'), s.radius ?? 0, { min: 0 }, n => style({ radius: n }))}
+      <label class="field check"><input type="checkbox" data-field="pill" .checked=${live(s.radius === 'pill')}
+        @change=${(e: Event) => style({ radius: (control(e) as HTMLInputElement).checked ? 'pill' : 0 })}><span>${w('Pill')}</span></label>
+      ${s.radius === 'pill' ? nothing : number('radius', w('Radius'), s.radius ?? 0, { min: 0 }, n => style({ radius: n }))}
       ${number('opacity', w('Opacity %'), Math.round((s.opacity ?? 1) * 100), { min: 0, max: 100 }, n => style({ opacity: n / 100 }))}
       <div class="pair">
         ${number('border-width', w('Border'), s.borderWidth ?? 0, { min: 0 }, n => style({ borderWidth: n }))}
