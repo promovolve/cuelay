@@ -21,6 +21,9 @@ const L = '.cuelay-layer';
 const HIDDEN = `${L}[data-phase=before],${L}[data-phase=after]`;
 
 const TRANSITION_S = 0.3; // a layer's enter and exit, unless it sets its own
+/** Each picture's shape (width over height) by its src, once loaded: a Stage drawn again sizes it at once. */
+const ratios = new Map<string, number>();
+
 /** Layers are hidden in `before` (enter preset's pose) and `after` (exit preset's pose), over the layer's
  *  --cuelay-t: set on every layer, so one in a band never takes the band's. */
 export const STAGE_CSS = [
@@ -38,8 +41,10 @@ export const STAGE_CSS = [
   ]),
   ...Object.entries(ENTER_CURVES).map(([name, curve]) => `${L}[data-phase=on][data-enter=${name}]{transition-timing-function:${curve}}`),
   '.cuelay-inner{width:100%;height:100%;box-sizing:border-box;overflow:hidden}',
-  // A contained picture, its shape (--r, width over height) known: sized to it inside the frame, with the frame's corners.
-  '.cuelay-inner>img[style*="--r"]{width:min(100cqw,calc(100cqh * var(--r)));height:min(100cqh,calc(100cqw / var(--r)));border-radius:inherit}',
+  '.cuelay-inner>img{width:100%;height:100%;display:block}',
+  // A contained picture, its shape (--r, width over height) known: sized to it, centred in the frame, with the frame's corners.
+  '.cuelay-inner[style*="--r"]{container-type:size;display:grid;place-items:center}',
+  '.cuelay-inner[style*="--r"]>img{width:min(100cqw,calc(100cqh * var(--r)));height:min(100cqh,calc(100cqw / var(--r)));border-radius:inherit}',
   `.cuelay-card{display:flex;flex-direction:column;gap:${u(8)};padding:${u(12)}}`,
   '.cuelay-card p{margin:0}',
   `.cuelay-card button{font:inherit;border:0;padding:${u(8)} ${u(12)};cursor:pointer}`,
@@ -273,16 +278,16 @@ export class Stage {
         const img = inner.appendChild(document.createElement('img'));
         img.alt = layer.name;
         img.src = c.src;
-        Object.assign(img.style, { width: '100%', height: '100%', objectFit: c.fit, display: 'block' });
-        // Contained, the picture leaves empty space beside it: once its shape is known, the img is sized to the picture
-        // (centred in the frame) and takes the frame's corners, so they land on the picture.
+        img.style.objectFit = c.fit;
+        // Contained, the picture leaves empty space beside it: once its shape (--r) is known, the stylesheet sizes the img
+        // to the picture, centred in the frame, with the frame's corners. Remembered, so a redraw (a drag) is right at once.
         if (c.fit === 'contain') {
-          Object.assign(inner.style, { containerType: 'size', display: 'grid', placeItems: 'center' });
-          img.addEventListener('load', () => {
+          const shape = (r: number) => inner.style.setProperty('--r', String(r));
+          const known = ratios.get(c.src);
+          if (known) shape(known);
+          else img.addEventListener('load', () => {
             const r = img.naturalWidth / img.naturalHeight;
-            if (!(r > 0) || !isFinite(r)) return;
-            Object.assign(img.style, { width: '', height: '' }); // the stylesheet sizes it by --r
-            img.style.setProperty('--r', String(r));
+            if (r > 0 && isFinite(r)) shape(ratios.set(c.src, r).get(c.src)!);
           });
         }
         break;

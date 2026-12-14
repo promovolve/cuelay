@@ -187,16 +187,33 @@ test('images get alt text and object-fit', () => {
 
 test('a contained image is rounded on the picture, not on the empty space beside it', () => {
   const c = fixture();
-  c.layers[0].content = { kind: 'image', src: 'assets/logo.png', fit: 'contain' };
+  c.layers[0].content = { kind: 'image', src: 'assets/round-1.png', fit: 'contain' };
   c.layers[0].style = { radius: 12 };
   new Stage(c, root);
   const img = el('t1').querySelector('img')!;
+  const inner = img.parentElement!;
+  // Not known yet: the picture fills the frame (contained), no centring that would stretch it.
+  expect(inner.style.getPropertyValue('--r')).toBe('');
   Object.defineProperties(img, { naturalWidth: { value: 400 }, naturalHeight: { value: 200 } });
   img.dispatchEvent(new Event('load'));
   // Sized to the picture's own shape (2:1) inside the frame, with the frame's corners.
-  expect(img.style.getPropertyValue('--r')).toBe('2');
-  expect(img.style.width).toBe(''); // the stylesheet's rule, not an inline 100%, sizes it
-  expect(STAGE_CSS).toContain('.cuelay-inner>img[style*="--r"]{width:min(100cqw,calc(100cqh * var(--r)));height:min(100cqh,calc(100cqw / var(--r)));border-radius:inherit}');
+  expect(inner.style.getPropertyValue('--r')).toBe('2');
+  expect(img.style.width).toBe(''); // the stylesheet sizes it, not an inline 100%
+  expect(STAGE_CSS).toContain('.cuelay-inner>img{width:100%;height:100%;display:block}');
+  expect(STAGE_CSS).toContain('.cuelay-inner[style*="--r"]{container-type:size;display:grid;place-items:center}');
+  expect(STAGE_CSS).toContain('.cuelay-inner[style*="--r"]>img{width:min(100cqw,calc(100cqh * var(--r)));height:min(100cqh,calc(100cqw / var(--r)));border-radius:inherit}');
+});
+
+test('drawn again (as on every move of a drag), a picture whose shape is known is right at once', () => {
+  const c = fixture();
+  c.layers[0].content = { kind: 'image', src: 'assets/round-2.png', fit: 'contain' };
+  new Stage(c, root);
+  const img = el('t1').querySelector('img')!;
+  Object.defineProperties(img, { naturalWidth: { value: 300 }, naturalHeight: { value: 600 } });
+  img.dispatchEvent(new Event('load'));
+  root.innerHTML = '';
+  new Stage(c, root);
+  expect(el('t1').querySelector<HTMLElement>('.cuelay-inner')!.style.getPropertyValue('--r')).toBe('0.5'); // no load needed
 });
 
 test('destroy removes everything', () => {
