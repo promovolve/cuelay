@@ -1,7 +1,7 @@
 import {
   addAsset, addEvent, addLayer, addSqueezeback, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventProblem, eventWindow, moveLayers, placeInBand, reorder, setMemberScan,
   scanClash, setBox, setLayout, setOrientation, setPlacement, setReference, setTiming, updateEvent, updateLayer,
-  addTag, deleteTag, setAd, setBaseUrl, updateTag, eventName, toggleHidden, toggleLocked, shippedCreative, putInBox,
+  addTag, deleteTag, setAd, setBaseUrl, updateTag, eventName, toggleHidden, toggleLocked, shippedCreative, putInBox, setImage,
 } from './actions';
 
 describe('hide and lock', () => {
@@ -1074,5 +1074,26 @@ describe('cards: review fixes', () => {
       expect(reorder(q, 'text-4', 'up')).toBe(q);
       expect(reorder(q, 'text-2', 'down')).toBe(q);
     }
+  });
+});
+
+describe('setImage', () => {
+  const made = (fit: 'contain' | 'cover') => {
+    const r = addLayer(emptyProject(), 'image', { src: 'assets/a.png', width: 200, height: 200 });
+    const p = updateLayer(r.project, r.id, l => (l.content.kind === 'image' ? { ...l, content: { ...l.content, fit } } : l));
+    return { p: setBox(p, r.id, { x: 100, y: 50, width: 200, height: 200 }), id: r.id };
+  };
+  const layer = (p: Project, id: string) => p.creative.layers.find(l => l.id === id)!;
+  test('a contained picture of another shape shrinks the rectangle to it, around the same centre', () => {
+    const { p, id } = made('contain');
+    const q = setImage(p, id, 'assets/b.png', { width: 400, height: 200 });
+    expect(layer(q, id).content).toMatchObject({ src: 'assets/b.png' });
+    expect(layer(q, id).box).toMatchObject({ x: 100, y: 100, width: 200, height: 100 });
+  });
+  test('covered, or with no size known, the rectangle stays', () => {
+    const c = made('cover');
+    expect(layer(setImage(c.p, c.id, 'assets/b.png', { width: 400, height: 200 }), c.id).box).toMatchObject({ width: 200, height: 200 });
+    const d = made('contain');
+    expect(layer(setImage(d.p, d.id, 'assets/b.svg', { width: 0, height: 0 }), d.id).box).toMatchObject({ width: 200, height: 200 });
   });
 });

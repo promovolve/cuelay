@@ -484,7 +484,7 @@ describe('add image', () => {
     expect(app.store.version).toBe(0);
   });
 
-  test('replace swaps the image and keeps the box', async () => {
+  test('replace swaps the image; contained, the rectangle shrinks to its shape around the same centre', async () => {
     file = png();
     size = { width: 120, height: 40 };
     start();
@@ -498,7 +498,7 @@ describe('add image', () => {
     await whole();
     await vi.waitFor(() => expect(layers()[0].content).not.toEqual(before.content));
     expect(layers()[0].content).toMatchObject({ kind: 'image', src: expect.stringMatching(/^assets\/[0-9a-f]{8}\.webp$/), fit: 'contain' });
-    expect(layers()[0].box).toEqual(before.box);
+    expect(layers()[0].box).toEqual({ ...before.box, x: before.box.x + 40, width: 40 });
     expect(Object.keys(app.store.state.assets).length).toBe(2);
     app.store.undo();
     expect(layers()[0]).toBe(before);

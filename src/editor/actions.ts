@@ -136,6 +136,21 @@ export function setBox(p: Project, id: string, box: Partial<Box>): Project {
   });
 }
 
+/**
+ * An image layer shows `src` (of `size`, when known). Contained, its rectangle shrinks to the picture's shape,
+ * as big as fits in the old one around the same centre: no empty space beside the picture.
+ */
+export function setImage(p: Project, id: string, src: string, size?: { width: number; height: number }): Project {
+  const l = p.creative.layers.find(x => x.id === id);
+  if (l?.content.kind !== 'image') return p;
+  const q = updateLayer(p, id, x => ({ ...x, content: { ...l.content, src } as typeof l.content }));
+  if (l.content.fit !== 'contain' || !size || !(size.width > 0 && size.height > 0)) return q;
+  const b = l.box;
+  const k = Math.min(b.width / size.width, b.height / size.height);
+  const width = size.width * k, height = size.height * k;
+  return setBox(q, id, { x: b.x + (b.width - width) / 2, y: b.y + (b.height - height) / 2, width, height });
+}
+
 /** A locked layer stays put: a drag and a nudge leave it out; so does a band, placed by its shrink. */
 const movable = (p: Project, ids: string[]): string[] =>
   ids.filter(id => !p.locked?.includes(id) && !p.creative.layers.some(l => l.id === id && (l.band || (l.inBox && p.locked?.includes(l.inBox)))));
