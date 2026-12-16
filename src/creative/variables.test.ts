@@ -40,3 +40,7 @@ test('usedVariables lists each name once, sorted', () => {
   expect(usedVariables(c)).toEqual(['a', 'price', 'q', 'skip', 'store_location', 'who']);
   expect(usedVariables(textOnly('{b} {a} {b} {not a name}'))).toEqual(['a', 'b']);
 });
+test('names may be Japanese', () => {
+  expect(usedVariables(textOnly('{お知らせ} {1日} {お 知らせ} {今日の献立}'))).toEqual(['お知らせ', '今日の献立']);
+  expect(strings(fillVariables(textOnly('本日{お知らせ}'), { お知らせ: '休館' }))).toEqual(['本日休館']);
+});
