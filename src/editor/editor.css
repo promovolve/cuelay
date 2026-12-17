@@ -320,6 +320,7 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .props { padding: 8px 12px 12px; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
 details.props { display: block; padding-bottom: 8px; }
 details.props[open] { padding-bottom: 12px; }
+.props > details.props { padding-inline: 0; border: 0; }  /* a fold inside a section: lines up with its fields */
 .props-body { display: grid; gap: 6px; margin-top: 8px; }
 /* The heading folds its section; the chevron says so. */
 .props summary {
