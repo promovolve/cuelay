@@ -2001,6 +2001,16 @@ describe('tags', () => {
       expect($('[data-field="ad-click"]')).not.toBeNull();
     });
 
+    test('pins false hides a layer\'s At other player sizes', () => {
+      mount();
+      click('add-box');
+      expect([$('[data-field="h"]'), $('[data-field="v"]')].every(Boolean)).toBe(true);
+      mount({ pins: false });
+      click('add-box');
+      expect([$('[data-field="h"]'), $('[data-field="v"]')]).toEqual([null, null]);
+      expect($('[data-field="x"]')).not.toBeNull();
+    });
+
     test('without hooks the toolbar is unchanged', () => {
       mount();
       expect(toolbar()).toEqual([true, true, true, true]);

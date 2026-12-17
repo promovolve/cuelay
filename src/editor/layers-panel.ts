@@ -33,6 +33,8 @@ export type PanelEvents = {
   adUrls?: boolean;
   /** `true`: the host reports member scans, so a QR code's panel offers one (AppDeps.scans). */
   scans?: boolean;
+  /** `false`: the host's players always have the ad's shape, so a layer's panel offers no pins (AppDeps.pins). */
+  pins?: boolean;
 };
 
 /** A layer's kind, drawn as the Add menu draws it. */

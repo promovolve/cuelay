@@ -350,7 +350,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         const r = wrapAngle(n), { rotate: _, ...rest } = x;
         return r ? { ...rest, rotate: r } : rest; // 0: not turned, no field
       }))}`)}
-    ${inBox ? nothing : section(w('At other player sizes'), html`
+    ${inBox || on.pins === false ? nothing : section(w('At other player sizes'), html`
       ${select('h', w('Horizontal'), l.box.h, PINS_H(), v => box({ h: v as Pin }))}
       ${select('v', w('Vertical'), l.box.v, PINS_V(), v => box({ v: v as Pin }))}`, true)}`}
     ${section(w('Timing'), html`

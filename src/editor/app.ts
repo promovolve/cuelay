@@ -105,6 +105,9 @@ export type AppDeps = {
   /** `true` for a host that tells its screens' players when a member scans an ad's QR code (`<cuelay-video>`'s `scanned`):
    *  the QR panel then offers the member scan. Nothing in SIMID or IMA reports a scan. Default `false`. */
   scans?: boolean;
+  /** `false` hides a layer's At other player sizes (its pins), for a host whose players always have the ad's shape:
+   *  there the pins change nothing. Default `true`. */
+  pins?: boolean;
   /** `false` hides the build and the Refusing player switch, which are for whoever builds or checks a player. Default `true`. */
   devTools?: boolean;
   /** Where View first shows and previews the ad: a screen (no links) or a web page. Default `'web'`. */
@@ -880,6 +883,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     answers: deps.answers,
     adUrls: deps.adUrls,
     scans: deps.scans,
+    pins: deps.pins,
   };
   const tagEvents: TagEvents = {
     select: tag => setUi({ tag }),
