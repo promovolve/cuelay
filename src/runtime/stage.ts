@@ -47,7 +47,8 @@ export const STAGE_CSS = [
     `${L}[data-phase=after][data-exit=${name}]{${exit}}`,
   ]),
   ...Object.entries(ENTER_CURVES).map(([name, curve]) => `${L}[data-phase=on][data-enter=${name}]{transition-timing-function:${curve}}`),
-  '.cuelay-inner{width:100%;height:100%;box-sizing:border-box;overflow:hidden}',
+  // pre-wrap: a typed line break is a line break (a marquee's span stays nowrap)
+  '.cuelay-inner{width:100%;height:100%;box-sizing:border-box;overflow:hidden;white-space:pre-wrap}',
   '.cuelay-inner>img{width:100%;height:100%;display:block}',
   // A contained picture, its shape (--r, width over height) known: sized to it, centred in the frame, with the frame's corners.
   '.cuelay-inner[style*="--r"]{container-type:size;display:grid;place-items:center}',
