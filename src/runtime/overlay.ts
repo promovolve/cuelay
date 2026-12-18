@@ -50,7 +50,7 @@ export function mountOverlay(opts: OverlayOptions): { destroy(): void; scanned()
   const openWindow = opts.openWindow ?? ((url: string) => { window.open(url, '_blank', 'noopener'); });
   const onAnswer = opts.onAnswer ?? ((a: Answer, s: SimidSession) => s.log(`answer ${a.card} ${a.choice}`));
   // no-store: a replay's identical answer must reach the server, not a cached pixel.
-  const send = opts.send ?? ((url: string) => fetch(url, { mode: 'no-cors', credentials: 'omit', keepalive: true, cache: 'no-store' }));
+  const send = opts.send ?? ((url: string) => fetch(url, { credentials: 'omit', keepalive: true, cache: 'no-store' }));
   let answerLink: string | undefined;
   let urls: { qr?: string; click?: string } = {}; // AdParameters' qr and click
   /** A link the tag carries that the ad can't use is said once, in the player's log: else it looks like no answers. */

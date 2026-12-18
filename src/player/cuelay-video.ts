@@ -179,7 +179,7 @@ class CuelayVideo extends HTMLElement {
         detail: { play, ...(booking !== undefined ? { booking } : {}), ...(loop ? { index: loop.index } : {}), event, ...more }, bubbles: true,
       }));
       if (!loop && ad?.track && ['impression', 'q25', 'q50', 'q75', 'complete', 'error'].includes(event)) {
-        try { fetch(`${ad.track}/${play}/${event}`, { method: 'POST', mode: 'no-cors', credentials: 'omit', keepalive: true }).catch(() => {}); } catch { /* a beacon never breaks the ad */ }
+        try { fetch(`${ad.track}/${play}/${event}`, { method: 'POST', credentials: 'omit', keepalive: true }).catch(() => {}); } catch { /* a beacon never breaks the ad */ }
       }
     };
     if (loop) raise('attempt');
@@ -345,8 +345,8 @@ class CuelayVideo extends HTMLElement {
         viewed = true;
         this.beacon('view');
         raise('view');
-        // A store screen's page uploads its plays from the `cuelay-play` events. fetch, not sendBeacon: a beacon always sends cookies.
-        if (!loop && ad.views) fetch(ad.views, { method: 'POST', mode: 'no-cors', credentials: 'omit', keepalive: true }).catch(() => {});
+        // A store screen's page uploads its plays from the `cuelay-play` events. fetch, not sendBeacon: a beacon always sends cookies. cors (the default), so the page's Origin always goes.
+        if (!loop && ad.views) fetch(ad.views, { method: 'POST', credentials: 'omit', keepalive: true }).catch(() => {});
       }
       const moved = video.currentTime !== at;
       at = video.currentTime;

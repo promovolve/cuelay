@@ -185,7 +185,8 @@ describe("the view goes to the ad's views link", () => {
     await vi.advanceTimersByTimeAsync(5_000);
     expect(lines).toContain('view');
     expect(viewCalls).toHaveLength(1);
-    expect(viewCalls[0]).toMatchObject({ method: 'POST', mode: 'no-cors', credentials: 'omit', keepalive: true });
+    expect(viewCalls[0]).toMatchObject({ method: 'POST', credentials: 'omit', keepalive: true });
+    expect(viewCalls[0]?.mode ?? 'cors').toBe('cors'); // cors, so the page's Origin always goes
   });
 
   test("a screen loop's view does not", async () => {
@@ -455,7 +456,8 @@ describe('play events', () => {
       await flush();
       const play = evs[0].play;
       expect(calls.map(c => c[0])).toEqual(['impression', 'q25', 'q50', 'complete'].map(e => `${TRACK}/${play}/${e}`));
-      expect(calls[0][1]).toMatchObject({ method: 'POST', mode: 'no-cors', credentials: 'omit', keepalive: true });
+      expect(calls[0][1]).toMatchObject({ method: 'POST', credentials: 'omit', keepalive: true });
+      expect(calls[0][1]?.mode ?? 'cors').toBe('cors');
     });
 
     test('posts an error, and posts nothing else while hidden', async () => {
