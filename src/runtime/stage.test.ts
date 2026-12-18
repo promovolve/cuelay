@@ -66,6 +66,16 @@ test('text is never HTML', () => {
   expect(el('c1').querySelector('button')!.textContent).toBe(EVIL);
 });
 
+test('a text keeps its line breaks', () => {
+  const c = fixture();
+  const t = c.layers[0];
+  if (t.content.kind === 'text') t.content.text = 'Lunch\n11:00–14:00';
+  new Stage(c, root);
+  const inner = el('t1').querySelector<HTMLElement>('.cuelay-inner')!;
+  expect(inner.textContent).toBe('Lunch\n11:00–14:00');
+  expect(getComputedStyle(inner).whiteSpace).toBe('pre-wrap');
+});
+
 test('update sets phases', () => {
   const c = fixture({ events: [{ id: 'p', type: 'pause', at: 1, duration: 2, fallback: 'skip' }] });
   c.layers.push({ ...c.layers[0], id: 'b1', timing: { event: 'p' } });
