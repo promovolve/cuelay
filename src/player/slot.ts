@@ -1,4 +1,5 @@
-// <cuelay-video slot="…">'s side of a slot server's JSON (GET /slot/{id}): today's booked ads, one picked per page view; and a
+// <cuelay-video slot="…">'s side of a slot server's JSON (GET /slot/{id}): today's booked ads, one picked per page view, or the
+// owner's reel (nothing in it booked), played whole in a loop; and a
 // store screen's GET /screen/state, whose ads it plays in turn (`playlist`). No DOM here, so it is tested in Node.
 import { parseCreative, type Creative } from '../creative/creative';
 import { isHttpUrl } from '../protocol/messages';
@@ -48,12 +49,11 @@ export async function loadAdJson(url: string, fetchFn: typeof fetch = fetch): Pr
   };
 }
 
-/** One of the slot's ads, by `random` in [0, 1); undefined when nothing is booked today. */
-export function pickAd(json: unknown, random: number): Ad | undefined {
+/** The slot's ads, each checked; empty when it has none today. */
+export function slotAds(json: unknown): Ad[] {
   const ads = (json as { ads?: unknown } | null)?.ads;
   if (!Array.isArray(ads)) throw new Error('slot: not a slot (no ads list)');
-  if (!ads.length) return undefined;
-  try { return checkAd(ads[Math.floor(random * ads.length)]); } catch (e) { throw new Error(`slot: ${e instanceof Error ? e.message : e}`); }
+  try { return ads.map(checkAd); } catch (e) { throw new Error(`slot: ${e instanceof Error ? e.message : e}`); }
 }
 
 /** Which ad plays after `last` (the position and booking of the one played): the next position when the list

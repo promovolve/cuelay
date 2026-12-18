@@ -1,53 +1,52 @@
 import { fixture } from '../creative/fixture';
-import { loadAdJson, nextIndex, ofThisPlay, pickAd, type Ad } from './slot';
+import { loadAdJson, nextIndex, ofThisPlay, slotAds, type Ad } from './slot';
 
 const ad = (video: string, over: Record<string, unknown> = {}) => ({
   booking: video, video, clickThrough: 'https://brand.example/', adParameters: '{"skipOffset":5}', creative: fixture(), ...over,
 });
 
-test('picks one of the booked ads by the random number', () => {
+test("the slot's ads, in its order", () => {
   const json = { slot: 's', ads: [ad('https://cdn.example/a.mp4'), ad('https://cdn.example/b.mp4')] };
-  expect(pickAd(json, 0)?.videoUrl).toBe('https://cdn.example/a.mp4');
-  expect(pickAd(json, 0.99)?.videoUrl).toBe('https://cdn.example/b.mp4');
-  expect(pickAd(json, 0)).toEqual({
+  expect(slotAds(json).map(a => a.videoUrl)).toEqual(['https://cdn.example/a.mp4', 'https://cdn.example/b.mp4']);
+  expect(slotAds(json)[0]).toEqual({
     videoUrl: 'https://cdn.example/a.mp4', creative: fixture(), clickThrough: 'https://brand.example/', adParameters: '{"skipOffset":5}',
     booking: 'https://cdn.example/a.mp4',
   });
 });
 
 test('nothing booked is no ad', () => {
-  expect(pickAd({ slot: 's', ads: [] }, 0.5)).toBeUndefined();
+  expect(slotAds({ slot: 's', ads: [] })).toEqual([]);
 });
 
 test('a video that is not http(s) is refused', () => {
-  expect(() => pickAd({ ads: [ad('javascript:alert(1)')] }, 0)).toThrow(/^slot: /);
+  expect(() => slotAds({ ads: [ad('javascript:alert(1)')] })).toThrow(/^slot: /);
 });
 
 test('a creative that does not parse is refused', () => {
-  expect(() => pickAd({ ads: [ad('https://cdn.example/a.mp4', { creative: { version: 2 } })] }, 0)).toThrow(/version/);
+  expect(() => slotAds({ ads: [ad('https://cdn.example/a.mp4', { creative: { version: 2 } })] })).toThrow(/version/);
 });
 
 test('an ad keeps its views link only if it is an http(s) URL', () => {
-  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { views: 'https://e.test/v/b1' })] }, 0)?.views).toBe('https://e.test/v/b1');
-  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { views: 'javascript:x' })] }, 0)?.views).toBeUndefined();
+  expect(slotAds({ ads: [ad('https://cdn.example/a.mp4', { views: 'https://e.test/v/b1' })] })[0].views).toBe('https://e.test/v/b1');
+  expect(slotAds({ ads: [ad('https://cdn.example/a.mp4', { views: 'javascript:x' })] })[0].views).toBeUndefined();
   // the answer link's rule: https, or http for this computer
-  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { views: 'http://e.test/v/b1' })] }, 0)?.views).toBeUndefined();
-  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { views: 'http://localhost:8141/v/b1' })] }, 0)?.views).toBe('http://localhost:8141/v/b1');
-  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4')] }, 0)).not.toHaveProperty('views');
+  expect(slotAds({ ads: [ad('https://cdn.example/a.mp4', { views: 'http://e.test/v/b1' })] })[0].views).toBeUndefined();
+  expect(slotAds({ ads: [ad('https://cdn.example/a.mp4', { views: 'http://localhost:8141/v/b1' })] })[0].views).toBe('http://localhost:8141/v/b1');
+  expect(slotAds({ ads: [ad('https://cdn.example/a.mp4')] })[0]).not.toHaveProperty('views');
 });
 
 test('a click-through that is not http(s) is dropped', () => {
-  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { clickThrough: 'javascript:x' })] }, 0)?.clickThrough).toBeUndefined();
-  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { clickThrough: null })] }, 0)?.clickThrough).toBeUndefined();
+  expect(slotAds({ ads: [ad('https://cdn.example/a.mp4', { clickThrough: 'javascript:x' })] })[0].clickThrough).toBeUndefined();
+  expect(slotAds({ ads: [ad('https://cdn.example/a.mp4', { clickThrough: null })] })[0].clickThrough).toBeUndefined();
 });
 
 test('JSON that is not a slot is refused', () => {
-  expect(() => pickAd({ error: 'no such slot' }, 0)).toThrow(/^slot: /);
-  expect(() => pickAd(null, 0)).toThrow(/^slot: /);
+  expect(() => slotAds({ error: 'no such slot' })).toThrow(/^slot: /);
+  expect(() => slotAds(null)).toThrow(/^slot: /);
 });
 
-test('pickAd keeps the booking id', () => {
-  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { booking: 'b1' })] }, 0)?.booking).toBe('b1');
+test('slotAds keeps the booking id', () => {
+  expect(slotAds({ ads: [ad('https://cdn.example/a.mp4', { booking: 'b1' })] })[0].booking).toBe('b1');
 });
 
 const entry = (booking?: string): Ad => ({ videoUrl: 'https://v/a.mp4', creative: fixture(), adParameters: '{}', ...(booking ? { booking } : {}) });
@@ -96,9 +95,9 @@ describe('loadAdJson', () => {
 });
 
 test('an ad keeps its track URL only if it is an http(s) URL', () => {
-  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { track: 'https://e.test/t/b1' })] }, 0)?.track).toBe('https://e.test/t/b1');
-  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { track: 'javascript:x' })] }, 0)?.track).toBeUndefined();
-  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { track: 'http://e.test/t/b1' })] }, 0)?.track).toBeUndefined();
-  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4', { track: 'http://localhost:8141/t/b1' })] }, 0)?.track).toBe('http://localhost:8141/t/b1');
-  expect(pickAd({ ads: [ad('https://cdn.example/a.mp4')] }, 0)).not.toHaveProperty('track');
+  expect(slotAds({ ads: [ad('https://cdn.example/a.mp4', { track: 'https://e.test/t/b1' })] })[0].track).toBe('https://e.test/t/b1');
+  expect(slotAds({ ads: [ad('https://cdn.example/a.mp4', { track: 'javascript:x' })] })[0].track).toBeUndefined();
+  expect(slotAds({ ads: [ad('https://cdn.example/a.mp4', { track: 'http://e.test/t/b1' })] })[0].track).toBeUndefined();
+  expect(slotAds({ ads: [ad('https://cdn.example/a.mp4', { track: 'http://localhost:8141/t/b1' })] })[0].track).toBe('http://localhost:8141/t/b1');
+  expect(slotAds({ ads: [ad('https://cdn.example/a.mp4')] })[0]).not.toHaveProperty('track');
 });
