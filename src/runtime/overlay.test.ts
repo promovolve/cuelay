@@ -447,7 +447,7 @@ describe('the answer link', () => {
     expect(sent('Creative:requestPlay')).toHaveLength(1);
   });
 
-  test('without send, the default request carries no credentials', async () => {
+  test('the answer link is a cors GET without cookies', async () => {
     const fetch = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(new Response(null)));
     vi.stubGlobal('fetch', fetch);
     try {
@@ -456,7 +456,9 @@ describe('the answer link', () => {
       await flush();
       expect(fetch).toHaveBeenCalledTimes(1);
       expect(fetch.mock.calls[0][0]).toBe('https://x/a?card=c1&choice=1');
-      expect(fetch.mock.calls[0][1]).toMatchObject({ mode: 'no-cors', credentials: 'omit', keepalive: true, cache: 'no-store' });
+      expect(fetch.mock.calls[0][1]).toMatchObject({ credentials: 'omit', keepalive: true, cache: 'no-store' });
+      expect(fetch.mock.calls[0][1]?.mode ?? 'cors').toBe('cors');
+      expect(fetch.mock.calls[0][1]?.method ?? 'GET').toBe('GET');
     } finally { vi.unstubAllGlobals(); }
   });
 });

@@ -117,6 +117,26 @@ test("a page slot's Replay plays the same ad again, not another of the slot's", 
   expect(playing()).toBe('https://cdn.example/a.mp4');
 });
 
+test("a page slot with nothing booked plays the owner's whole reel, round and round, with its web layers", async () => {
+  const c = fixture();
+  c.layers = [{ ...c.layers[0], id: 'w', placement: 'web' }, { ...c.layers[0], id: 's', placement: 'screen' }];
+  const raw = (n: string) => ({ video: `https://cdn.example/${n}.mp4`, adParameters: '{}', creative: c });
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ slot: 's', ads: [raw('a'), raw('b')] }))));
+  el.setAttribute('slot', 'https://slots.example/slot/s');
+  document.body.append(el);
+  await flush();
+  const order = [playing()];
+  for (let i = 0; i < 3; i++) {
+    video().dispatchEvent(new Event('ended'));
+    await flush();
+    order.push(playing());
+  }
+  expect(order).toEqual(['a', 'b', 'a', 'b'].map(n => `https://cdn.example/${n}.mp4`));
+  expect(el.shadowRoot!.querySelector('.replay')).toBeNull();
+  expect(['w', 's'].filter(id => el.shadowRoot!.querySelector(`[data-layer="${id}"]`))).toEqual(['w']);
+  expect(live).toBe(1);
+});
+
 test('an ad skipped while it mounts leaves no observer behind', async () => {
   let once = true;
   el.addEventListener('cuelay', e => {
@@ -165,7 +185,8 @@ describe("the view goes to the ad's views link", () => {
     await vi.advanceTimersByTimeAsync(5_000);
     expect(lines).toContain('view');
     expect(viewCalls).toHaveLength(1);
-    expect(viewCalls[0]).toMatchObject({ method: 'POST', mode: 'no-cors', credentials: 'omit', keepalive: true });
+    expect(viewCalls[0]).toMatchObject({ method: 'POST', credentials: 'omit', keepalive: true });
+    expect(viewCalls[0]?.mode ?? 'cors').toBe('cors'); // cors, so the page's Origin always goes
   });
 
   test("a screen loop's view does not", async () => {
@@ -435,7 +456,8 @@ describe('play events', () => {
       await flush();
       const play = evs[0].play;
       expect(calls.map(c => c[0])).toEqual(['impression', 'q25', 'q50', 'complete'].map(e => `${TRACK}/${play}/${e}`));
-      expect(calls[0][1]).toMatchObject({ method: 'POST', mode: 'no-cors', credentials: 'omit', keepalive: true });
+      expect(calls[0][1]).toMatchObject({ method: 'POST', credentials: 'omit', keepalive: true });
+      expect(calls[0][1]?.mode ?? 'cors').toBe('cors');
     });
 
     test('posts an error, and posts nothing else while hidden', async () => {
@@ -457,9 +479,10 @@ describe('sticky', () => {
   /** The viewport, by hand: see(r) tells the player r of it is in view. */
   let see: (ratio: number) => void = () => {};
   let sees: ((ratio: number) => void)[] = []; // one per player, in the order they started observing
+  let first = 1; // what a player sees when it starts observing
   class Viewport {
     constructor(private cb: (e: { intersectionRatio: number }[]) => void) {}
-    observe(): void { see = r => this.cb([{ intersectionRatio: r }]); sees.push(see); queueMicrotask(() => see(1)); }
+    observe(): void { see = r => this.cb([{ intersectionRatio: r }]); sees.push(see); queueMicrotask(() => see(first)); }
     disconnect(): void {}
   }
   const q = (sel: string) => el.shadowRoot!.querySelector<HTMLElement>(sel);
@@ -467,6 +490,7 @@ describe('sticky', () => {
   const start = async () => { document.body.append(el); await flush(); await vi.advanceTimersByTimeAsync(200); };
   beforeEach(() => {
     sees = [];
+    first = 1;
     vi.stubGlobal('IntersectionObserver', Viewport);
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ video: 'cafe.mp4', creative: fixture(), adParameters: '{}' }))));
     el.setAttribute('src', 'https://cdn.example/ads/x/ad.json');
@@ -512,6 +536,35 @@ describe('sticky', () => {
     await flush();
     expect(floating()).toBe(false);
     expect(q('.spacer')?.hidden ?? true).toBe(true);
+  });
+  describe("a page's reel", () => {
+    const reel = () => {
+      const raw = (n: string) => ({ video: `https://cdn.example/${n}.mp4`, adParameters: '{}', creative: fixture() });
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ slot: 's', ads: [raw('a'), raw('b')] }))));
+      el.setAttribute('slot', 'https://slots.example/slot/s');
+    };
+    const next = async () => { first = 0; video().dispatchEvent(new Event('ended')); await flush(); };
+    test('the next one stays in the corner and plays there', async () => {
+      reel();
+      await start();
+      see(0);
+      await next();
+      expect(playing()).toBe('https://cdn.example/b.mp4');
+      expect(floating()).toBe(true);
+      expect(video().paused).toBe(false);
+      see(0.6);
+      expect(floating()).toBe(false);
+    });
+    test('✕ docks it for the rest of the reel', async () => {
+      reel();
+      await start();
+      see(0);
+      q('.close')!.click();
+      await next();
+      expect(playing()).toBe('https://cdn.example/b.mp4');
+      expect(floating()).toBe(false);
+      expect(video().paused).toBe(true);
+    });
   });
   test('a floating view counts', async () => {
     await start();

@@ -1,9 +1,9 @@
 // Text variables: `{name}` in a creative's strings, filled per tag from AdParameters. Always text, never markup.
 import type { Content, Creative } from './creative';
 
-/** A plain variable name. */
-export const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const REF = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
+/** A plain variable name: letters of any script (お知らせ), digits and _, not starting with a digit. */
+export const NAME = /^[\p{L}_][\p{L}\p{M}\p{N}_]*$/u;
+const REF = /\{([\p{L}_][\p{L}\p{M}\p{N}_]*)\}/gu;
 
 /** The content with `f` applied to every string a viewer reads. Content without text is returned as it is. */
 function mapStrings(k: Content, f: (s: string) => string): Content {

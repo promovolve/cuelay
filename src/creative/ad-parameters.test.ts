@@ -61,3 +61,6 @@ test('answerLinkProblem says why', () => {
   for (const local of ['http://localhost:8142/a?c={choice}', 'http://127.0.0.1/a?c={choice}', 'http://[::1]:8142/a?c={choice}'])
     expect(answerLinkProblem(local)).toBeUndefined();
 });
+test('vars may have Japanese names', () => {
+  expect(parseAdParameters('{"vars":{"お知らせ":"x","1日":"y"}}').vars).toEqual({ お知らせ: 'x' });
+});
