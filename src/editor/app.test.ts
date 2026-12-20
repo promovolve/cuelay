@@ -2005,6 +2005,8 @@ describe('tags', () => {
       mount();
       click('add-box');
       expect([$('[data-field="h"]'), $('[data-field="v"]')].every(Boolean)).toBe(true);
+      app.destroy(); // its unsaved box would otherwise still ask before leaving, in a later test
+      root.remove();
       mount({ pins: false });
       click('add-box');
       expect([$('[data-field="h"]'), $('[data-field="v"]')]).toEqual([null, null]);
