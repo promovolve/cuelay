@@ -1320,12 +1320,12 @@ describe('member scans, one per shape (final review)', () => {
     let p = addLayer(addLayer(three(), 'qr').project, 'qr').project;
     p = ok(setMemberScan(p, 'qr-4', true)).project;
     mount(p, ['qr-5']);
-    change('member-scan', true);
+    $<HTMLButtonElement>('[data-action="add-scan-message"]').click();
     expect(refused).toEqual([expect.stringMatching(/already replies to member scans$/)]);
     expect(scans()).toHaveLength(1);
     p = ok(setOrientation(ok(setOrientation(p, 'qr-4', 'landscape')), 'qr-5', 'portrait'));
     mount(p, ['qr-5']);
-    change('member-scan', true);
+    $<HTMLButtonElement>('[data-action="add-scan-message"]').click();
     expect(scans().map(e => e.type === 'scanned' && e.qr)).toEqual(['qr-4', 'qr-5']);
   });
 

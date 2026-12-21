@@ -9,7 +9,7 @@ import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
 import { bandsOf } from '../creative/bands';
 import { wrapAngle } from './turn';
-import { bindLayer, boxesFor, keptShape, packed, putInBox, deleteEvent, deleteLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, startsScan, updateEvent, updateLayer, withScheme, seeThroughL } from './actions';
+import { addScanMessage, bindLayer, boxesFor, keptShape, packed, putInBox, deleteEvent, deleteLayers, eventName, placeInBand, scanClash, setBox, setOrientation, setPlacement, startsScan, updateEvent, updateLayer, withScheme, seeThroughL } from './actions';
 import { follows, whereOf } from '../creative/orientation';
 import { KIND_NAMES, PLACE_NAMES, SHAPE_NAMES } from './canvas';
 import type { Ui } from './app';
@@ -168,26 +168,41 @@ function textControls(s: TextStyle, text: (s: Partial<TextStyle>) => void, align
 
 const eventLabel = (e: PlayerEvent): string => (e.type === 'scanned' ? w('When a member scans') : w('With {event}', { event: eventName(e) }));
 
-/** A QR layer's member scan: the reply a store screen shows when a retailer's member scans this code. */
+/** A QR layer's member scan: the message a store screen shows when a venue's member scans this code. */
 function memberScan(p: Project, l: Layer, on: PanelEvents): TemplateResult {
-  // One member scan per shape: a QR code that would clash with another's is refused with the reason.
+  const { layers } = p.creative;
   const mine = p.creative.events.find((e): e is Extract<PlayerEvent, { type: 'scanned' }> => e.type === 'scanned' && e.qr === l.id);
-  const turn = (e: Event): void => {
-    const r = setMemberScan(p, l.id, (control(e) as HTMLInputElement).checked);
-    if ('error' in r) on.refuse?.(r.error); else on.commit(() => r.project);
+  const replies = mine ? layers.filter(x => 'event' in x.timing && x.timing.event === mine.id && !x.inBox) : [];
+  const add = (e: Event): void => {
+    const panel = control(e).closest('.properties');
+    const r = addScanMessage(p, l.id); // one per shape: a clash with another QR code's is refused with the reason
+    if ('error' in r) return on.refuse?.(r.error);
+    on.commit(() => r.project);
+    on.select([r.id]);
+    const words = panel?.querySelector<HTMLTextAreaElement>('[data-field="text"]'); // to type over
+    words?.focus();
+    words?.select();
   };
-  return section(w('Member scan'), html`
-    <label class="field check"><input type="checkbox" data-field="member-scan" .checked=${live(!!mine)} @change=${turn}>
-      <span>${w('Show a reply when a member scans')}</span></label>
-    ${mine ? nothing : html`<p class="props-hint">${w('A member is someone signed in on the venue\'s own site: when one scans this code on a screen, a reply can show on that screen.')}</p>`}
+  return section(w('Message after a scan'), html`
     ${whereOf(p.creative, l).placement === 'web' ? html`<p class="props-hint">${w('Member scans come from screens; this QR code is Web only, so no scan reaches it.')}</p>` : nothing}
-    ${mine ? html`
+    ${!mine || !replies.length ? html`<p class="props-hint">${w('Shows on the screen for a few seconds when a member scans this code.')}</p>` : html`
+      ${replies.map(x => {
+        const words = [x, ...layers.filter(y => y.inBox === x.id)].find(y => y.content.kind === 'text');
+        return html`<button data-scan-reply=${x.id} title=${w('Edit')} @click=${() => on.select([(words ?? x).id])}>${words?.content.kind === 'text' ? words.content.text : x.name}</button>`;
+      })}
       ${number('scan-duration', w('Length (s)'), mine.duration, { min: 0.1, step: 0.1 }, n => {
         const r = updateEvent(p, mine.id, x => (x.type === 'scanned' ? { ...x, duration: n } : x));
         if ('error' in r) return r.error;
         on.commit(() => r);
       })}
-      <p class="props-hint">${w('Set the reply layers\' Shown to “{label}”: they show on a screen when a member scans this code.', { label: eventLabel(mine) })}</p>` : nothing}`, !mine);
+      <div class="pair">
+        <button data-action="try-scan" @click=${() => on.tryScan?.()}>${w('Simulate a scan')}</button>
+        <button data-action="remove-scan-message" @click=${() => on.commit(q => deleteEvent(q, mine.id))}>${w('Delete')}</button>
+      </div>`}
+    <div class="pair">
+      <button data-action="add-scan-message" @click=${add}>${w('Add text')}</button>
+      ${on.addScanImage ? html`<button data-action="add-scan-image" @click=${() => on.addScanImage?.(l.id)}>${w('Add an image')}</button>` : nothing}
+    </div>`);
 }
 
 /** The event's own fields (when, how far, which corner, the squeezeback layout): its panel, and its panels' view. */

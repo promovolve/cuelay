@@ -17,7 +17,7 @@ import type { Content, Creative, Layer, Placement, PlayerEvent } from '../creati
 import { FetchError, snapshot as takeSnapshot, type Snapshot } from '../vast/snapshot';
 import { tagAdParameters } from '../vast/write';
 import { adParameters } from '../project/ad';
-import { addAsset, addEvent, addLayer, addSqueezeback, addTag, deleteEvent, deleteLayers, duplicateLayers, eventName, moveLayers, refit, setBaseUrl, setBox, setImage, setReference, shippedCreative, updateLayer, updateTag } from './actions';
+import { addAsset, addEvent, addLayer, addSqueezeback, addTag, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventName, moveLayers, refit, setBaseUrl, setBox, setImage, setMemberScan, setReference, shippedCreative, updateLayer, updateTag } from './actions';
 import { FRAME_SIZES, MOD, mountCanvas, shownCreative } from './canvas';
 import { cutImage as cutPixels, toPixels } from './crop';
 import type { Rect } from './snap';
@@ -346,6 +346,10 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     const end = store.state.creative.duration - (store.state.slides ? 1 : 0.5);
     playPreview(ui.time < end ? ui.time : 0);
   }
+  function tryScan(): void {
+    if (!ui.preview) togglePreview();
+    preview?.scan();
+  }
   /**
    * The playhead placed on the ruler while the preview runs: the player stops following the video while a press
    * is down (or the playhead would be pulled back), and the preview plays again from the playhead when it is let go.
@@ -634,19 +638,29 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     const min = video ? Number.MIN_VALUE : 0;
     if (!isHttpUrl(c.url) || !ok(c.width, min) || !ok(c.height, min) || (video && !ok(c.duration, min))) throw new Error(w('{name}: the chosen file has no usable URL or size.', { name: c.name }));
   }
-  async function addImage(): Promise<void> {
+  /** `p` with the member scan of the QR layer `qr` on; throws why it can't be. */
+  function scanned(p: Project, qr: string): { project: Project; id: string } {
+    const r = setMemberScan(p, qr, true);
+    if ('error' in r) throw new Error(r.error);
+    return r;
+  }
+  /** Picks an image; with `scan` (a QR layer) it shows when a member scans that code. */
+  async function addImage(scan?: string): Promise<void> {
+    if (scan !== undefined) scanned(store.state, scan); // refused before a file is asked for
+    // The QR code may be deleted while the chooser is open: then nothing changes.
+    const there = (): boolean => scan === undefined || store.state.creative.layers.some(l => l.id === scan);
     if (deps.chooseFile) {
       const c = await deps.chooseFile('image');
       if (c) usable(c, false);
-      if (c) placeImage({ path: c.url, width: c.width, height: c.height }, undefined, undefined, false);
+      if (c && there()) placeImage({ path: c.url, width: c.width, height: c.height }, undefined, undefined, false, undefined, scan);
       return;
     }
     if (ui.frame !== 'design' || ui.preview) throw new Error(w('Choose Design in View to add an image.'));
     const image = await pickImage();
-    if (image) placeImage(image, undefined, image.notice, true, image.box);
+    if (image && there()) placeImage(image, undefined, image.notice, true, image.box, scan);
   }
   /** An image layer at natural size, shrunk to fit the frame, centred there or on `at` (in frame pixels) but inside it. */
-  function placeImage(image: Pick<Image, 'path' | 'width' | 'height'> & Partial<Image>, at?: { x: number; y: number }, notice = image.notice, asset = true, box?: Rect): void {
+  function placeImage(image: Pick<Image, 'path' | 'width' | 'height'> & Partial<Image>, at?: { x: number; y: number }, notice = image.notice, asset = true, box?: Rect, scan?: string): void {
     // An SVG without a size reports 0: addLayer's default then.
     const { frame } = store.state.creative;
     const k = Math.min(1, frame.width / image.width, frame.height / image.height);
@@ -657,6 +671,10 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     else if (at) {
       const { x, y } = placedBox(frame, p.creative.layers.find(l => l.id === made.id)!.box, at);
       p = setBox(p, made.id, { x, y });
+    }
+    if (scan !== undefined) {
+      const on = scanned(p, scan);
+      p = bindLayer(on.project, made.id, on.id);
     }
     store.commit(() => p);
     setUi({ selection: [made.id] });
@@ -883,6 +901,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     answers: deps.answers,
     adUrls: deps.adUrls,
     scans: deps.scans,
+    tryScan,
+    addScanImage: qr => run(() => addImage(qr))(),
     pins: deps.pins,
   };
   const tagEvents: TagEvents = {
@@ -1004,7 +1024,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             <div class="add-list" role="group" aria-label=${w('Add a layer')}>
               <button data-action="add-text" aria-label=${w('Add text')} title=${w('Add text')} @click=${() => add('text')}>${TEXT}<span>${w('Text')}</span></button>
               <button data-action="add-box" aria-label=${w('Add a box')} title=${w("Add a box: a shape, a button's background")} @click=${() => add('box')}>${BOX}<span>${w('Box')}</span></button>
-              <button data-action="add-image" aria-label=${w('Add an image')} title=${w('Add an image (or drop one on the canvas)')} @click=${run(addImage)}>${IMAGE}<span>${w('Image')}</span></button>
+              <button data-action="add-image" aria-label=${w('Add an image')} title=${w('Add an image (or drop one on the canvas)')} @click=${run(() => addImage())}>${IMAGE}<span>${w('Image')}</span></button>
               <button data-action="add-card" aria-label=${w('Add a question')} title=${w('Add a question: a brand-lift card the viewer answers')} @click=${() => add('card')}>${QUESTION}<span>${w('Question')}</span></button>
               <button data-action="add-marquee" aria-label=${w('Add a marquee')} title=${w('Add a marquee: text that scrolls across')} @click=${() => add('marquee')}>${MARQUEE}<span>${w('Marquee')}</span></button>
               <button data-action="add-qr" aria-label=${w('Add a QR code')} title=${w('Add a QR code: scanning it opens the click-through')} @click=${() => add('qr')}>${QR}<span>${w('QR code')}</span></button>
@@ -1039,9 +1059,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
           <button data-action="preview-full-screen" aria-label=${w('Preview full screen')} ?disabled=${noVideo || rendering}
             title=${noVideo ? w('Pick the ad\'s video to preview') : w('Preview on the whole screen (Esc to leave)')}
             @click=${fresh(fullScreenPreview)}>${FULL_SCREEN}</button>
-          ${deps.scans && p.creative.events.some(e => e.type === 'scanned') ? html`<button data-action="simulate-scan" ?disabled=${!ui.preview}
-            title=${ui.preview ? w('Show the reply a screen shows when a member scans the QR code, from now') : w('Preview to simulate a scan')}
-            @click=${() => preview?.scan()}>${w('Simulate a scan')}</button>` : nothing}
+          ${deps.scans && p.creative.events.some(e => e.type === 'scanned') ? html`<button data-action="simulate-scan" ?disabled=${videoUrl() === null}
+            title=${w('Show the reply a screen shows when a member scans the QR code, from now')} @click=${tryScan}>${w('Simulate a scan')}</button>` : nothing}
         </div>
         <div class="group end">
           ${deps.exportTo?.direct ? html`${hiddenNote(p, true)}<span class="export-direct">${exportButton}${blocked && !checks?.length ? html`<button class="export-note" id="export-note" data-field="export-note" title=${why} data-blocked @click=${toBlocker}>${why}</button>`

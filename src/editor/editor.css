@@ -426,6 +426,7 @@ details.props[open] { padding-bottom: 12px; }
 .props .choice { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: start; }
 .props .choice .field { grid-template-columns: 14px minmax(0, 1fr); }
 .props .bound { margin: 0; padding-left: 18px; }
+.props [data-scan-reply] { white-space: pre-wrap; overflow-wrap: anywhere; height: auto; }
 
 /* Zoom: bottom-right of the canvas, over the frame when they meet. The percentage fits again. */
 .zoom-control {

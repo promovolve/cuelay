@@ -156,21 +156,29 @@ export function mountPreview(host: HTMLElement, o: PreviewOptions): { refuse(on:
   video.src = o.videoUrl;
   if (o.start) video.currentTime = o.start; // before it loads: where it starts playing
 
+  let started = false;
+  let asked = false; // a scan before the ad has started: shown once it has
+  const scan = (): void => {
+    if (dead) return;
+    if (!started) { asked = true; return; }
+    overlay.scanned();
+    for (const e of o.creative.events) if (e.type === 'scanned') log(`A member scanned: the reply shows for ${e.duration} s`);
+  };
+
   void (async () => {
     await session.start();
     if (!dead) await player.init(o.adParameters ?? '{}', o.clickThrough);
     if (!dead) await player.startCreative();
-    if (!dead) play();
+    if (dead) return;
+    play();
+    started = true;
+    if (asked) scan();
   })();
 
   return {
     refuse(on) { player.refuseAll = on; },
     /** What a store screen does when a member scans this ad's QR code (src/player/cuelay-video.ts). */
-    scan() {
-      if (dead) return;
-      overlay.scanned();
-      for (const e of o.creative.events) if (e.type === 'scanned') log(`A member scanned: the reply shows for ${e.duration} s`);
-    },
+    scan,
     destroy() {
       if (dead) return;
       dead = true;

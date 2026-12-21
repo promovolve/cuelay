@@ -119,7 +119,7 @@ What happens inside the overlay (`src/runtime/overlay.ts`):
 
 A screen (a TV in a shop, a school's hall display) plays ads in turn with `<cuelay-video>` (`dist/cuelay-video.js`), not with a SIMID player. That player can also show a **member scan**: the reply layers an ad shows when someone scans its QR code on that screen. Nothing in SIMID or IMA reports a scan, so this works only here, and only with a host that does four things:
 
-1. **Turns it on in the editor**: `mountApp(root, { scans: true })`. The QR panel then offers **Member scan**, and the preview **Simulate a scan**.
+1. **Turns it on in the editor**: `mountApp(root, { scans: true })`. The QR panel then offers **Message after a scan** (one press adds text or an image) and **Simulate a scan**.
 2. **Gives the player a playlist**: `el.playlist = [ad, …]`, each an `Ad` (`src/player/slot.ts`: `videoUrl`, `creative`, `adParameters`, and `booking`, the host's own id for that ad on that screen).
 3. **Knows who scanned which code where.** Before the playlist gets an ad, the host points its QR layer (its `click.url`) at its own server, one link per ad and screen, so a scan names both. Whether the scanner is a member (signed in on the host's site, say) is the host's to decide.
 4. **Tells that screen**: over its own channel (server-sent events, a WebSocket), then `el.scanned(booking, age)`, `age` being the seconds since the scan.

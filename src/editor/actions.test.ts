@@ -1,5 +1,5 @@
 import {
-  addAsset, addEvent, addLayer, addSqueezeback, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventProblem, eventWindow, moveLayers, placeInBand, reorder, setMemberScan,
+  addAsset, addEvent, addLayer, addScanMessage, addSqueezeback, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventProblem, eventWindow, moveLayers, placeInBand, reorder, setMemberScan,
   scanClash, setBox, setLayout, setOrientation, setPlacement, setReference, setTiming, updateEvent, updateLayer,
   addTag, deleteTag, setAd, setBaseUrl, updateTag, eventName, toggleHidden, toggleLocked, shippedCreative, putInBox, setImage, seeThroughL,
 } from './actions';
@@ -573,6 +573,30 @@ test('a QR code never waits for its own scan, nor does a box it is in: it would 
   const held = putInBox(p, 'qr-4', 'box-2');
   if ('error' in held) throw new Error(held.error);
   expect(bindLayer(held.project, 'box-2', 'scanned-1')).toEqual(held.project);
+});
+
+test('a scan message comes finished: a box with its words, clear of the QR code, shown on the scan; the last one gone, so is the scan', () => {
+  for (const frame of [{ width: 640, height: 360 }, { width: 360, height: 640 }]) {
+    const start = withQr();
+    const made = addScanMessage(deepFreeze({ ...start, creative: { ...start.creative, frame } }), 'qr-4');
+    if ('error' in made) throw new Error(made.error);
+    const { creative } = made.project;
+    expect(creative.events).toEqual([{ id: 'scanned-1', type: 'scanned', duration: 5, qr: 'qr-4' }]);
+    const words = creative.layers.find(l => l.id === made.id)!;
+    const box = creative.layers.find(l => l.id === words.inBox)!;
+    if (words.content.kind !== 'text') throw new Error('not text');
+    expect(words.content.text).toBe('Coupon sent ✓\nCheck your phone');
+    expect(words.content.style.size * 1.2 * 2).toBeLessThanOrEqual(words.box.height); // both lines show whole
+    expect([box.timing, words.timing]).toEqual([{ event: 'scanned-1' }, { event: 'scanned-1' }]);
+    for (const b of [box.box, words.box]) {
+      expect(b.x >= 0 && b.y >= 0 && b.x + b.width <= frame.width && b.y + b.height <= frame.height).toBe(true);
+    }
+    expect(() => parseCreative(creative)).not.toThrow();
+    expect(deleteLayers(made.project, [box.id, words.id]).creative.events).toEqual([]);
+    expect(bindLayer(made.project, box.id, null).creative.events).toEqual([]);
+  }
+  const two = addLayer(scanOf(withQr()), 'qr').project; // refused as the scan itself is
+  expect(addScanMessage(two, 'qr-5')).toHaveProperty('error');
 });
 
 test('deleting the QR code deletes its member scan and the reply layers', () => {

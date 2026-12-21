@@ -1346,10 +1346,35 @@ test('without a host that reports scans (SIMID, IMA), a QR code offers no member
   mount();
   click('add-qr');
   expect(document.querySelector('[data-field="qr-url"], .properties')).not.toBeNull(); // its panel shows
-  expect(document.querySelector('[data-field="member-scan"]')).toBeNull();
+  expect(document.querySelector('[data-action="add-scan-message"]')).toBeNull();
 });
 
-test('a QR code turns on the member scan; Simulate a scan shows its reply; deleting the code takes the scan', async () => {
+test('a QR code gets an image for its scan in one press and one undo step; a file not chosen, or the code deleted meanwhile, changes nothing', async () => {
+  let picked: (f: File | null) => void = () => {};
+  mount({ pickFile: () => new Promise<File | null>(r => { picked = r; }), imageSize: async () => ({ width: 100, height: 50 }), scans: true });
+  const svg = () => new File(['<svg xmlns="http://www.w3.org/2000/svg"><rect width="9" height="9"/></svg>'], 'coupon.svg', { type: 'image/svg+xml' });
+  const kinds = () => app.store.state.creative.layers.map(l => l.content.kind);
+  click('add-qr');
+  click('add-scan-image');
+  picked(null);
+  await new Promise(r => setTimeout(r));
+  expect(app.store.state.creative.events).toEqual([]);
+  click('add-scan-image');
+  picked(svg());
+  await vi.waitFor(() => expect(kinds()).toEqual(['qr', 'image']));
+  expect(app.store.state.creative.events).toMatchObject([{ id: 'scanned-1', type: 'scanned' }]);
+  expect(app.store.state.creative.layers[1].timing).toEqual({ event: 'scanned-1' });
+  click('undo');
+  expect([kinds(), app.store.state.creative.events]).toEqual([['qr'], []]);
+  $<HTMLElement>('.layers [data-layer^="qr-"]').click();
+  click('add-scan-image');
+  click('delete-layer');
+  picked(svg());
+  await new Promise(r => setTimeout(r, 30));
+  expect(kinds()).toEqual([]);
+});
+
+test('a QR code gets its scan message in one press, tries it from the panel, and takes it along when deleted', async () => {
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
   mount({ probeVideo: async () => ({ width: 640, height: 360, duration: 20 }), debug: true, scans: true });
@@ -1358,26 +1383,29 @@ test('a QR code turns on the member scan; Simulate a scan shows its reply; delet
   expect([...document.querySelectorAll<HTMLElement>('[data-add-event]')].map(b => b.dataset.addEvent)).not.toContain('scanned');
   expect(document.querySelector('[data-action="simulate-scan"]')).toBeNull(); // no member scan: no button
   click('add-qr'); // selected: its panel shows
-  const turn = $<HTMLInputElement>('[data-field="member-scan"]');
-  expect(turn.checked).toBe(false);
-  turn.checked = true;
-  turn.dispatchEvent(new Event('change', { bubbles: true }));
+  click('add-scan-message');
   const qr = app.store.state.creative.layers.find(l => l.content.kind === 'qr')!.id;
   expect(app.store.state.creative.events).toEqual([{ id: 'scanned-1', type: 'scanned', duration: 5, qr }]);
+  const words = $<HTMLTextAreaElement>('.properties [data-field="text"]'); // the words, ready to type over
+  expect(document.activeElement).toBe(words);
+  expect(words.value.slice(words.selectionStart, words.selectionEnd)).toBe('Coupon sent ✓\nCheck your phone');
+  change('.properties [data-field="text"]', 'Thank you');
+  const pickQr = () => $<HTMLElement>('.layers [data-layer^="qr-"]').click();
+  pickQr();
+  expect($('.properties [data-scan-reply]').textContent).toContain('Thank you');
   change('[data-field="scan-duration"]', '3');
-  click('add-text'); // a reply: its Shown menu offers the scan in words, not by a made-up name
-  expect([...$<HTMLSelectElement>('[data-field="timing"]').options].map(o => o.textContent)).toContain('When a member scans');
-  expect(app.store.state.creative.events).toMatchObject([{ duration: 3 }]);
-  const simulate = () => $<HTMLButtonElement>('[data-action="simulate-scan"]');
-  expect(simulate().disabled).toBe(true); // only while previewing
-  click('preview');
-  expect(simulate().disabled).toBe(false);
-  click('simulate-scan');
+  click('try-scan'); // no preview running: it starts one and scans once the ad has started
   await vi.waitFor(() => expect($('.preview-log').textContent).toMatch(/A member scanned: the reply shows for 3 s/));
+  click('simulate-scan'); // and again from the bar, while it runs
   click('preview');
-  $<HTMLElement>('.layers [data-layer^="qr-"]').click();
-  click('delete-layer'); // the panel's 削除: the row has none
+  pickQr();
+  click('remove-scan-message');
   expect(app.store.state.creative.events).toEqual([]);
+  expect(app.store.state.creative.layers.map(l => l.id)).toEqual([qr]);
+  click('add-scan-message');
+  pickQr();
+  click('delete-layer'); // the panel's 削除: the row has none
+  expect(app.store.state.creative).toMatchObject({ events: [], layers: [] });
   vi.restoreAllMocks();
 });
 

@@ -33,6 +33,10 @@ export type PanelEvents = {
   adUrls?: boolean;
   /** `true`: the host reports member scans, so a QR code's panel offers one (AppDeps.scans). */
   scans?: boolean;
+  /** Shows what a member's scan puts on the screen: in the preview, started when it isn't running. */
+  tryScan?(): void;
+  /** Picks an image that shows on the screen when a member scans the QR layer `qr`. */
+  addScanImage?(qr: string): void;
   /** `false`: the host's players always have the ad's shape, so a layer's panel offers no pins (AppDeps.pins). */
   pins?: boolean;
 };

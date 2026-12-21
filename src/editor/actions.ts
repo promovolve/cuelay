@@ -185,6 +185,14 @@ export function moveLayers(p: Project, all: string[], dx: number, dy: number): P
 // Groups (project.ts): every action here leaves a group's layers next to each other in the order, and
 // leaves no group empty or naming a layer that is gone.
 
+/** Whether a layer shows with this event. */
+const showsWith = (l: Layer, eventId: string): boolean => 'event' in l.timing && l.timing.event === eventId;
+
+/** `p` without the member scans whose last reply layer went since `was`: a scan with nothing to show is no scan. */
+const silenced = (was: Project, p: Project): Project => p.creative.events
+  .filter(e => e.type === 'scanned' && was.creative.layers.some(l => showsWith(l, e.id)) && !p.creative.layers.some(l => showsWith(l, e.id)))
+  .reduce((q, e) => deleteEvent(q, e.id), p);
+
 /** A group loses its deleted layers, and goes with its last one. */
 export function deleteLayers(p: Project, ids: string[]): Project {
   // its QR code goes, so its member scan and the reply layers go too (one scan per shape: maybe several)
@@ -199,7 +207,7 @@ export function deleteLayers(p: Project, ids: string[]): Project {
     : p.groups;
   let out: Project = { ...withLayers(p, p.creative.layers.filter(l => !ids.includes(l.id))), groups };
   for (const list of ['hidden', 'locked'] as const) out = setList(out, list, (p[list] ?? []).filter(id => !ids.includes(id)));
-  return synced(out);
+  return silenced(p, synced(out));
 }
 
 /** `hidden` or `locked`, as given; the key goes when the list is empty, so a file never holds an empty one. */
@@ -410,6 +418,28 @@ export function setMemberScan(p: Project, qr: string, on: boolean): { project: P
   const q = withEvents(p, [...p.creative.events, { id, type: 'scanned', duration: 5, qr }]);
   const clash = scanClash(q);
   return clash ? { error: clash } : { project: q, id };
+}
+
+/** The message a screen shows when a member scans the QR layer `qr`: a box with its words, to be typed over (`id`). */
+export function addScanMessage(p: Project, qr: string): { project: Project; id: string } | { error: string } {
+  const scan = setMemberScan(p, qr, true);
+  if ('error' in scan) return scan;
+  const { frame } = p.creative;
+  const box = addLayer(scan.project, 'box', { // clear of the QR code
+    width: Math.min(frame.width * 0.9, Math.max(frame.width, frame.height) * 0.6), height: Math.min(frame.width, frame.height) * 0.2,
+  });
+  const words = addLayer(box.project, 'text');
+  const inside = putInBox(words.project, words.id, box.id);
+  if ('error' in inside) return inside;
+  const b = box.project.creative.layers.find(l => l.id === box.id)!.box;
+  const pad = Math.round(b.height * 0.1);
+  const width = b.width - 2 * pad, height = b.height - 2 * pad;
+  const size = Math.floor(Math.min(width / 16, height / 2.4)); // two lines of 16 full-width characters
+  const q = updateLayer(updateLayer(inside.project, box.id, l => ({ ...l, name: w('Scan message') })), words.id, l => (l.content.kind !== 'text' ? l : {
+    ...l, box: { ...l.box, x: b.x + pad, y: b.y + pad, width, height },
+    content: { ...l.content, text: `${w('Coupon sent ✓')}\n${w('Check your phone')}`, style: { ...l.content.style, size } },
+  }));
+  return { project: bindLayer(q, box.id, scan.id), id: words.id };
 }
 
 /** Where an event shows by its own mark (a member scan has none: it follows its QR code). */
@@ -627,7 +657,7 @@ export function setTiming(p: Project, layerId: string, t: { in: number; out: num
 /** Binds a layer to an event, or (null) puts a bound layer back on the timeline where its event is. */
 export function bindLayer(p: Project, id: string, eventId: string | null): Project {
   const event = (x: string) => p.creative.events.find(e => e.id === x);
-  return synced(updateLayer(p, id, l => {
+  return silenced(p, synced(updateLayer(p, id, l => {
     if (l.inBox !== undefined && eventId === null) { // out of its box, on the timeline where the card showed
       const e = 'event' in l.timing ? event(l.timing.event) : undefined;
       return { ...freed(p, l), ...(e && { timing: eventWindow(p, e) }) };
@@ -635,7 +665,7 @@ export function bindLayer(p: Project, id: string, eventId: string | null): Proje
     if (eventId !== null) return l.content.kind === 'marquee' || !event(eventId) || startsScan(p.creative, l, eventId) ? l : { ...following(dropBand(unboxed(p, l))), timing: { event: eventId } };
     const e = 'event' in l.timing ? event(l.timing.event) : undefined;
     return e ? { ...freed(p, l), timing: eventWindow(p, e) } : l;
-  }));
+  })));
 }
 
 // Tags. A tag exists only once its first snapshot worked, and every edit is checked with parseTag, so the
