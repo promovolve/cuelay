@@ -985,6 +985,13 @@ describe('putInBox', () => {
     expect('placement' in layer(q, 'text-2')).toBe(false);
   });
 
+  test('from wholly outside the box, to its middle: a box hides what is outside it; one it touches stays where it is', () => {
+    const at = (x: number) => updateLayer(setBox(two(), 'box-1', { x: 0, y: 0, width: 100, height: 60 }), 'text-2', l => ({ ...l, box: { ...l.box, x, y: 10, width: 40, height: 20 } }));
+    const box = (x: number) => layer(ok(putInBox(at(x), 'text-2', 'box-1')).project, 'text-2').box;
+    expect(box(100)).toMatchObject({ x: 30, y: 20 });
+    expect(box(90)).toMatchObject({ x: 90, y: 10 });
+  });
+
   test("a text's link goes to a box with none; with one already, it is dropped and said", () => {
     const linked = updateLayer(two(), 'text-2', l => ({ ...l, click: { url: 'https://t.example/' } }));
     const a = ok(putInBox(linked, 'text-2', 'box-1'));
@@ -1002,6 +1009,12 @@ describe('putInBox', () => {
     expect(layer(q, 'qr-2').click).toEqual({ url: 'https://q.example/' });
     expect(scanClash(q)).toBeUndefined();
     expect(q.creative.events.find(e => e.type === 'scanned')).toMatchObject({ qr: 'qr-2' });
+  });
+
+  test("a scan whose only message goes into another box ends: it would show nothing, and refuse another code's", () => {
+    const scan = setMemberScan(addLayer(two(), 'qr').project, 'qr-3', true);
+    if ('error' in scan) throw new Error(scan.error);
+    expect(ok(putInBox(bindLayer(scan.project, 'text-2', scan.id), 'text-2', 'box-1')).project.creative.events).toEqual([]);
   });
 
   test('refused: a box, a marquee, a question, into what is not a box, into a box in a box', () => {

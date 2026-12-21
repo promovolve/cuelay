@@ -549,7 +549,8 @@ export const boxesFor = (c: Creative, l: Layer): Layer[] =>
 
 /**
  * Puts a layer in a box: it takes the box's timing and where it shows (withLayers). A text or image gives up its
- * click: to the box when the box has none, else it is dropped and returned as `dropped` to say so.
+ * click: to the box when the box has none, else it is dropped and returned as `dropped` to say so. It stays where
+ * it is, but from wholly outside the box, where the box would hide it, it goes to the box's middle.
  */
 export function putInBox(p: Project, layerId: string, boxId: string): { project: Project; dropped?: string } | { error: string } {
   const l = p.creative.layers.find(x => x.id === layerId);
@@ -560,13 +561,20 @@ export function putInBox(p: Project, layerId: string, boxId: string): { project:
   const dropped = !keepsClick && l.click && b.click ? l.click.url : undefined;
   const layers = p.creative.layers.map(x => {
     if (x.id === layerId) {
-      const inside = following(dropBand(drawnIn(x, x.inBox ? p.creative.layers.find(y => y.id === x.inBox) : undefined, b))), { click: _, ...rest } = inside;
-      return { ...(keepsClick ? inside : rest), inBox: boxId };
+      const inside = following(dropBand(drawnIn(x, x.inBox ? p.creative.layers.find(y => y.id === x.inBox) : undefined, b))), { click: _, ...rest } = inside, i = inside.box, o = b.box;
+      // ponytail: compared unturned, so a turned layer just past an edge may count as touching (or not).
+      const outside = i.x >= o.x + o.width || i.x + i.width <= o.x || i.y >= o.y + o.height || i.y + i.height <= o.y;
+      const box = outside ? { ...i, x: Math.round(o.x + (o.width - i.width) / 2), y: Math.round(o.y + (o.height - i.height) / 2) } : i;
+      return { ...(keepsClick ? inside : rest), box, inBox: boxId };
     }
     return x.id === boxId && moved ? { ...x, click: l.click } : x;
   });
-  return { project: withLayers(p, layers), ...(dropped && { dropped }) };
+  return { project: silenced(p, withLayers(p, layers)), ...(dropped && { dropped }) };
 }
+
+/** What to say of a link `putInBox` dropped. */
+export const droppedLink = (p: Project, url: string, boxId: string): string =>
+  w('Its link ({url}) was dropped: {box} already opens a page.', { url, box: p.creative.layers.find(x => x.id === boxId)!.name });
 
 /** Shows a text, image, QR code or box only through a shrink's L: bound to it, fixed on the frame, under all but the bands. */
 export function seeThroughL(p: Project, layerId: string, shrinkId: string): Project | { error: string } {

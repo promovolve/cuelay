@@ -1150,6 +1150,38 @@ describe('row drag', () => {
     expect(store.state.groups[0].layers).toContain('a');
   });
 
+  test('a layer dropped on the middle of a box goes in it, its row marked; at the edges it lands beside', () => {
+    mount(three()); // text-1, box-2, image-3
+    stubRects();
+    const inBox = () => store.state.creative.layers.filter(l => l.inBox).map(l => l.id);
+    const mark = (y: number) => {
+      drag('dragover', row('box-2'), y);
+      return row('box-2').className.trim();
+    };
+    drag('dragstart', row('image-3'));
+    expect([mark(3), mark(10), mark(17)]).toEqual(['drop-above', 'drop-in', 'drop-below']);
+    drag('drop', row('box-2'), 10);
+    expect([inBox(), store.version, row('box-2').className.trim()]).toEqual([['image-3'], 1, '']);
+    stubRects();
+    drag('dragstart', row('text-1')); // beside the card, under it: the line is under its last row
+    drag('dragover', row('box-2'), 17);
+    expect([row('box-2').className.trim(), row('image-3').className.trim()]).toEqual(['', 'drop-under']);
+    drag('dragend', row('text-1'));
+    expect(row('image-3').className.trim()).toBe('');
+    mount(addLayer(store.state, 'marquee').project); // no box holds one: over a content row, the line is where it lands, beside the card
+    stubRects();
+    drag('dragstart', row('marquee-4'));
+    drag('dragover', row('image-3'), 5);
+    expect([row('box-2').className.trim(), row('image-3').className.trim()]).toEqual(['drop-above', '']);
+    drag('dragover', row('image-3'), 15);
+    expect([row('box-2').className.trim(), row('image-3').className.trim()]).toEqual(['', 'drop-under']);
+    drag('dragend', row('marquee-4'));
+    dragOnto(row('image-3'), row('text-1'), 15);
+    expect(inBox()).toEqual([]);
+    dragOnto(row('box-2'), row('image-3'), 10); // an image holds nothing: beside it
+    expect(inBox()).toEqual([]);
+  });
+
   test('a group row drags its whole group', () => {
     mount(lettered());
     stubRects();
@@ -1315,7 +1347,7 @@ test('a QR code picks a layer already made for its scan: text, an image or a box
   expect($('[data-scan-reply]').getAttribute('data-scan-reply')).toBe('box-2');
   expect(offered()).toEqual(['', 'image-3']);
   change('scan-layer', 'image-3');
-  expect(has('scan-layer')).toBe(false); // nothing left to pick
+  expect([field<HTMLSelectElement>('scan-layer').disabled, root.textContent!.includes('No text, image or box to pick')]).toEqual([true, true]); // still there, and says why
   store.undo();
   store.undo();
   expect(store.state.creative).toEqual(p.creative);

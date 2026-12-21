@@ -7,7 +7,7 @@ import { hasPlace } from '../creative/bands';
 import { contentsOf } from '../creative/boxes';
 import type { Layer } from '../creative/creative';
 import type { Group, Project } from '../project/project';
-import { cardGroups, moveBlock, nextNumber, withLayers } from './actions';
+import { bindLayer, boxesFor, cardGroups, moveBlock, nextNumber, putInBox, withLayers } from './actions';
 import { w } from './words';
 
 export const groupOf = (p: Project, layerId: string): Group | undefined => p.groups.find(g => g.layers.includes(layerId));
@@ -70,20 +70,29 @@ export type Row = { layer: string } | { group: string };
  * Moves `source` to just above or below `target`, as the layers panel shows them (above = towards the viewer).
  * A group row moves its whole group and lands beside the target's group, never inside it. A layer row leaves
  * its group and joins the target layer's group, or the target group when dropped on the lower half of its row.
- * A card stays whole: a drop on one of its content rows lands beside the card, and a content row only restacks in its card.
+ * `in` (on a box's row) or beside a content row, a layer goes into that box, if a box can hold it; else it lands
+ * beside the card. A content row dropped outside its card leaves it, keeping the box's timing.
  * Returns `p` itself when nothing would change.
  */
-export function moveRow(p: Project, source: Row, target: Row, place: 'above' | 'below'): Project {
+export function moveRow(p: Project, source: Row, target: Row, place: 'above' | 'below' | 'in'): Project {
   const { layers } = p.creative;
   const find = (r: Row) => ('layer' in r ? layers.find(l => l.id === r.layer) : undefined);
   const from = find(source), onto = find(target);
+  const into = place === 'in' ? onto?.id : onto?.inBox;
+  if (from && into && into !== from.inBox && boxesFor(p.creative, from).some(b => b.id === into)) {
+    const r = putInBox(p, from.id, into);
+    return 'error' in r ? p : moveRow(r.project, source, target, place === 'in' ? 'below' : place); // now among its contents
+  }
   if (from?.inBox) {
-    // What is in a box moves only among the box's contents: onto a sibling's row, or under its box's row (their top).
-    if (onto?.id === from.inBox && place === 'below') [target, place] = [{ layer: contentsOf(layers, from.inBox).at(-1)!.id }, 'above'];
-    else if (onto?.inBox !== from.inBox) return p;
+    // Among its box's contents: onto a sibling's row, or under its box's row (their top).
+    if (onto?.id === from.inBox && place !== 'above') [target, place] = [{ layer: contentsOf(layers, from.inBox).at(-1)!.id }, 'above'];
+    else if (onto?.inBox !== from.inBox) {
+      const out = bindLayer(p, from.id, 'event' in from.timing ? from.timing.event : null);
+      return out.creative.layers.find(l => l.id === from.id)!.inBox ? p : moveRow(out, source, target, place);
+    }
   } else if (onto?.inBox) {
-    // Onto a content row from outside the card: nothing goes in by a drag, so it lands beside the card, under it from
-    // below its last row (the card's rows are its box, then its contents top first), over it otherwise.
+    // Onto a content row, but not what a box can hold: it lands beside the card, under it from below its last row
+    // (the card's rows are its box, then its contents top first), over it otherwise.
     place = place === 'below' && contentsOf(layers, onto.inBox)[0] === onto ? 'below' : 'above';
     target = { layer: onto.inBox };
   }
@@ -96,7 +105,7 @@ export function moveRow(p: Project, source: Row, target: Row, place: 'above' | '
 
   let anchor: string[]; // the rows the source lands next to
   let joins: Group | undefined; // the group a moved layer ends up in
-  let up = place === 'above';
+  let up = place !== 'below';
   if ('group' in source) {
     anchor = 'layer' in target ? (groupOf(p, target.layer)?.layers ?? targetLayers) : targetLayers;
   } else if ('group' in target) {

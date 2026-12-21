@@ -289,6 +289,9 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .layers-list li.in-group[data-in-box] { margin-left: 32px; }
 .layers-list li.drop-above { box-shadow: inset 0 2px 0 0 var(--accent); }
 .layers-list li.drop-below { box-shadow: inset 0 -2px 0 0 var(--accent); }
+.layers-list li.drop-in, .layers-list li.drop-in:hover { background: var(--selected); box-shadow: inset 0 0 0 2px var(--accent); }
+.layers-list li.drop-under { position: relative; }
+.layers-list li.drop-under::after { content: ''; position: absolute; inset: auto 0 -1px -16px; height: 2px; background: var(--accent); }
 .layers-list li:hover { background: var(--raised); }
 .layers-list li[aria-selected=true] { background: var(--selected); border-color: var(--selected-line); }
 .layers-list .row-kind {

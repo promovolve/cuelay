@@ -9,7 +9,7 @@ import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
 import { bandsOf } from '../creative/bands';
 import { wrapAngle } from './turn';
-import { addScanMessage, bindLayer, boxesFor, keptShape, packed, putInBox, deleteEvent, deleteLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, startsScan, updateEvent, updateLayer, withScheme, seeThroughL } from './actions';
+import { addScanMessage, bindLayer, boxesFor, droppedLink, keptShape, packed, putInBox, deleteEvent, deleteLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, startsScan, updateEvent, updateLayer, withScheme, seeThroughL } from './actions';
 import { follows, whereOf } from '../creative/orientation';
 import { KIND_NAMES, PLACE_NAMES, SHAPE_NAMES } from './canvas';
 import type { Ui } from './app';
@@ -69,7 +69,7 @@ function number(name: string, label: string, value: number, o: { min?: number; m
 }
 
 /** `selected` twice: the attribute for the first render, the property so the select follows later changes (undo). */
-function select(name: string, label: string, value: string, options: Options, apply: (v: string) => string | void, stack = false): TemplateResult {
+function select(name: string, label: string, value: string, options: Options, apply: (v: string) => string | void, stack = false, off = false): TemplateResult {
   const change = (e: Event): void => {
     const el = control(e);
     accept(el);
@@ -77,7 +77,7 @@ function select(name: string, label: string, value: string, options: Options, ap
     if (problem) refuse(el, value, problem);
   };
   return html`<label class=${stack ? 'field stack' : 'field'}><span>${label}</span>
-    <select data-field=${name} @change=${change}>
+    <select data-field=${name} ?disabled=${off} @change=${change}>
       ${options.map(([v, text]) => html`<option value=${v} ?selected=${v === value} .selected=${v === value}>${text}</option>`)}
     </select></label>`;
 }
@@ -205,11 +205,12 @@ function memberScan(p: Project, l: Layer, on: PanelEvents): TemplateResult {
       <button data-action="add-scan-message" @click=${add}>${w('Add text')}</button>
       ${on.addScanImage ? html`<button data-action="add-scan-image" @click=${() => on.addScanImage?.(l.id)}>${w('Add an image')}</button>` : nothing}
     </div>
-    ${pickable.length ? select('scan-layer', w('Use a layer'), '', [['', w('Choose…')], ...pickable.map(x => [x.id, x.name] as const)], id => {
+    ${select('scan-layer', w('Use a layer'), '', [['', w('Choose…')], ...pickable.map(x => [x.id, x.name] as const)], id => {
       const r = setMemberScan(p, l.id, true);
       if ('error' in r) return r.error;
       if (id) on.commit(() => bindLayer(r.project, id, r.id));
-    }) : nothing}`);
+    }, false, !pickable.length)}
+    ${pickable.length ? nothing : html`<p class="props-hint">${w('No text, image or box to pick')}</p>`}`);
 }
 
 /** The event's own fields (when, how far, which corner, the squeezeback layout): its panel, and its panels' view. */
@@ -398,7 +399,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
             if (clash) return clash;
             on.commit(() => r.project);
             // After the commit (a change clears the banner): said once, and gone with the next change or an undo.
-            if (r.dropped) on.refuse?.(w('Its link ({url}) was dropped: {box} already opens a page.', { url: r.dropped, box: p.creative.layers.find(x => x.id === v.slice(4))!.name }));
+            if (r.dropped) on.refuse?.(droppedLink(p, r.dropped, v.slice(4)));
             return;
           }
           const q = v.startsWith('band:') ? placeInBand(p, l.id, v.slice(5)) : bindLayer(p, l.id, v || null);

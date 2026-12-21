@@ -1,4 +1,4 @@
-import { addLayer, addSqueezeback, seeThroughL } from './actions';
+import { addLayer, addSqueezeback, bindLayer, putInBox, seeThroughL, setMemberScan } from './actions';
 import { groupLayers, groupOf, moveRow, pressSelection, renameGroup, reorderGroup, ungroup, wholeGroup, type Row } from './groups';
 import { emptyProject, parseProject, serializeProject, type Group, type Project } from '../project/project';
 
@@ -162,7 +162,7 @@ describe('cards and groups', () => {
     if ('error' in r) throw new Error(r.error);
     expect(r.project.groups[0].layers.sort()).toEqual(['b', 'c', 'd']);
   });
-  test('a drop on a content row lands beside the card, where it is seen to; a content restacks among its siblings', () => {
+  test('a row goes into a box, out of it, and among what is in it; what a box cannot hold lands beside the card', () => {
     /** a, box b holding c and d, e: the rows, top first, are e, b, d, c, a. */
     const two = (groups: Group[] = []): Project => {
       const p = withCard();
@@ -170,16 +170,37 @@ describe('cards and groups', () => {
       return deepFreeze({ ...p, creative: { ...p.creative, layers: [...p.creative.layers.slice(0, 3), { ...c, id: 'd', name: 'd' }, { ...p.creative.layers[3], id: 'e', name: 'e' }] }, groups });
     };
     const p = two();
+    /** The order, and what is in a box. */
+    const where = (q: Project) => `${order(q)} | ${q.creative.layers.filter(l => l.inBox).map(l => `${l.id} in ${l.inBox}`).join(', ')}`;
+    // a and e are boxes, which no box holds
     expect(order(moveRow(p, { layer: 'e' }, { layer: 'c' }, 'below'))).toBe('a e b c d'); // under the card's last row: under the card
     expect(order(moveRow(p, { layer: 'a' }, { layer: 'd' }, 'above'))).toBe('b c d a e'); // anywhere else on it: over the card
     expect(order(moveRow(p, { layer: 'a' }, { layer: 'c' }, 'above'))).toBe('b c d a e');
+    // out, beside the row it was dropped on
+    const out = moveRow(p, { layer: 'c' }, { layer: 'e' }, 'above');
+    expect(where(out)).toBe('a b d e c | d in b');
+    expect(where(moveRow(p, { layer: 'd' }, { layer: 'b' }, 'above'))).toBe('a b c d e | c in b');
+    // in: on the box's row at its top, on a content row where it was dropped
+    expect(where(moveRow(out, { layer: 'c' }, { layer: 'b' }, 'in'))).toBe('a b d c e | d in b, c in b');
+    expect(where(moveRow(out, { layer: 'c' }, { layer: 'd' }, 'below'))).toBe('a b c d e | c in b, d in b');
+    expect(where(moveRow(out, { layer: 'c' }, { layer: 'b' }, 'below'))).toBe('a c b d e | d in b'); // the box row's lower edge: beside it
+    expect(where(moveRow(p, { layer: 'c' }, { layer: 'e' }, 'in'))).toBe('a b d e c | d in b, c in e'); // from one box to another
     expect(order(moveRow(p, { layer: 'd' }, { layer: 'c' }, 'below'))).toBe('a b d c e'); // a sibling: inside the card
-    expect(moveRow(p, { layer: 'c' }, { layer: 'e' }, 'above')).toBe(p); // never out of its card
-    expect(moveRow(p, { layer: 'd' }, { layer: 'b' }, 'above')).toBe(p);
     expect(order(moveRow(p, { layer: 'c' }, { layer: 'b' }, 'below'))).toBe('a b d c e'); // under its box's row: the top of the card
     expect(moveRow(p, { layer: 'd' }, { layer: 'b' }, 'below')).toBe(p); // there already
     const g = moveRow(two([{ id: 'g', name: 'G', layers: ['b', 'c', 'd'] }]), { layer: 'e' }, { layer: 'c' }, 'below');
     expect([order(g), [...g.groups[0].layers].sort().join(' ')]).toEqual(['a e b c d', 'b c d e']); // and into the card's group
+  });
+  test('a layer dragged out of a box shown with an event stays with the event', () => {
+    let p = addLayer(addLayer(addLayer(emptyProject(), 'box').project, 'text').project, 'qr').project; // box-1, text-2, qr-3
+    const boxed = putInBox(p, 'text-2', 'box-1');
+    if ('error' in boxed) throw new Error(boxed.error);
+    const scan = setMemberScan(boxed.project, 'qr-3', true);
+    if ('error' in scan) throw new Error(scan.error);
+    p = bindLayer(scan.project, 'box-1', scan.id);
+    const text = moveRow(p, { layer: 'text-2' }, { layer: 'qr-3' }, 'above').creative.layers.find(l => l.id === 'text-2')!;
+    expect([text.inBox, text.timing]).toEqual([undefined, { event: scan.id }]);
+    expect(moveRow(p, { layer: 'qr-3' }, { layer: 'text-2' }, 'above').creative.layers.some(l => l.id === 'qr-3' && l.inBox)).toBe(false); // it would hide the code
   });
   test('what is in a box cannot be grouped apart from it', () => {
     expect(groupLayers(withCard(), ['c', 'd'])).toHaveProperty('error');

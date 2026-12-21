@@ -7,7 +7,7 @@ import { meets, whereOf } from '../creative/orientation';
 import { KIND_NAMES, placeBadge, shapeBadge, viewer as viewing } from './canvas';
 import type { Layer } from '../creative/creative';
 import type { Group, Project } from '../project/project';
-import { eventName, reorder, toggleHidden, toggleLocked, updateLayer } from './actions';
+import { boxesFor, droppedLink, eventName, putInBox, reorder, scanClash, toggleHidden, toggleLocked, updateLayer } from './actions';
 import type { Ui } from './app';
 import { groupOf, moveRow, panelOf, pressSelection, renameGroup, reorderGroup, toggleSelection, wholeGroup, type Row } from './groups';
 import { w } from './words';
@@ -53,12 +53,17 @@ let pressed: Element | null = null; // where the last press was, since dragstart
 const rowOf = (e: DragEvent): HTMLElement | null =>
   e.dataTransfer?.types.includes('Files') ? null : ((e.target as Element).closest?.<HTMLElement>('li[data-layer], li[data-group]') ?? null);
 const asRow = (li: HTMLElement): Row => (li.dataset.group ? { group: li.dataset.group } : { layer: li.dataset.layer! });
-const placeOf = (li: HTMLElement, e: DragEvent): 'above' | 'below' => {
-  const r = li.getBoundingClientRect();
-  return e.clientY < r.top + r.height / 2 ? 'above' : 'below';
+const draggedLayer = (p: Project): Layer | undefined => p.creative.layers.find(l => dragging && 'layer' in dragging && l.id === dragging.layer);
+const fits = (p: Project, l: Layer | undefined, box?: string): boolean => !!l && boxesFor(p.creative, l).some(b => b.id === box);
+/** The row's upper or lower half; on a box that can hold the dragged layer, its middle is `in` and its edges are beside it. */
+const placeOf = (p: Project, li: HTMLElement, e: DragEvent): 'above' | 'below' | 'in' => {
+  const r = li.getBoundingClientRect(), y = (e.clientY - r.top) / r.height;
+  if (y >= 0.25 && y < 0.75 && fits(p, draggedLayer(p), li.dataset.layer)) return 'in';
+  return y < 0.5 ? 'above' : 'below';
 };
+const MARKS = ['drop-above', 'drop-below', 'drop-in', 'drop-under'];
 const unmark = (e: Event): void =>
-  (e.currentTarget as HTMLElement).querySelectorAll('.drop-above, .drop-below').forEach(li => li.classList.remove('drop-above', 'drop-below'));
+  (e.currentTarget as HTMLElement).querySelectorAll(MARKS.map(c => `.${c}`).join()).forEach(li => li.classList.remove(...MARKS));
 
 export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult {
   // Top first; what is in a box is listed right under it, its own top first.
@@ -200,9 +205,18 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
       if (!dragging || !li) return;
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-      const place = placeOf(li, e);
+      const place = placeOf(p, li, e);
       unmark(e);
-      li.classList.add(`drop-${place}`);
+      // The line goes where the row will land (moveRow): under a box is under the last of its contents, and what the
+      // box can't hold lands beside it from a content row too.
+      const from = draggedLayer(p), onto = li.dataset.layer, box = p.creative.layers.find(l => l.id === onto)?.inBox;
+      const beside = box !== undefined && from?.inBox !== box && !fits(p, from, box);
+      const last = contentsOf(p.creative.layers, (beside ? box : onto) ?? '')[0];
+      const under = place === 'below' && last && (beside ? last.id === onto : from?.inBox !== onto);
+      const row = (id: string) => (e.currentTarget as HTMLElement).querySelector(`[data-layer="${id}"]`)!;
+      if (under) row(last.id).classList.add('drop-under');
+      else if (beside) row(box).classList.add('drop-above');
+      else li.classList.add(`drop-${place}`);
     },
     drop: (e: DragEvent) => {
       const li = rowOf(e);
@@ -210,10 +224,17 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
       if (!source || !li) return;
       e.preventDefault();
       unmark(e);
-      dragging = undefined;
       const target = asRow(li);
-      const place = placeOf(li, e);
-      if (moveRow(p, source, target, place) !== p) on.commit(q => moveRow(q, source, target, place));
+      const place = placeOf(p, li, e);
+      dragging = undefined;
+      const q = moveRow(p, source, target, place);
+      if (q === p) return;
+      const clash = scanClash(q); // a QR code with a member scan, now where another scan's QR code shows
+      if (clash) return on.refuse?.(clash);
+      on.commit(() => q);
+      const box = 'layer' in source ? q.creative.layers.find(l => l.id === source.layer)!.inBox : undefined;
+      const put = box && 'layer' in source && putInBox(p, source.layer, box);
+      if (put && 'dropped' in put && put.dropped) on.refuse?.(droppedLink(p, put.dropped, box)); // after the commit, which clears the banner
     },
     dragend: (e: Event) => { dragging = undefined; unmark(e); },
   };
