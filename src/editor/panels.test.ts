@@ -5,7 +5,7 @@ import { properties } from './properties';
 import '../qr/main'; // the encoder the editor installs in app.ts, for the QR panel
 import { qrFor } from '../qr/draw';
 import { plainSnapshot } from '../vast/fixtures';
-import { addEvent, addLayer, addSqueezeback, addTag, eventName, bindLayer, placeInBand, setMemberScan, setBox, setOrientation, setPlacement, setReference, updateLayer, seeThroughL } from './actions';
+import { addEvent, addLayer, addSqueezeback, addTag, eventName, bindLayer, placeInBand, putInBox, setMemberScan, setBox, setOrientation, setPlacement, setReference, updateLayer, seeThroughL } from './actions';
 import { mountApp } from './app';
 import { Store } from './store';
 import type { Ui } from './app';
@@ -1299,6 +1299,32 @@ test("Shown offers a member scan to the reply layers, not to the QR code that st
   };
   expect(offered('text-1')).toContain(scanned.id);
   expect(offered('qr-4')).not.toContain(scanned.id);
+});
+
+test('a QR code picks a layer already made for its scan: text, an image or a box with what is in it, in one undo step', () => {
+  let p = addLayer(addLayer(three(), 'qr').project, 'marquee').project; // qr-4, marquee-5
+  const boxed = putInBox(p, 'text-1', 'box-2');
+  if ('error' in boxed) throw new Error(boxed.error);
+  p = boxed.project;
+  mount(p, ['qr-4']);
+  const offered = () => [...field<HTMLSelectElement>('scan-layer').options].map(o => o.value);
+  expect(offered().sort()).toEqual(['', 'box-2', 'image-3']); // not the QR code, a marquee, or what is in a box
+  change('scan-layer', 'box-2');
+  expect(store.state.creative.events).toMatchObject([{ id: 'scanned-1', type: 'scanned', qr: 'qr-4' }]);
+  expect([layer('box-2').timing, layer('text-1').timing]).toEqual([{ event: 'scanned-1' }, { event: 'scanned-1' }]);
+  expect($('[data-scan-reply]').getAttribute('data-scan-reply')).toBe('box-2');
+  expect(offered()).toEqual(['', 'image-3']);
+  change('scan-layer', 'image-3');
+  expect(has('scan-layer')).toBe(false); // nothing left to pick
+  store.undo();
+  store.undo();
+  expect(store.state.creative).toEqual(p.creative);
+  const held = putInBox(three(), 'image-3', 'box-2'); // a box holding the QR code would hide it until it is scanned
+  if ('error' in held) throw new Error(held.error);
+  const withQr = putInBox(addLayer(held.project, 'qr').project, 'qr-4', 'box-2');
+  if ('error' in withQr) throw new Error(withQr.error);
+  mount(withQr.project, ['qr-4']);
+  expect(offered()).toEqual(['', 'text-1']);
 });
 
 describe('member scan on a Web-only QR code', () => {

@@ -9,7 +9,7 @@ import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
 import { bandsOf } from '../creative/bands';
 import { wrapAngle } from './turn';
-import { addScanMessage, bindLayer, boxesFor, keptShape, packed, putInBox, deleteEvent, deleteLayers, eventName, placeInBand, scanClash, setBox, setOrientation, setPlacement, startsScan, updateEvent, updateLayer, withScheme, seeThroughL } from './actions';
+import { addScanMessage, bindLayer, boxesFor, keptShape, packed, putInBox, deleteEvent, deleteLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, startsScan, updateEvent, updateLayer, withScheme, seeThroughL } from './actions';
 import { follows, whereOf } from '../creative/orientation';
 import { KIND_NAMES, PLACE_NAMES, SHAPE_NAMES } from './canvas';
 import type { Ui } from './app';
@@ -183,6 +183,8 @@ function memberScan(p: Project, l: Layer, on: PanelEvents): TemplateResult {
     words?.focus();
     words?.select();
   };
+  // What can be picked: not in a box (its box brings it), nor the QR code's own box, which would hide the code.
+  const pickable = layers.filter(x => ['text', 'image', 'box'].includes(x.content.kind) && !x.band && !x.inBand && !x.inBox && x.id !== l.inBox && !replies.includes(x));
   return section(w('Message after a scan'), html`
     ${whereOf(p.creative, l).placement === 'web' ? html`<p class="props-hint">${w('Member scans come from screens; this QR code is Web only, so no scan reaches it.')}</p>` : nothing}
     ${!mine || !replies.length ? html`<p class="props-hint">${w('Shows on the screen for a few seconds when a member scans this code.')}</p>` : html`
@@ -202,7 +204,12 @@ function memberScan(p: Project, l: Layer, on: PanelEvents): TemplateResult {
     <div class="pair">
       <button data-action="add-scan-message" @click=${add}>${w('Add text')}</button>
       ${on.addScanImage ? html`<button data-action="add-scan-image" @click=${() => on.addScanImage?.(l.id)}>${w('Add an image')}</button>` : nothing}
-    </div>`);
+    </div>
+    ${pickable.length ? select('scan-layer', w('Use a layer'), '', [['', w('Choose…')], ...pickable.map(x => [x.id, x.name] as const)], id => {
+      const r = setMemberScan(p, l.id, true);
+      if ('error' in r) return r.error;
+      if (id) on.commit(() => bindLayer(r.project, id, r.id));
+    }) : nothing}`);
 }
 
 /** The event's own fields (when, how far, which corner, the squeezeback layout): its panel, and its panels' view. */

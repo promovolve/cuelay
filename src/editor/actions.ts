@@ -371,7 +371,7 @@ export function eventWindow(p: Project, e: PlayerEvent): { in: number; out: numb
     const t = p.creative.layers.find(l => l.id === e.qr)?.timing;
     const by = t && 'event' in t ? p.creative.events.find(x => x.id === t.event && x.type !== 'scanned') : undefined;
     const qr = t && 'in' in t ? t : by ? eventWindow(p, by) : { in: 0, out: 0 };
-    return { in: qr.in, out: tenth(Math.min(duration, qr.out + e.duration)) };
+    return { in: qr.in, out: Math.min(duration, tenth(qr.out + e.duration)) };
   }
   return e.type === 'extend' ? { in: Math.max(0, tenth(duration - e.by)), out: duration } : { in: e.at, out: tenth(e.at + e.duration) };
 }

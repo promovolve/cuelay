@@ -53,11 +53,19 @@ test("a member scan and its reply layers follow its QR code on the timeline", ()
   const r = setMemberScan(addLayer(project(), 'qr').project, 'qr-3', true);
   if ('error' in r) throw new Error(r.error);
   mount(bindLayer(setTiming(r.project, 'qr-3', { in: 10, out: 20 }), 'text-2', r.id));
-  expect($(ev(r.id)).textContent!.trim()).toBe('On scan · 5 s');
+  expect($(ev(r.id)).textContent!.trim()).toBe('Scanned any time here: shows for 5 s');
   expect(place(ev(r.id))).toEqual(['200px', '300px']); // 10–25 s: the QR code's 10–20 s, and 5 s for a late scan's reply
   expect(place(bar('text-2'))).toEqual(['200px', '300px']);
   expect($(ev(r.id)).querySelectorAll('[data-edge]')).toHaveLength(0);
   expect($(bar('text-2')).querySelectorAll('[data-edge]')).toHaveLength(0);
+});
+
+test('a scan late in a video of 30.093 s ends with the video, not past it', () => {
+  const p = setMemberScan(addLayer(project(), 'qr').project, 'qr-3', true);
+  if ('error' in p) throw new Error(p.error);
+  const long = { ...p.project, creative: { ...p.project.creative, duration: 30.093061 } };
+  mount(bindLayer(setTiming(long, 'qr-3', { in: 1.9, out: 27.9 }), 'text-2', p.id));
+  for (const sel of [ev(p.id), bar('text-2')]) expect($(sel).hasAttribute('data-beyond'), sel).toBe(false);
 });
 
 test("a squeezeback's bands have no row of their own: its bar is their time", () => {

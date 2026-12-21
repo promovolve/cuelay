@@ -101,7 +101,7 @@ export function mountTimeline(host: HTMLElement, o: TimelineOptions): { update()
           style="${chip ? 'right:0px' : span(eventWindow(store.state, e))};--lane:${laneOf.get(e.id)}"
           @keydown=${(key: KeyboardEvent) => { if (key.key === 'Enter') selectEvent(e.id); }}>${badges(e)}${e.type === 'extend'
             ? w('+{n} s', { n: e.by }) // its length is set in the properties, and it sits at the end
-            : e.type === 'scanned' ? w('On scan · {n} s', { n: e.duration }) // follows its QR code: set in the code's panel
+            : e.type === 'scanned' ? w('Scanned any time here: shows for {n} s', { n: e.duration }) // follows its QR code: set in the code's panel
             : html`${eventName(e)}<i data-edge="in"></i><i data-edge="out"></i>`}</div>`;
     };
     /** Beside the refused event, in its lane: what stopped it. */
