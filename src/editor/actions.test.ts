@@ -564,6 +564,17 @@ test('a QR code turns on the member scan: one per ad, and turning it off takes i
   expect(ids(off.project)).toEqual(['text-1', 'box-3', 'qr-4']);
 });
 
+test('a QR code never waits for its own scan, nor does a box it is in: it would never show to be scanned', () => {
+  const p = deepFreeze(scanOf(withQr()));
+  expect(bindLayer(p, 'qr-4', 'scanned-1')).toEqual(p);
+  const reply = bindLayer(p, 'box-2', 'scanned-1'); // any other layer may
+  expect(reply.creative.layers.find(l => l.id === 'box-2')!.timing).toEqual({ event: 'scanned-1' });
+  expect(putInBox(reply, 'qr-4', 'box-2')).toHaveProperty('error');
+  const held = putInBox(p, 'qr-4', 'box-2');
+  if ('error' in held) throw new Error(held.error);
+  expect(bindLayer(held.project, 'box-2', 'scanned-1')).toEqual(held.project);
+});
+
 test('deleting the QR code deletes its member scan and the reply layers', () => {
   const p = bindLayer(scanOf(withQr()), 'box-2', 'scanned-1');
   const q = deleteLayers(deepFreeze(p), ['qr-4']);

@@ -501,6 +501,13 @@ function freed(p: Project, l: Layer): Layer {
   return { ...dropBand(unboxed(p, l)), ...(orientation && { orientation }), ...(placement && { placement }) };
 }
 
+/** Whether the layer is, or holds, the QR code that starts this member scan: shown on it, the code would never
+ *  show to be scanned. */
+export const startsScan = (c: Creative, l: Layer, eventId: string): boolean => {
+  const e = c.events.find(x => x.id === eventId);
+  return e?.type === 'scanned' && c.layers.some(x => x.id === e.qr && (x.id === l.id || x.inBox === l.id));
+};
+
 /**
  * Shows a layer in a band: bound to the band's shrink, its box fitted inside the band's (synced) box, which is
  * where it shows once the video has shrunk. Not for a marquee or a band, nor into what is not a band.
@@ -508,7 +515,8 @@ function freed(p: Project, l: Layer): Layer {
 /** The boxes `l` may go in: a box layer that is not a band, in a band or in a box. None for what a box can't hold. */
 export const boxesFor = (c: Creative, l: Layer): Layer[] =>
   (BOX_KINDS as readonly string[]).includes(l.content.kind) && !l.band && !l.inBand
-    ? c.layers.filter(b => b.id !== l.id && b.content.kind === 'box' && !b.band && !b.inBand && !b.inBox) : [];
+    ? c.layers.filter(b => b.id !== l.id && b.content.kind === 'box' && !b.band && !b.inBand && !b.inBox
+      && !('event' in b.timing && startsScan(c, l, b.timing.event))) : [];
 
 /**
  * Puts a layer in a box: it takes the box's timing and where it shows (withLayers). A text or image gives up its
@@ -624,7 +632,7 @@ export function bindLayer(p: Project, id: string, eventId: string | null): Proje
       const e = 'event' in l.timing ? event(l.timing.event) : undefined;
       return { ...freed(p, l), ...(e && { timing: eventWindow(p, e) }) };
     }
-    if (eventId !== null) return l.content.kind === 'marquee' || !event(eventId) ? l : { ...following(dropBand(unboxed(p, l))), timing: { event: eventId } };
+    if (eventId !== null) return l.content.kind === 'marquee' || !event(eventId) || startsScan(p.creative, l, eventId) ? l : { ...following(dropBand(unboxed(p, l))), timing: { event: eventId } };
     const e = 'event' in l.timing ? event(l.timing.event) : undefined;
     return e ? { ...freed(p, l), timing: eventWindow(p, e) } : l;
   }));

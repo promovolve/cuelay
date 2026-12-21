@@ -9,7 +9,7 @@ import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
 import { bandsOf } from '../creative/bands';
 import { wrapAngle } from './turn';
-import { bindLayer, boxesFor, keptShape, packed, putInBox, deleteEvent, deleteLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, updateEvent, updateLayer, withScheme, seeThroughL } from './actions';
+import { bindLayer, boxesFor, keptShape, packed, putInBox, deleteEvent, deleteLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, startsScan, updateEvent, updateLayer, withScheme, seeThroughL } from './actions';
 import { follows, whereOf } from '../creative/orientation';
 import { KIND_NAMES, PLACE_NAMES, SHAPE_NAMES } from './canvas';
 import type { Ui } from './app';
@@ -355,7 +355,9 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
       ${select('v', w('Vertical'), l.box.v, PINS_V(), v => box({ v: v as Pin }))}`, true)}`}
     ${section(w('Timing'), html`
       ${c.kind === 'marquee' ? nothing : select('timing', w('Shown'), l.inBand ? `band:${l.inBand}` : l.inBox ? `box:${l.inBox}` : l.throughL && 'event' in t ? `through:${t.event}` : 'event' in t ? t.event : '',
-        [['', w('Timeline')], ...boxesFor(p.creative, l).map(b => [`box:${b.id}`, w('In {box}', { box: b.name })] as const), ...p.creative.events.flatMap(e => [[e.id, eventLabel(e)] as const,
+        [['', w('Timeline')], ...boxesFor(p.creative, l).map(b => [`box:${b.id}`, w('In {box}', { box: b.name })] as const),
+          // A QR code is never offered its own scan: it would never show to be scanned.
+          ...p.creative.events.filter(e => !startsScan(p.creative, l, e.id)).flatMap(e => [[e.id, eventLabel(e)] as const,
           // Seen only through the squeezeback's L: fixed on the frame, uncovered as the video shrinks.
           ...(e.type === 'shrink' && !l.band && ['text', 'image', 'qr', 'box'].includes(c.kind) ? [[`through:${e.id}`, w('Through the L ({event})', { event: eventName(e) })] as const] : []),
           // Not offered: an L is one colour, placed on freely with its shrink. A layer an older ad put in a band

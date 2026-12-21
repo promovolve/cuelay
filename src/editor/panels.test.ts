@@ -1290,6 +1290,17 @@ describe('Shown on', () => {
   });
 });
 
+test("Shown offers a member scan to the reply layers, not to the QR code that starts it", () => {
+  const scanned = setMemberScan(addLayer(three(), 'qr').project, 'qr-4', true);
+  if ('error' in scanned) throw new Error(scanned.error);
+  const offered = (id: string) => {
+    mount(scanned.project, [id]);
+    return [...field<HTMLSelectElement>('timing').options].map(o => o.value);
+  };
+  expect(offered('text-1')).toContain(scanned.id);
+  expect(offered('qr-4')).not.toContain(scanned.id);
+});
+
 describe('member scan on a Web-only QR code', () => {
   test('says no scan reaches it', () => {
     const p = setPlacement(addLayer(three(), 'qr').project, 'qr-4', 'web');
