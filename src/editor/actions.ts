@@ -363,15 +363,14 @@ export function addAsset(p: Project, path: string, bytes: Uint8Array): Project {
 const withEvents = (p: Project, events: PlayerEvent[]): Project => ({ ...p, creative: { ...p.creative, events } });
 const EVENT_SECONDS = 3;
 
-/** When an event's layers show: its span, for an extend the last `by` seconds, and for a member scan when its
- *  reply can: from when its QR code shows to `duration` after it goes (a scan just before), within the ad. */
+/** When an event's layers show: its span, for an extend the last `by` seconds, and for a member scan
+ *  when it can be scanned: its QR code's time (a scan at its very end shows a little past it). */
 export function eventWindow(p: Project, e: PlayerEvent): { in: number; out: number } {
   const { duration } = p.creative;
   if (e.type === 'scanned') {
     const t = p.creative.layers.find(l => l.id === e.qr)?.timing;
     const by = t && 'event' in t ? p.creative.events.find(x => x.id === t.event && x.type !== 'scanned') : undefined;
-    const qr = t && 'in' in t ? t : by ? eventWindow(p, by) : { in: 0, out: 0 };
-    return { in: qr.in, out: Math.min(duration, tenth(qr.out + e.duration)) };
+    return t && 'in' in t ? { in: t.in, out: t.out } : by ? eventWindow(p, by) : { in: 0, out: 0 };
   }
   return e.type === 'extend' ? { in: Math.max(0, tenth(duration - e.by)), out: duration } : { in: e.at, out: tenth(e.at + e.duration) };
 }

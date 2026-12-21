@@ -54,8 +54,9 @@ test("a member scan and its reply layers follow its QR code on the timeline", ()
   if ('error' in r) throw new Error(r.error);
   mount(bindLayer(setTiming(r.project, 'qr-3', { in: 10, out: 20 }), 'text-2', r.id));
   expect($(ev(r.id)).textContent!.trim()).toBe('Scanned any time here: shows for 5 s');
-  expect(place(ev(r.id))).toEqual(['200px', '300px']); // 10–25 s: the QR code's 10–20 s, and 5 s for a late scan's reply
-  expect(place(bar('text-2'))).toEqual(['200px', '300px']);
+  expect(place(ev(r.id))).toEqual(['200px', '200px']); // 10–20 s, as the QR code
+  expect(place(bar('text-2'))).toEqual(['200px', '200px']);
+  expect(place(bar('qr-3'))).toEqual(['200px', '200px']);
   expect($(ev(r.id)).querySelectorAll('[data-edge]')).toHaveLength(0);
   expect($(bar('text-2')).querySelectorAll('[data-edge]')).toHaveLength(0);
 });
