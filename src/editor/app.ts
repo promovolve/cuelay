@@ -27,11 +27,11 @@ import * as files from './files';
 import { groupLayers, panelOf, pressSelection, ungroup } from './groups';
 import { fileHash, knownFiles } from './known';
 import { layersPanel, type PanelEvents } from './layers-panel';
-import { pictureShape } from '../runtime/stage';
+import { pictureShape, Stage } from '../runtime/stage';
 import { mountPreview } from './preview';
 import { properties } from './properties';
 import { review } from './review';
-import { addSlide, moveSlide, removeSlide, setSlideColor, setSlidePicture, setSlideSeconds, setSlidesFrame, slideAt, slideColor, slideSpans, slidesKey } from './slides';
+import { addSlide, moveSlide, removeSlide, setSlideColor, setSlidePicture, setSlideSeconds, setSlidesFrame, slideAt, slideColor, slideSpans, slidesKey, startSlides, type SlideTemplate } from './slides';
 import { Store } from './store';
 import { tagInView, tagPanel, tagsList, type Source, type TagEvents } from './tags';
 import { tagClickThrough } from '../vast/tag';
@@ -123,6 +123,8 @@ export type AppDeps = {
   encodeSlides?: (slides: Slides, loadImage: (src: string) => Promise<ImageBitmap>) => Promise<Uint8Array>;
   /** Whether this browser can make a slide show's video (default: asks WebCodecs). Until it answers, none is offered. */
   canEncode?: () => Promise<boolean>;
+  /** What a slide show can start from: the start card then asks, a blank slide first. Absent = it starts empty. */
+  templates?: SlideTemplate[];
   /** The host's words for the editor's own, keyed by the English; any missing stays English. */
   words?: Record<string, string>;
 };
@@ -413,6 +415,28 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   /** The slide show's frame, and the creative's with it: layers are placed on the frame the video will have. */
   const slideFrame = (frame: { width: number; height: number }): void =>
     store.commit(p => ({ ...setSlidesFrame(p, frame), creative: { ...p.creative, frame: { ...frame }, layers: refit(p.creative, frame) } }));
+  /** The start card asks what the slide show starts from (the host's templates): the shape chosen, and each
+   *  template's first slide in it, drawn by the player. */
+  let picking: { frame: { width: number; height: number }; thumbs: { template: SlideTemplate; el: HTMLElement; stage: Stage }[] } | undefined;
+  function closePicker(): void {
+    for (const t of picking?.thumbs ?? []) t.stage.destroy();
+    picking = undefined;
+  }
+  const layoutOf = (t: SlideTemplate, frame: { width: number; height: number }) => (frame.width > frame.height ? t.landscape : t.portrait);
+  function openPicker(frame: { width: number; height: number }): void {
+    closePicker();
+    picking = {
+      frame,
+      thumbs: deps.templates!.map(template => {
+        const { slides, layers } = layoutOf(template, frame), el = document.createElement('div');
+        el.style.background = slideColor(slides[0]);
+        const stage = new Stage(shownCreative({ ...emptyProject().creative, frame, duration: slides[0].seconds, layers }, () => ''), el);
+        stage.update(1, () => 'before');
+        return { template, el, stage };
+      }),
+    };
+    draw();
+  }
   /**
    * Slide `i`'s background picture, from the host's chooser. The project may change while the chooser is open
    * (an undo, a slide removed or moved): the picture goes to the slide that was clicked, wherever it is now, and
@@ -965,12 +989,31 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       </section>`;
   }
 
+  function picker({ frame, thumbs }: NonNullable<typeof picking>) {
+    const shape = (action: string, label: string, to: { width: number; height: number }) => html`
+      <button data-action="templates-${action}" aria-pressed=${String(frame.width === to.width)} @click=${() => openPicker(to)}>${label}</button>`;
+    const choice = (id: string, name: string, picture: unknown, t?: SlideTemplate) => html`
+      <button data-template=${id} @click=${() => store.commit(p => startSlides(p, frame, t && layoutOf(t, frame)))}>
+        <span class="template-thumb" inert aria-hidden="true" style="aspect-ratio:${frame.width}/${frame.height}">${picture}</span><span class="template-name">${name}</span></button>`;
+    return html`
+      <div class="canvas-start-card templates" role="group" aria-label=${w('Pick a template')}>
+        <header><strong>${w('Pick a template')}</strong>
+          <span class="group" role="group" aria-label=${w('Orientation')}>${shape('landscape', w('Landscape'), SLIDE_FRAMES[0])}${shape('portrait', w('Portrait'), SLIDE_FRAMES[1])}</span></header>
+        <div class="template-list">${choice('', w('Blank'), nothing)}${thumbs.map(t => choice(t.template.id, t.template.name, t.el, t.template))}</div>
+        <button data-action="templates-back" @click=${() => { closePicker(); draw(); root.querySelector<HTMLElement>('[data-action="start-slides"]')?.focus(); }}>${w('Back')}</button>
+      </div>`;
+  }
+
   function view() {
     const p = store.state;
     const offerSlides = encodes !== undefined && !p.reference && !p.slides;
     const NO_ENCODE = w("This browser can't make videos; use a recent Chrome, Edge or Safari.");
     const makeSlides = (action: string) => html`
-      <button data-action=${action} ?disabled=${!encodes} title=${encodes ? '' : NO_ENCODE} @click=${() => slideFrame(SLIDE_FRAMES[0])}>${w('Make a slide show')}</button>
+      <button data-action=${action} ?disabled=${!encodes} title=${encodes ? '' : NO_ENCODE} @click=${() => {
+        if (action !== 'start-slides' || !deps.templates?.length) return slideFrame(SLIDE_FRAMES[0]);
+        openPicker(SLIDE_FRAMES[0]);
+        root.querySelector<HTMLElement>('[data-template]')?.focus();
+      }}>${w('Make a slide show')}</button>
       ${encodes ? nothing : html`<p class="menu-note" data-field="no-encode">${NO_ENCODE}</p>`}`;
     const noVideo = videoUrl() === null && !p.slides?.items.length;
     const r = p.reference;
@@ -1082,14 +1125,14 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             <span>${w('No video yet: the ad needs one')}</span>
             <button class="primary" data-action="need-reference-file" @click=${run(referenceFile)}>${w('Pick a video file…')}</button>
           </div>` : html`
-          <div class="canvas-start">
+          <div class="canvas-start">${picking ? picker(picking) : html`
             <div class="canvas-start-card" role="group" aria-label=${w('Start with the ad\'s video')}>
               <p><strong>${w('Start with the ad\'s video')}</strong><br>${w("Your layers go on top of it.")}</p>
               <button class="primary" data-action="start-reference-file" @click=${run(referenceFile)}>${w('Pick a video file…')}</button>
               ${offerSlides ? makeSlides('start-slides') : nothing}
               ${deps.chooseFile ? nothing : html`<input class="url" type="url" data-field="start-reference-url" aria-label="Reference video URL" placeholder="or paste an MP4 URL"
                 @change=${(e: Event) => run(() => referenceUrl(value(e).trim()))()}>`}
-            </div>
+            </div>`}
           </div>`}
         ${ui.hint && ui.frame !== 'design' && !ui.preview && (p.reference || p.slides) ? html`
           <div class="canvas-need" role="status"><span>${ui.hint}</span></div>` : nothing}
@@ -1124,6 +1167,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     // passes the end, and a message about something that failed does not outlive the next change.
     const { layers, events, duration } = store.state.creative;
     stopPreview();
+    closePicker(); // picked, or the ad changed under it
     ui = {
       ...ui, selection: ui.selection.filter(id => layers.some(l => l.id === id)), event: events.some(e => e.id === ui.event) ? ui.event : undefined,
       tag: ui.tag === '' || store.state.tags.some(t => t.id === ui.tag) ? ui.tag : undefined,
@@ -1170,6 +1214,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('beforeunload', onLeave);
       stopPreview();
+      closePicker();
       canvas?.destroy();
       undrop();
       timeline?.destroy();

@@ -2,7 +2,7 @@
 // so changing the slides carries them along. Never touches `reference` (the render sets it).
 import type { Layer } from '../creative/creative';
 import { MAX_SLIDES, type Project, type Slide, type Slides } from '../project/project';
-import { deleteLayers } from './actions';
+import { deleteLayers, refit } from './actions';
 import { w } from './words';
 
 const DEFAULT_SECONDS = 8;
@@ -56,6 +56,19 @@ function relayout(p: Project, items: Slide[], to: (number | null)[]): Project {
   return {
     ...q, slides: { ...slidesOf(p), items },
     creative: { ...q.creative, duration: items.reduce((t, i) => t + i.seconds, 0), layers: q.creative.layers.map(l => kept.get(l.id)!) },
+  };
+}
+/** A template's look in one shape: its slides, and the layers over them. */
+export type SlideLayout = { slides: Slide[]; layers: Layer[] };
+/** What a slide show can start from, laid out apart for each shape. `name` is already in the host's language. */
+export type SlideTemplate = { id: string; name: string; landscape: SlideLayout; portrait: SlideLayout };
+
+/** A slide show started in `frame`, for an ad with no layers: the layout's slides and layers (the ad's own copy), or one blank slide. */
+export function startSlides(p: Project, frame: { width: number; height: number }, layout?: SlideLayout): Project {
+  const { slides: items, layers } = layout ? structuredClone(layout) : { slides: [{ color: NEW_SLIDE_COLOR, seconds: DEFAULT_SECONDS }], layers: refit(p.creative, frame) };
+  return {
+    ...p, slides: { frame: { width: frame.width, height: frame.height }, items },
+    creative: { ...p.creative, frame: { width: frame.width, height: frame.height }, duration: items.reduce((t, i) => t + i.seconds, 0), layers },
   };
 }
 const same = (n: number) => Array.from({ length: n }, (_, i) => i);

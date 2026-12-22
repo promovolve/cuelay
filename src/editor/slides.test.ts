@@ -1,5 +1,5 @@
-import { addSlide, frameSchedule, moveSlide, removeSlide, setSlideColor, setSlidePicture, setSlideSeconds, setSlidesFrame, slideColor, slideSpans, slidesKey } from './slides';
-import { emptyProject, parseProject, serializeProject, type Project } from '../project/project';
+import { addSlide, frameSchedule, moveSlide, removeSlide, setSlideColor, setSlidePicture, setSlideSeconds, setSlidesFrame, slideColor, slideSpans, slidesKey, startSlides, type SlideLayout } from './slides';
+import { emptyProject, parseProject, serializeProject, SLIDE_FRAMES, type Project } from '../project/project';
 import type { Layer } from '../creative/creative';
 
 const a = 'https://x.example/a.png', b = 'https://x.example/b.png';
@@ -77,4 +77,24 @@ test('a slide show the editor made opens to the same text it was saved as', () =
   p = setSlideColor({ ...p, slides: { ...p.slides!, items: [...p.slides!.items, { src: a, seconds: 4 }] } }, 3, '#000000');
   const text = serializeProject(p);
   expect(serializeProject(parseProject(text))).toBe(text);
+});
+
+describe('startSlides', () => {
+  const layout: SlideLayout = { slides: [{ color: '#111111', seconds: 8 }, { color: '#222222', seconds: 8 }], layers: [layer('t-1', { in: 8, out: 16 })] };
+
+  test('a template starts a slide show with its slides and layers', () => {
+    const p = startSlides({ ...emptyProject(), name: 'Mine', clickThrough: 'https://a.example/' }, SLIDE_FRAMES[1], layout);
+    expect([p.name, p.clickThrough, p.reference]).toEqual(['Mine', 'https://a.example/', null]);
+    expect(p.slides).toEqual({ frame: SLIDE_FRAMES[1], items: layout.slides });
+    expect(p.creative).toMatchObject({ frame: SLIDE_FRAMES[1], duration: 16, layers: layout.layers });
+    expect(p.creative.layers[0]).not.toBe(layout.layers[0]); // the ad's own copy
+    expect(p.slides!.items[0]).not.toBe(layout.slides[0]);
+    expect(() => parseProject(serializeProject(p))).not.toThrow();
+  });
+
+  test('with no template it starts with one white slide', () => {
+    const p = startSlides(emptyProject(), SLIDE_FRAMES[0]);
+    expect(p.slides).toEqual({ frame: SLIDE_FRAMES[0], items: [{ color: '#ffffff', seconds: 8 }] });
+    expect(p.creative).toMatchObject({ frame: SLIDE_FRAMES[0], duration: 8, layers: [] });
+  });
 });

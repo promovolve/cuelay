@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import '../qr/main';
 import { AUTOSAVE_RETRY_MS, mountApp, type AppDeps } from './app';
+import type { Layer } from '../creative/creative';
 import { addLayer, addTag, setPlacement, toggleLocked } from './actions';
 import { tagClickThrough } from '../vast/tag';
 import { readZip } from '../export/zip-fixture';
 import type { Subset } from '../fonts/subset';
 import { emptyProject, parseProject, serializeProject, type Project } from '../project/project';
-import { slidesKey } from './slides';
+import { setSlideColor, slidesKey, type SlideTemplate } from './slides';
 import { plainSnapshot } from '../vast/fixtures';
 import { FetchError, type snapshot, type Snapshot } from '../vast/snapshot';
 import { VastError } from '../vast/vast';
@@ -2408,6 +2409,77 @@ describe('slide shows', () => {
     expect(slides().items).toEqual([{ src: pics[0], color: '#ffffff', seconds: 8 }, { src: pics[1], color: '#ffffff', seconds: 8 }]);
     expect(app.store.state.creative.duration).toBe(16);
     expect([...root.querySelectorAll<HTMLImageElement>('[data-slide] img')].map(i => i.getAttribute('src'))).toEqual(pics);
+  });
+
+  /** A template as a host gives one: its two layouts differ, so the shape chosen shows. */
+  const words = (id: string) => ({
+    id, name: id, box: { x: 0, y: 0, width: 400, height: 100, h: 'start', v: 'start' }, timing: { in: 0, out: 8 }, enter: 'none', exit: 'none', style: {},
+    content: { kind: 'text', text: id, style: { family: 'serif', size: 40, weight: 400, color: '#fff', align: 'left', lineHeight: 1.2 } },
+  }) as Layer;
+  const template: SlideTemplate = {
+    id: 'one', name: 'One',
+    landscape: { slides: [{ color: '#111111', seconds: 8 }, { color: '#222222', seconds: 8 }], layers: [words('wide')] },
+    portrait: { slides: [{ color: '#333333', seconds: 8 }], layers: [words('tall')] },
+  };
+
+  test("Make a slide show offers the host's templates, in the shape chosen, and starts in one step", async () => {
+    host({ templates: [template] });
+    await start();
+    expect(app.store.state.slides).toBeUndefined(); // nothing made yet
+    expect([...root.querySelectorAll('[data-template] .template-name')].map(b => b.textContent)).toEqual(['Blank', 'One']);
+    expect(document.activeElement).toBe($('[data-template=""]'));
+    expect($('[data-template="one"] .cuelay-stage').textContent).toBe('wide'); // drawn by the player
+    click('templates-portrait');
+    expect($('[data-action="templates-portrait"]').getAttribute('aria-pressed')).toBe('true');
+    expect($('[data-template="one"] .cuelay-stage').textContent).toBe('tall');
+    $('[data-template="one"]').click();
+    expect(slides()).toEqual({ frame: { width: 1080, height: 1920 }, items: template.portrait.slides });
+    expect(layers().map(l => l.id)).toEqual(['tall']);
+    app.store.undo();
+    expect(app.store.canUndo).toBe(false); // one step
+    expect(root.querySelector('[data-template]')).toBeNull(); // the start card, not the picker
+    expect(root.querySelector('[data-action="start-slides"]')).not.toBeNull();
+  });
+
+  test('Blank starts one white slide, and Back leaves the ad as it was', async () => {
+    host({ templates: [template] });
+    await start();
+    click('templates-back');
+    expect(app.store.canUndo).toBe(false);
+    expect(document.activeElement).toBe($('[data-action="start-slides"]'));
+    click('start-slides');
+    $('[data-template=""]').click();
+    expect(slides().items).toEqual([{ color: '#ffffff', seconds: 8 }]);
+  });
+
+  test('editing an ad never changes the template it came from', async () => {
+    const before = structuredClone(template);
+    host({ templates: [template] });
+    await start();
+    $('[data-template="one"]').click();
+    app.store.commit(p => setSlideColor(p, 0, '#abcdef'));
+    app.store.undo();
+    app.store.undo();
+    click('start-slides');
+    $('[data-template="one"]').click();
+    expect(slides().items).toEqual(before.landscape.slides);
+    expect(template).toEqual(before);
+  });
+
+  test('the pictures of the templates leave no styles behind once the picker closes', async () => {
+    host({ templates: [template] });
+    await start();
+    click('templates-portrait');
+    const open = document.head.querySelectorAll('style').length;
+    click('templates-back');
+    expect(document.head.querySelectorAll('style').length).toBe(open - 1); // the one template's
+  });
+
+  test("a browser that can't make videos opens no picker", async () => {
+    host({ templates: [template], canEncode: async () => false });
+    await start();
+    expect($<HTMLButtonElement>('[data-action="start-slides"]').disabled).toBe(true);
+    expect(root.querySelector('[data-template]')).toBeNull();
   });
 
   test('saving renders once', async () => {
