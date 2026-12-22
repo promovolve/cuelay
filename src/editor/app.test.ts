@@ -2531,6 +2531,20 @@ describe('slide shows', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  test('autosave keeps a slide show whose video is not made yet, and makes none: opened again, Preview makes it', async () => {
+    const { encodeSlides, save } = host({ templates: [template], autosave: 1 });
+    await start();
+    $('[data-template="one"]').click();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(encodeSlides).not.toHaveBeenCalled();
+    const text = (save.mock.calls[0] as unknown[])[1] as string;
+    app.destroy(); root.remove();
+    const again = host({ project: text });
+    expect(slides().items).toEqual(template.landscape.slides);
+    click('preview');
+    await vi.waitFor(() => expect(again.encodeSlides).toHaveBeenCalledTimes(1));
+  });
+
   test('render failure names the slide and keeps the old video', async () => {
     const { uploadVideo, save } = host({ encodeSlides: async () => { throw new Error('slide 2: the image could not be loaded'); } });
     await twoSlides();

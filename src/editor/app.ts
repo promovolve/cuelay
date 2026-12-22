@@ -77,7 +77,7 @@ export type AppDeps = {
    */
   save?: (name: string, text: string, build: () => Promise<Map<string, string | Uint8Array>>) => Promise<void>;
   /** Save on its own this many ms after the last edit, and when the page is hidden (needs `save`). Off by default:
-   *  Save stays a choice. Not while slides wait to be made (that is Save's to start) or a preview, render or export runs. */
+   *  Save stays a choice. A slide show is saved without making its video. Not while a preview, render or export runs. */
   autosave?: number;
   /** false: leaving with unsaved edits doesn't ask first (the host says they aren't kept, e.g. a read-only view). */
   askBeforeLeaving?: boolean;
@@ -503,8 +503,9 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     pendingReview = undefined;
     if (r && discardOk()) load(r.project); else draw();
   }
-  async function save(): Promise<void> {
-    if (stale()) await renderSlides(); // only then: a save with nothing to make doesn't wait
+  /** `make`: a slide show's video is made first when its slides changed; an autosave keeps the slides alone (Preview and Export make it). */
+  async function save(make = true): Promise<void> {
+    if (make && stale()) await renderSlides(); // only then: a save with nothing to make doesn't wait
     const text = serializeProject(store.state);
     const name = `${store.state.name || 'Untitled'}.cuelay`;
     const at = store.state;
@@ -1183,9 +1184,9 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   const autosave = (): void => {
     clearTimeout(autosaving);
     if (!(deps.save && deps.autosave && alive && dirty())) return;
-    // Busy (a preview, a render, an export) or slides waiting: try again in a moment, so it isn't left unsaved.
-    if (stale() || rendering || exporting || ui.preview) { autosaving = setTimeout(autosave, deps.autosave); return; }
-    save().then(
+    // Busy (a preview, a render, an export): try again in a moment, so it isn't left unsaved.
+    if (rendering || exporting || ui.preview) { autosaving = setTimeout(autosave, deps.autosave); return; }
+    save(false).then(
       () => { if (autosaveFailed !== undefined && ui.error === autosaveFailed) setUi({ error: undefined }); autosaveFailed = undefined; },
       e => { report(e); autosaveFailed = ui.error; autosaving = setTimeout(autosave, AUTOSAVE_RETRY_MS); },
     );
