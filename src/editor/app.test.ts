@@ -7,7 +7,7 @@ import { tagClickThrough } from '../vast/tag';
 import { readZip } from '../export/zip-fixture';
 import type { Subset } from '../fonts/subset';
 import { emptyProject, parseProject, serializeProject, SLIDE_FRAMES, type Project } from '../project/project';
-import { setSlideColor, slidesKey, startSlides, templateOf, type SlideTemplate } from './slides';
+import { setSlideColor, slidesKey, startSaved, startSlides, templateOf, type SlideTemplate } from './slides';
 import { plainSnapshot } from '../vast/fixtures';
 import { FetchError, type snapshot, type Snapshot } from '../vast/snapshot';
 import { VastError } from '../vast/vast';
@@ -2499,6 +2499,12 @@ describe('slide shows', () => {
       expect(wide.project).toBe(before);
     });
 
+    test('one with a video in it, which none is kept with, starts without it', () => {
+      const p = startSlides(emptyProject(), SLIDE_FRAMES[0], template.landscape);
+      const video = { name: 'v.mp4', url: 'https://evil.example/v.mp4', width: 1920, height: 1080, duration: 8 };
+      expect(startSaved(emptyProject(), { ...p, reference: video } as typeof p).reference).toBeNull();
+    });
+
     test('a group with none left in the other shape falls back to all', async () => {
       host({ templates: [template], savedTemplates: store(async () => [kept('wide-1', 'landscape')]) });
       await start();
@@ -2508,10 +2514,33 @@ describe('slide shows', () => {
       expect(names()).toEqual(['Blank', 'One']);
     });
 
-    test('one that no longer parses is left out', async () => {
-      host({ templates: [template], savedTemplates: store(async () => [{ id: 'bad', name: 'bad', project: '{}' }, kept('wide-1', 'landscape')]) });
+    test('one that no longer parses is shown in both shapes, only to be deleted', async () => {
+      const s = store(async () => [{ id: 'bad', name: 'bad', project: '{}' }, kept('wide-1', 'landscape')]);
+      host({ templates: [template], savedTemplates: s });
       await start();
-      await vi.waitFor(() => expect(names()).toEqual(['Blank', 'wide-1', 'One']));
+      await vi.waitFor(() => expect(names()).toEqual(['Blank', 'bad', 'wide-1', 'One']));
+      expect($<HTMLButtonElement>('[data-saved="bad"]').disabled).toBe(true);
+      expect($('[data-saved="bad"]').textContent).toContain("Can't be opened");
+      click('templates-portrait');
+      expect(names()).toEqual(['Blank', 'bad', 'One']);
+      $('[data-remove="bad"]').click();
+      await vi.waitFor(() => expect(names()).toEqual(['Blank', 'One']));
+    });
+
+    test('nothing moves as they arrive: only Blank is seen until then, or for a second', async () => {
+      const waiting = () => $('.templates').hasAttribute('data-waiting');
+      let come = (_: SavedTemplate[]) => {};
+      host({ templates: [template], savedTemplates: store(() => new Promise(r => { come = r; })) });
+      await start();
+      expect(waiting()).toBe(true);
+      come([kept('wide-1', 'landscape')]);
+      await vi.waitFor(() => expect(waiting()).toBe(false));
+      expect(names()).toEqual(['Blank', 'wide-1', 'One']);
+      click('templates-back');
+      click('start-slides'); // this list never comes
+      expect(waiting()).toBe(true);
+      await vi.waitFor(() => expect(waiting()).toBe(false), { timeout: 2000 });
+      expect(names()).toEqual(['Blank', 'One']);
     });
 
     test('a list that comes late opens nothing and leaves nothing', async () => {
@@ -2542,6 +2571,7 @@ describe('slide shows', () => {
       await start();
       await vi.waitFor(() => expect($('.error').textContent).toContain('No connection'));
       expect(names()).toEqual(['Blank', 'One']);
+      expect($('.templates').hasAttribute('data-waiting')).toBe(false);
     });
 
     test('removing one asks the host first', async () => {
@@ -2564,11 +2594,13 @@ describe('slide shows', () => {
       const s = store(async () => []);
       host({ templates: [template], savedTemplates: s });
       expect($<HTMLButtonElement>('[data-action="save-template"]').disabled).toBe(true);
-      expect($('[data-action="save-template"]').title).toBe('Only a slide show can be a template');
+      expect($('[data-field="only-slides"]').textContent).toBe('Only a slide show can be a template'); // read by touch too
       await start();
       $('[data-template="one"]').click();
+      expect(root.querySelector('[data-field="only-slides"]')).toBeNull();
       click('save-template');
       expect(s.save).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() => expect(document.activeElement).toBe($('[data-menu="edit"]'))); // its item went with the menu
       const p = parseProject(s.save.mock.calls[0][0]);
       expect([p.reference, p.slides!.items]).toEqual([null, template.landscape.slides]);
     });
@@ -2577,6 +2609,20 @@ describe('slide shows', () => {
       host({ templates: [template] });
       expect(root.querySelector('[data-action="save-template"]')).toBeNull();
     });
+  });
+
+  test('naming the ad leaves the picker open; what is picked then keeps the name', async () => {
+    host({ templates: [template] });
+    await start();
+    click('templates-portrait');
+    const name = $<HTMLInputElement>('.toolbar [data-field="name"]');
+    name.value = 'Spring';
+    name.dispatchEvent(new Event('change'));
+    expect($('[data-action="templates-portrait"]').getAttribute('aria-pressed')).toBe('true');
+    $('[data-template="one"]').click();
+    expect(app.store.state.name).toBe('Spring');
+    expect(root.querySelector('[data-template]')).toBeNull();
+    expect(document.activeElement).toBe($('[data-action="select-slide"]')); // on the first slide, not lost with the picker
   });
 
   test('templates without groups have no row of buttons', async () => {

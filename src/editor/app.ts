@@ -432,28 +432,36 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   type Thumb = { el: HTMLElement; stage: Stage };
   let picking: {
     frame: { width: number; height: number }; group: string; urls: string[];
-    thumbs: (Thumb & { template: SlideTemplate })[]; own: (Thumb & Kept)[];
+    thumbs: (Thumb & { template: SlideTemplate })[]; own: (Kept & Partial<Thumb>)[];
   } | undefined;
-  /** The kept templates, as last listed; `listing` counts the asks, so a late answer to an older one is dropped. */
-  type Kept = { kept: SavedTemplate; project: Project };
-  let keeps: Kept[] = [], listing = 0;
+  /** The kept templates, as last listed (no project: it can't be read, only deleted); `listing` counts the asks, so a late
+   *  answer to an older one is dropped. `waiting` for it, the picker shows only Blank, so nothing seen moves when it comes. */
+  type Kept = { kept: SavedTemplate; project?: Project };
+  let keeps: Kept[] = [], listing = 0, waiting = false;
   function closePicker(): void {
-    for (const t of [...picking?.thumbs ?? [], ...picking?.own ?? []]) t.stage.destroy();
+    for (const t of [...picking?.thumbs ?? [], ...picking?.own ?? []]) t.stage?.destroy();
     picking?.urls.forEach(u => URL.revokeObjectURL(u));
     picking = undefined;
   }
   async function listKept(): Promise<void> {
     const mine = ++listing;
     keeps = [];
-    const list = await deps.savedTemplates?.list();
-    if (!list || mine !== listing || !picking) return;
-    keeps = list.flatMap(kept => {
-      try {
-        const { project } = cleanProject(parseProject(kept.project));
-        return project.slides?.items.length ? { kept, project } : [];
-      } catch { return []; } // one that can't be read doesn't hide the others
-    });
-    openPicker(picking.frame);
+    if (!deps.savedTemplates) return;
+    waiting = true;
+    const show = (): void => { if (mine === listing && picking) { waiting = false; openPicker(picking.frame); } };
+    const slow = setTimeout(show, 1000); // a slow list holds the rest back no longer
+    try {
+      const list = await deps.savedTemplates.list();
+      if (mine === listing) keeps = list.map(kept => {
+        try {
+          const { project } = cleanProject(parseProject(kept.project));
+          return project.slides?.items.length ? { kept, project } : { kept };
+        } catch { return { kept }; }
+      });
+    } finally {
+      clearTimeout(slow);
+      show();
+    }
   }
   async function removeKept(kept: SavedTemplate): Promise<void> {
     if (!await deps.savedTemplates!.remove(kept)) return;
@@ -482,14 +490,14 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       stage.update(1, () => 'before');
       return { el, stage };
     };
-    const own = keeps.filter(k => k.project.slides!.frame.width === frame.width);
+    const own = keeps.filter(k => !k.project || k.project.slides!.frame.width === frame.width);
     picking = {
       frame, urls, group: group === OWN && !own.length ? '' : group,
       thumbs: deps.templates!.map(template => {
         const { slides, layers } = layoutOf(template, frame);
         return { template, ...thumb({ ...emptyProject().creative, frame, duration: slides[0].seconds, layers }, slides[0], {}) };
       }),
-      own: own.map(k => ({ ...k, ...thumb({ ...k.project.creative, layers: k.project.creative.layers.filter(l => !k.project.hidden?.includes(l.id)) }, k.project.slides!.items[0], k.project.assets) })),
+      own: own.map(({ kept, project: p }) => ({ kept, project: p, ...p && thumb({ ...p.creative, layers: p.creative.layers.filter(l => !p.hidden?.includes(l.id)) }, p.slides!.items[0], p.assets) })),
     };
     draw();
   }
@@ -1055,13 +1063,19 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       <button data-action="templates-${action}" aria-pressed=${String(frame.width === to.width)} @click=${() => openPicker(to)}>${label}</button>`;
     const face = (name: string, picture: unknown) => html`
         <span class="template-thumb" inert aria-hidden="true" style="aspect-ratio:${frame.width}/${frame.height}">${picture}</span><span class="template-name" title=${name}>${name}</span>`;
+    const start = (f: (p: Project) => Project) => (): void => {
+      store.commit(f);
+      root.querySelector<HTMLElement>('[data-action="select-slide"]')?.focus(); // the button picked is gone
+    };
     const choice = (id: string, name: string, picture: unknown, t?: SlideTemplate) => html`
-      <button data-template=${id} @click=${() => store.commit(p => startSlides(p, frame, t && layoutOf(t, frame)))}>${face(name, picture)}</button>`;
+      <button data-template=${id} @click=${start(p => startSlides(p, frame, t && layoutOf(t, frame)))}>${face(name, picture)}</button>`;
     const ownChoice = ({ kept, project, el }: (typeof own)[number]) => html`
-      <span class="template-own"><button data-saved=${kept.id} @click=${() => store.commit(p => startSaved(p, project))}>${face(kept.name, el)}</button>
+      <span class="template-own">${project
+        ? html`<button data-saved=${kept.id} @click=${start(p => startSaved(p, project))}>${face(kept.name, el)}</button>`
+        : html`<button data-saved=${kept.id} disabled aria-label="${kept.name}: ${w("Can't be opened")}">${face(kept.name, html`<span>${w("Can't be opened")}</span>`)}</button>`}
         <button data-remove=${kept.id} aria-label="${kept.name}: ${w('Delete')}" @click=${run(() => removeKept(kept))}>${w('Delete')}</button></span>`;
     return html`
-      <div class="canvas-start-card templates" role="group" aria-label=${w('Pick a template')}>
+      <div class="canvas-start-card templates" ?data-waiting=${waiting} role="group" aria-label=${w('Pick a template')}>
         <header><strong>${w('Pick a template')}</strong>
           <span class="group" role="group" aria-label=${w('Orientation')}>${shape('landscape', w('Landscape'), SLIDE_FRAMES[0])}${shape('portrait', w('Portrait'), SLIDE_FRAMES[1])}</span></header>
         ${groups.length || own.length ? html`<div class="template-groups" role="group" aria-label=${w('Category')}>${only('', w('All'))}${own.length ? only(OWN, w('Yours')) : nothing}${groups.map(g => only(g, g))}</div>` : nothing}
@@ -1123,8 +1137,11 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             <button data-action="delete" ?disabled=${!ui.selection.length && ui.event === undefined} @click=${deleteSelection}><span>${w('Delete')}</span><kbd>⌫</kbd></button>
             <button data-action="deselect" ?disabled=${!ui.selection.length && ui.event === undefined} @click=${deselect}><span>${w('Deselect')}</span><kbd>Esc</kbd></button>
             ${deps.savedTemplates ? html`<hr>
-            <button data-action="save-template" ?disabled=${!p.slides?.items.length} title=${p.slides?.items.length ? '' : w('Only a slide show can be a template')}
-              @click=${run(() => deps.savedTemplates!.save(serializeProject(templateOf(store.state))))}><span>${w('Save as a template…')}</span></button>` : nothing}`)}
+            <button data-action="save-template" ?disabled=${!p.slides?.items.length} @click=${run(async () => {
+              await deps.savedTemplates!.save(serializeProject(templateOf(store.state)));
+              root.querySelector<HTMLElement>('[data-menu="edit"]')?.focus(); // the item closed with its menu
+            })}><span>${w('Save as a template…')}</span></button>
+            ${p.slides?.items.length ? nothing : html`<p class="menu-note" data-field="only-slides">${w('Only a slide show can be a template')}</p>`}` : nothing}`)}
           ${menu('view', w('View'), w('View'), html`
             ${([['design', w('Design {size}', { size: `${p.creative.frame.width}×${p.creative.frame.height}` })], ...Object.entries(FRAME_SIZES).filter(([k, f]) => (f.width !== p.creative.frame.width || f.height !== p.creative.frame.height) && !(ui.place === 'screen' && IN_PAGE.includes(k))).map(([k, f]) => [k, `${f.label} ${f.width}×${f.height}`])] as [FrameSize, string][]).map(([k, label]) => html`
               <button role="menuitemradio" aria-checked=${ui.frame === k} data-frame=${k} title=${w('See the design in a player of another size')} @click=${() => { setUi({ frame: k }); seekPreview(true); }}><span class="check">${ui.frame === k ? '✓' : ''}</span><span>${label}</span></button>`)}
@@ -1237,7 +1254,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     // passes the end, and a message about something that failed does not outlive the next change.
     const { layers, events, duration } = store.state.creative;
     stopPreview();
-    closePicker(); // picked, or the ad changed under it
+    if (store.state.slides || store.state.reference || store.state.creative.layers.length) closePicker(); // picked, or the ad got a video or a layer
     ui = {
       ...ui, selection: ui.selection.filter(id => layers.some(l => l.id === id)), event: events.some(e => e.id === ui.event) ? ui.event : undefined,
       tag: ui.tag === '' || store.state.tags.some(t => t.id === ui.tag) ? ui.tag : undefined,
