@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 import '../qr/main';
-import { AUTOSAVE_RETRY_MS, mountApp, type AppDeps } from './app';
+import { AUTOSAVE_RETRY_MS, mountApp, type AppDeps, type SavedTemplate } from './app';
 import type { Layer } from '../creative/creative';
 import { addLayer, addTag, setPlacement, toggleLocked } from './actions';
 import { tagClickThrough } from '../vast/tag';
 import { readZip } from '../export/zip-fixture';
 import type { Subset } from '../fonts/subset';
-import { emptyProject, parseProject, serializeProject, type Project } from '../project/project';
-import { setSlideColor, slidesKey, type SlideTemplate } from './slides';
+import { emptyProject, parseProject, serializeProject, SLIDE_FRAMES, type Project } from '../project/project';
+import { setSlideColor, slidesKey, startSlides, templateOf, type SlideTemplate } from './slides';
 import { plainSnapshot } from '../vast/fixtures';
 import { FetchError, type snapshot, type Snapshot } from '../vast/snapshot';
 import { VastError } from '../vast/vast';
@@ -2466,6 +2466,107 @@ describe('slide shows', () => {
     expect(names()).toEqual(['Blank', 'Two']);
     $('[data-group=""]').click();
     expect(names()).toEqual(['Blank', 'One', 'Two']);
+  });
+
+  describe('templates people keep', () => {
+    const kept = (id: string, shape: 'landscape' | 'portrait'): SavedTemplate => ({
+      id, name: id, project: serializeProject(templateOf({ ...startSlides(emptyProject(), SLIDE_FRAMES[shape === 'landscape' ? 0 : 1], template[shape]), clickThrough: 'https://a.example/' })),
+    });
+    const names = () => [...root.querySelectorAll('.template-name')].map(b => b.textContent);
+    const store = (list: () => Promise<SavedTemplate[]>) => ({ list: vi.fn(list), save: vi.fn(async (_: string) => {}), remove: vi.fn(async (_: SavedTemplate) => true) });
+
+    test('come after Blank, in their own shape, and start in one step', async () => {
+      const wide = kept('wide-1', 'landscape'), before = wide.project;
+      host({ templates: [{ ...template, group: 'Buildings' }], savedTemplates: store(async () => [wide, kept('tall-1', 'portrait')]) });
+      await start();
+      await vi.waitFor(() => expect(names()).toEqual(['Blank', 'wide-1', 'One']));
+      expect([...root.querySelectorAll('[data-group]')].map(b => b.textContent)).toEqual(['All', 'Yours', 'Buildings']);
+      $('[data-group="yours"]').click();
+      expect(names()).toEqual(['Blank', 'wide-1']);
+      $('[data-group="Buildings"]').click();
+      expect(names()).toEqual(['Blank', 'One']);
+      $('[data-group=""]').click();
+      click('templates-portrait');
+      expect(names()).toEqual(['Blank', 'tall-1', 'One']);
+      click('templates-landscape');
+      $('[data-saved="wide-1"]').click();
+      expect(slides().items).toEqual(template.landscape.slides);
+      expect(app.store.state.clickThrough).toBe('https://a.example/');
+      expect(root.querySelector('.canvas-start')).toBeNull();
+      click('add-text');
+      click('undo'); click('undo');
+      expect($('[data-action="start-slides"]')).not.toBeNull();
+      expect(wide.project).toBe(before);
+    });
+
+    test('a group with none left in the other shape falls back to all', async () => {
+      host({ templates: [template], savedTemplates: store(async () => [kept('wide-1', 'landscape')]) });
+      await start();
+      await vi.waitFor(() => expect(names()).toEqual(['Blank', 'wide-1', 'One']));
+      $('[data-group="yours"]').click();
+      click('templates-portrait');
+      expect(names()).toEqual(['Blank', 'One']);
+    });
+
+    test('one that no longer parses is left out', async () => {
+      host({ templates: [template], savedTemplates: store(async () => [{ id: 'bad', name: 'bad', project: '{}' }, kept('wide-1', 'landscape')]) });
+      await start();
+      await vi.waitFor(() => expect(names()).toEqual(['Blank', 'wide-1', 'One']));
+    });
+
+    test('a list that comes late opens nothing and leaves nothing', async () => {
+      let come = (_: SavedTemplate[]) => {};
+      host({ templates: [template], savedTemplates: store(() => new Promise(r => { come = r; })) });
+      await vi.waitFor(() => expect(root.querySelector('[data-action="start-slides"]')).not.toBeNull());
+      const styles = document.head.querySelectorAll('style').length;
+      click('start-slides');
+      click('templates-back');
+      come([kept('wide-1', 'landscape')]);
+      await new Promise(r => setTimeout(r));
+      expect(root.querySelector('[data-template]')).toBeNull();
+      expect(document.head.querySelectorAll('style').length).toBe(styles);
+    });
+
+    test('a list that fails is said, and the rest can be used', async () => {
+      host({ templates: [template], savedTemplates: store(async () => { throw new Error('No connection'); }) });
+      await start();
+      await vi.waitFor(() => expect($('.error').textContent).toContain('No connection'));
+      expect(names()).toEqual(['Blank', 'One']);
+    });
+
+    test('removing one asks the host first', async () => {
+      const s = store(async () => [kept('wide-1', 'landscape')]);
+      s.remove.mockResolvedValueOnce(false);
+      host({ templates: [template], savedTemplates: s });
+      await start();
+      await vi.waitFor(() => expect(names()).toEqual(['Blank', 'wide-1', 'One']));
+      expect($('[data-remove="wide-1"]').getAttribute('aria-label')).toBe('wide-1: Delete');
+      $('[data-remove="wide-1"]').click();
+      await new Promise(r => setTimeout(r));
+      expect(names()).toEqual(['Blank', 'wide-1', 'One']);
+      $('[data-remove="wide-1"]').click();
+      await vi.waitFor(() => expect(names()).toEqual(['Blank', 'One']));
+      expect(document.activeElement).toBe($('[data-template=""]'));
+      expect(s.remove).toHaveBeenCalledTimes(2);
+    });
+
+    test('a slide show, and only one, can be kept', async () => {
+      const s = store(async () => []);
+      host({ templates: [template], savedTemplates: s });
+      expect($<HTMLButtonElement>('[data-action="save-template"]').disabled).toBe(true);
+      expect($('[data-action="save-template"]').title).toBe('Only a slide show can be a template');
+      await start();
+      $('[data-template="one"]').click();
+      click('save-template');
+      expect(s.save).toHaveBeenCalledTimes(1);
+      const p = parseProject(s.save.mock.calls[0][0]);
+      expect([p.reference, p.slides!.items]).toEqual([null, template.landscape.slides]);
+    });
+
+    test('a host that keeps none has no menu item', () => {
+      host({ templates: [template] });
+      expect(root.querySelector('[data-action="save-template"]')).toBeNull();
+    });
   });
 
   test('templates without groups have no row of buttons', async () => {

@@ -72,6 +72,10 @@ export function startSlides(p: Project, frame: { width: number; height: number }
     creative: { ...p.creative, frame: { width: frame.width, height: frame.height }, duration: items.reduce((t, i) => t + i.seconds, 0), layers },
   };
 }
+/** What is kept of a slide show as a template: all of it but its name, its address and the made video. */
+export const templateOf = (p: Project): Project => ({ ...p, name: '', baseUrl: '', reference: null, slides: { frame: p.slides!.frame, items: p.slides!.items } });
+/** `p` started from a kept one: its own copy, under `p`'s name and address. */
+export const startSaved = (p: Project, kept: Project): Project => ({ ...structuredClone(kept), name: p.name, baseUrl: p.baseUrl });
 const same = (n: number) => Array.from({ length: n }, (_, i) => i);
 
 /** A blank page at the end, or one with `src` as its picture. */

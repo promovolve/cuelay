@@ -1,4 +1,4 @@
-import { addSlide, frameSchedule, moveSlide, removeSlide, setSlideColor, setSlidePicture, setSlideSeconds, setSlidesFrame, slideColor, slideSpans, slidesKey, startSlides, type SlideLayout } from './slides';
+import { addSlide, frameSchedule, moveSlide, removeSlide, setSlideColor, setSlidePicture, setSlideSeconds, setSlidesFrame, slideColor, slideSpans, slidesKey, startSaved, startSlides, templateOf, type SlideLayout } from './slides';
 import { emptyProject, parseProject, serializeProject, SLIDE_FRAMES, type Project } from '../project/project';
 import type { Layer } from '../creative/creative';
 
@@ -96,5 +96,26 @@ describe('startSlides', () => {
     const p = startSlides(emptyProject(), SLIDE_FRAMES[0]);
     expect(p.slides).toEqual({ frame: SLIDE_FRAMES[0], items: [{ color: '#ffffff', seconds: 8 }] });
     expect(p.creative).toMatchObject({ frame: SLIDE_FRAMES[0], duration: 8, layers: [] });
+  });
+});
+
+describe('a slide show kept as a template', () => {
+  const layer: Layer = { id: 'box-1', name: 'Box', box: { x: 0, y: 0, width: 10, height: 10, h: 'start', v: 'start' }, timing: { in: 0, out: 8 }, enter: 'none', exit: 'none', style: { fill: '#fff' }, content: { kind: 'box' } };
+  const started = startSlides({ ...emptyProject(), name: 'Mine', baseUrl: 'https://b.example/', clickThrough: 'https://a.example/' }, SLIDE_FRAMES[1], { slides: [{ color: '#111111', seconds: 8 }], layers: [layer] });
+  const made: Project = {
+    ...started, reference: { name: 'Mine.mp4', width: 1080, height: 1920, duration: 8, url: 'https://b.example/v.mp4' }, slides: { ...started.slides!, rendered: 'key' },
+    groups: [{ id: 'group-1', name: 'G', layers: ['box-1'] }], hidden: ['box-1'], assets: { 'assets/logo.png': new Uint8Array([137, 80]) },
+  };
+  test('drops its name, address and made video, and keeps the rest', () => {
+    const t = templateOf(made);
+    expect([t.name, t.baseUrl, t.reference, 'rendered' in t.slides!]).toEqual(['', '', null, false]);
+    expect(t).toMatchObject({ clickThrough: 'https://a.example/', groups: made.groups, hidden: made.hidden, assets: made.assets, creative: made.creative });
+  });
+  test('starts a slide show that is its own copy', () => {
+    const t = templateOf(made), p = startSaved({ ...emptyProject(), name: 'Next', baseUrl: 'https://c.example/' }, t);
+    expect([p.name, p.baseUrl, p.clickThrough]).toEqual(['Next', 'https://c.example/', 'https://a.example/']);
+    expect(p.creative).toEqual(t.creative);
+    expect(p.creative.layers[0]).not.toBe(t.creative.layers[0]);
+    expect(p.slides!.items[0]).not.toBe(t.slides!.items[0]);
   });
 });

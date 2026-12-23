@@ -11,7 +11,7 @@ import { createSubset, type Subset } from '../fonts/subset';
 import { isHttpUrl } from '../protocol/messages';
 import { clickUrl } from '../runtime/qr';
 import { assetProblem, cleanProject, cleanSvg } from '../project/assets';
-import { emptyProject, MAX_SLIDES, parseProject, serializeProject, SLIDE_FRAMES, type Project, type ReferenceVideo, type Slides } from '../project/project';
+import { emptyProject, MAX_SLIDES, parseProject, serializeProject, SLIDE_FRAMES, type Project, type ReferenceVideo, type Slide, type Slides } from '../project/project';
 import { trustReport, type TrustReport } from '../project/trust';
 import type { Content, Creative, Layer, Placement, PlayerEvent } from '../creative/creative';
 import { FetchError, snapshot as takeSnapshot, type Snapshot } from '../vast/snapshot';
@@ -31,7 +31,7 @@ import { pictureShape, Stage } from '../runtime/stage';
 import { mountPreview } from './preview';
 import { properties } from './properties';
 import { review } from './review';
-import { addSlide, moveSlide, removeSlide, setSlideColor, setSlidePicture, setSlideSeconds, setSlidesFrame, slideAt, slideColor, slideSpans, slidesKey, startSlides, type SlideTemplate } from './slides';
+import { addSlide, moveSlide, removeSlide, setSlideColor, setSlidePicture, setSlideSeconds, setSlidesFrame, slideAt, slideColor, slideSpans, slidesKey, startSaved, startSlides, templateOf, type SlideTemplate } from './slides';
 import { Store } from './store';
 import { tagInView, tagPanel, tagsList, type Source, type TagEvents } from './tags';
 import { tagClickThrough } from '../vast/tag';
@@ -125,11 +125,23 @@ export type AppDeps = {
   canEncode?: () => Promise<boolean>;
   /** What a slide show can start from: the start card then asks, a blank slide first. Absent = it starts empty. */
   templates?: SlideTemplate[];
+  /** Slide shows people keep as templates, shown before `templates` (which it needs). The host asks for the name, and before removing. */
+  savedTemplates?: {
+    /** In the order to show. Asked each time the start card offers templates. */
+    list(): Promise<SavedTemplate[]>;
+    /** Settles when its dialog closes, kept or not. */
+    save(project: string): Promise<void>;
+    /** Whether it is gone. */
+    remove(t: SavedTemplate): Promise<boolean>;
+  };
   /** The host's words for the editor's own, keyed by the English; any missing stays English. */
   words?: Record<string, string>;
 };
 /** A file the host's `chooseFile` returns: where it is, and its size (a video also its length in seconds). */
 export type Chosen = { url: string; name: string; width: number; height: number; duration?: number };
+
+/** `project`: what `savedTemplates.save` was given. */
+export type SavedTemplate = { id: string; name: string; project: string };
 
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml', woff2: 'font/woff2' };
 const IMAGE_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/svg+xml': 'svg' };
@@ -416,25 +428,68 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   const slideFrame = (frame: { width: number; height: number }): void =>
     store.commit(p => ({ ...setSlidesFrame(p, frame), creative: { ...p.creative, frame: { ...frame }, layers: refit(p.creative, frame) } }));
   /** The start card asks what the slide show starts from (the host's templates): the shape and group ('' is all) chosen, and each
-   *  template's first slide in it, drawn by the player. */
-  let picking: { frame: { width: number; height: number }; group: string; thumbs: { template: SlideTemplate; el: HTMLElement; stage: Stage }[] } | undefined;
+   *  template's first slide in it, drawn by the player; `own` are those people keep, `urls` their pictures. */
+  type Thumb = { el: HTMLElement; stage: Stage };
+  let picking: {
+    frame: { width: number; height: number }; group: string; urls: string[];
+    thumbs: (Thumb & { template: SlideTemplate })[]; own: (Thumb & Kept)[];
+  } | undefined;
+  /** The kept templates, as last listed; `listing` counts the asks, so a late answer to an older one is dropped. */
+  type Kept = { kept: SavedTemplate; project: Project };
+  let keeps: Kept[] = [], listing = 0;
   function closePicker(): void {
-    for (const t of picking?.thumbs ?? []) t.stage.destroy();
+    for (const t of [...picking?.thumbs ?? [], ...picking?.own ?? []]) t.stage.destroy();
+    picking?.urls.forEach(u => URL.revokeObjectURL(u));
     picking = undefined;
   }
+  async function listKept(): Promise<void> {
+    const mine = ++listing;
+    keeps = [];
+    const list = await deps.savedTemplates?.list();
+    if (!list || mine !== listing || !picking) return;
+    keeps = list.flatMap(kept => {
+      try {
+        const { project } = cleanProject(parseProject(kept.project));
+        return project.slides?.items.length ? { kept, project } : [];
+      } catch { return []; } // one that can't be read doesn't hide the others
+    });
+    openPicker(picking.frame);
+  }
+  async function removeKept(kept: SavedTemplate): Promise<void> {
+    if (!await deps.savedTemplates!.remove(kept)) return;
+    keeps = keeps.filter(k => k.kept !== kept);
+    if (!picking) return;
+    openPicker(picking.frame);
+    root.querySelector<HTMLElement>('[data-template]')?.focus(); // its button is gone
+  }
+  const OWN = 'yours'; // the group of the kept ones
   const layoutOf = (t: SlideTemplate, frame: { width: number; height: number }) => (frame.width > frame.height ? t.landscape : t.portrait);
   function openPicker(frame: { width: number; height: number }): void {
     const group = picking?.group ?? '';
     closePicker();
+    const urls: string[] = [];
+    const thumb = (creative: Creative, slide: Slide, assets: Project['assets']): Thumb => {
+      const url = (path: string) => {
+        if (!assets[path]) return '';
+        const u = URL.createObjectURL(new Blob([assets[path] as BlobPart], { type: MIME[path.split('.').pop()!.toLowerCase()] ?? '' }));
+        urls.push(u);
+        return u;
+      };
+      const el = document.createElement('div');
+      el.style.background = slideColor(slide);
+      if (slide.src) el.appendChild(Object.assign(document.createElement('img'), { src: slide.src, alt: '' }));
+      const stage = new Stage(shownCreative(creative, url), el);
+      stage.update(1, () => 'before');
+      return { el, stage };
+    };
+    const own = keeps.filter(k => k.project.slides!.frame.width === frame.width);
     picking = {
-      frame, group,
+      frame, urls, group: group === OWN && !own.length ? '' : group,
       thumbs: deps.templates!.map(template => {
-        const { slides, layers } = layoutOf(template, frame), el = document.createElement('div');
-        el.style.background = slideColor(slides[0]);
-        const stage = new Stage(shownCreative({ ...emptyProject().creative, frame, duration: slides[0].seconds, layers }, () => ''), el);
-        stage.update(1, () => 'before');
-        return { template, el, stage };
+        const { slides, layers } = layoutOf(template, frame);
+        return { template, ...thumb({ ...emptyProject().creative, frame, duration: slides[0].seconds, layers }, slides[0], {}) };
       }),
+      own: own.map(k => ({ ...k, ...thumb({ ...k.project.creative, layers: k.project.creative.layers.filter(l => !k.project.hidden?.includes(l.id)) }, k.project.slides!.items[0], k.project.assets) })),
     };
     draw();
   }
@@ -992,21 +1047,25 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   }
 
   function picker(open: NonNullable<typeof picking>) {
-    const { frame, group, thumbs } = open;
+    const { frame, group, thumbs, own } = open;
     const groups = [...new Set(thumbs.flatMap(t => t.template.group ?? []))];
     const only = (id: string, label: string) => html`
       <button data-group=${id} aria-pressed=${String(group === id)} @click=${() => { open.group = id; draw(); }}>${label}</button>`;
     const shape = (action: string, label: string, to: { width: number; height: number }) => html`
       <button data-action="templates-${action}" aria-pressed=${String(frame.width === to.width)} @click=${() => openPicker(to)}>${label}</button>`;
+    const face = (name: string, picture: unknown) => html`
+        <span class="template-thumb" inert aria-hidden="true" style="aspect-ratio:${frame.width}/${frame.height}">${picture}</span><span class="template-name" title=${name}>${name}</span>`;
     const choice = (id: string, name: string, picture: unknown, t?: SlideTemplate) => html`
-      <button data-template=${id} @click=${() => store.commit(p => startSlides(p, frame, t && layoutOf(t, frame)))}>
-        <span class="template-thumb" inert aria-hidden="true" style="aspect-ratio:${frame.width}/${frame.height}">${picture}</span><span class="template-name">${name}</span></button>`;
+      <button data-template=${id} @click=${() => store.commit(p => startSlides(p, frame, t && layoutOf(t, frame)))}>${face(name, picture)}</button>`;
+    const ownChoice = ({ kept, project, el }: (typeof own)[number]) => html`
+      <span class="template-own"><button data-saved=${kept.id} @click=${() => store.commit(p => startSaved(p, project))}>${face(kept.name, el)}</button>
+        <button data-remove=${kept.id} aria-label="${kept.name}: ${w('Delete')}" @click=${run(() => removeKept(kept))}>${w('Delete')}</button></span>`;
     return html`
       <div class="canvas-start-card templates" role="group" aria-label=${w('Pick a template')}>
         <header><strong>${w('Pick a template')}</strong>
           <span class="group" role="group" aria-label=${w('Orientation')}>${shape('landscape', w('Landscape'), SLIDE_FRAMES[0])}${shape('portrait', w('Portrait'), SLIDE_FRAMES[1])}</span></header>
-        ${groups.length ? html`<div class="template-groups" role="group" aria-label=${w('Category')}>${only('', w('All'))}${groups.map(g => only(g, g))}</div>` : nothing}
-        <div class="template-list">${choice('', w('Blank'), nothing)}${thumbs.filter(t => !group || t.template.group === group).map(t => choice(t.template.id, t.template.name, t.el, t.template))}</div>
+        ${groups.length || own.length ? html`<div class="template-groups" role="group" aria-label=${w('Category')}>${only('', w('All'))}${own.length ? only(OWN, w('Yours')) : nothing}${groups.map(g => only(g, g))}</div>` : nothing}
+        <div class="template-list">${choice('', w('Blank'), nothing)}${group && group !== OWN ? nothing : own.map(ownChoice)}${thumbs.filter(t => !group || t.template.group === group).map(t => choice(t.template.id, t.template.name, t.el, t.template))}</div>
         <button data-action="templates-back" @click=${() => { closePicker(); draw(); root.querySelector<HTMLElement>('[data-action="start-slides"]')?.focus(); }}>${w('Back')}</button>
       </div>`;
   }
@@ -1019,6 +1078,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       <button data-action=${action} ?disabled=${!encodes} title=${encodes ? '' : NO_ENCODE} @click=${() => {
         if (action !== 'start-slides' || !deps.templates?.length) return slideFrame(SLIDE_FRAMES[0]);
         openPicker(SLIDE_FRAMES[0]);
+        run(listKept)();
         root.querySelector<HTMLElement>('[data-template]')?.focus();
       }}>${w('Make a slide show')}</button>
       ${encodes ? nothing : html`<p class="menu-note" data-field="no-encode">${NO_ENCODE}</p>`}`;
@@ -1061,7 +1121,10 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
             <hr>
             <button data-action="duplicate" ?disabled=${!ui.selection.length} @click=${duplicateSelection}><span>${w('Duplicate')}</span><kbd>${MOD}D</kbd></button>
             <button data-action="delete" ?disabled=${!ui.selection.length && ui.event === undefined} @click=${deleteSelection}><span>${w('Delete')}</span><kbd>⌫</kbd></button>
-            <button data-action="deselect" ?disabled=${!ui.selection.length && ui.event === undefined} @click=${deselect}><span>${w('Deselect')}</span><kbd>Esc</kbd></button>`)}
+            <button data-action="deselect" ?disabled=${!ui.selection.length && ui.event === undefined} @click=${deselect}><span>${w('Deselect')}</span><kbd>Esc</kbd></button>
+            ${deps.savedTemplates ? html`<hr>
+            <button data-action="save-template" ?disabled=${!p.slides?.items.length} title=${p.slides?.items.length ? '' : w('Only a slide show can be a template')}
+              @click=${run(() => deps.savedTemplates!.save(serializeProject(templateOf(store.state))))}><span>${w('Save as a template…')}</span></button>` : nothing}`)}
           ${menu('view', w('View'), w('View'), html`
             ${([['design', w('Design {size}', { size: `${p.creative.frame.width}×${p.creative.frame.height}` })], ...Object.entries(FRAME_SIZES).filter(([k, f]) => (f.width !== p.creative.frame.width || f.height !== p.creative.frame.height) && !(ui.place === 'screen' && IN_PAGE.includes(k))).map(([k, f]) => [k, `${f.label} ${f.width}×${f.height}`])] as [FrameSize, string][]).map(([k, label]) => html`
               <button role="menuitemradio" aria-checked=${ui.frame === k} data-frame=${k} title=${w('See the design in a player of another size')} @click=${() => { setUi({ frame: k }); seekPreview(true); }}><span class="check">${ui.frame === k ? '✓' : ''}</span><span>${label}</span></button>`)}
