@@ -2452,6 +2452,28 @@ describe('slide shows', () => {
     expect(slides().items).toEqual([{ color: '#ffffff', seconds: 8 }]);
   });
 
+  test('the templates are filtered by group; Blank always shows, and the group is kept across shapes', async () => {
+    host({ templates: [{ ...template, group: 'Buildings' }, { ...template, id: 'two', name: 'Two', group: 'Shops' }] });
+    await start();
+    const names = () => [...root.querySelectorAll('[data-template] .template-name')].map(b => b.textContent);
+    expect([...root.querySelectorAll('[data-group]')].map(b => b.textContent)).toEqual(['All', 'Buildings', 'Shops']);
+    expect($('[data-group=""]').getAttribute('aria-pressed')).toBe('true');
+    click('templates-portrait');
+    $('[data-group="Shops"]').click();
+    expect(names()).toEqual(['Blank', 'Two']);
+    expect($('[data-group="Shops"]').getAttribute('aria-pressed')).toBe('true');
+    click('templates-landscape');
+    expect(names()).toEqual(['Blank', 'Two']);
+    $('[data-group=""]').click();
+    expect(names()).toEqual(['Blank', 'One', 'Two']);
+  });
+
+  test('templates without groups have no row of buttons', async () => {
+    host({ templates: [template] });
+    await start();
+    expect(root.querySelector('[data-group]')).toBeNull();
+  });
+
   test('editing an ad never changes the template it came from', async () => {
     const before = structuredClone(template);
     host({ templates: [template] });

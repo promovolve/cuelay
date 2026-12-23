@@ -415,18 +415,19 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   /** The slide show's frame, and the creative's with it: layers are placed on the frame the video will have. */
   const slideFrame = (frame: { width: number; height: number }): void =>
     store.commit(p => ({ ...setSlidesFrame(p, frame), creative: { ...p.creative, frame: { ...frame }, layers: refit(p.creative, frame) } }));
-  /** The start card asks what the slide show starts from (the host's templates): the shape chosen, and each
+  /** The start card asks what the slide show starts from (the host's templates): the shape and group ('' is all) chosen, and each
    *  template's first slide in it, drawn by the player. */
-  let picking: { frame: { width: number; height: number }; thumbs: { template: SlideTemplate; el: HTMLElement; stage: Stage }[] } | undefined;
+  let picking: { frame: { width: number; height: number }; group: string; thumbs: { template: SlideTemplate; el: HTMLElement; stage: Stage }[] } | undefined;
   function closePicker(): void {
     for (const t of picking?.thumbs ?? []) t.stage.destroy();
     picking = undefined;
   }
   const layoutOf = (t: SlideTemplate, frame: { width: number; height: number }) => (frame.width > frame.height ? t.landscape : t.portrait);
   function openPicker(frame: { width: number; height: number }): void {
+    const group = picking?.group ?? '';
     closePicker();
     picking = {
-      frame,
+      frame, group,
       thumbs: deps.templates!.map(template => {
         const { slides, layers } = layoutOf(template, frame), el = document.createElement('div');
         el.style.background = slideColor(slides[0]);
@@ -990,7 +991,11 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       </section>`;
   }
 
-  function picker({ frame, thumbs }: NonNullable<typeof picking>) {
+  function picker(open: NonNullable<typeof picking>) {
+    const { frame, group, thumbs } = open;
+    const groups = [...new Set(thumbs.flatMap(t => t.template.group ?? []))];
+    const only = (id: string, label: string) => html`
+      <button data-group=${id} aria-pressed=${String(group === id)} @click=${() => { open.group = id; draw(); }}>${label}</button>`;
     const shape = (action: string, label: string, to: { width: number; height: number }) => html`
       <button data-action="templates-${action}" aria-pressed=${String(frame.width === to.width)} @click=${() => openPicker(to)}>${label}</button>`;
     const choice = (id: string, name: string, picture: unknown, t?: SlideTemplate) => html`
@@ -1000,7 +1005,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       <div class="canvas-start-card templates" role="group" aria-label=${w('Pick a template')}>
         <header><strong>${w('Pick a template')}</strong>
           <span class="group" role="group" aria-label=${w('Orientation')}>${shape('landscape', w('Landscape'), SLIDE_FRAMES[0])}${shape('portrait', w('Portrait'), SLIDE_FRAMES[1])}</span></header>
-        <div class="template-list">${choice('', w('Blank'), nothing)}${thumbs.map(t => choice(t.template.id, t.template.name, t.el, t.template))}</div>
+        ${groups.length ? html`<div class="template-groups" role="group" aria-label=${w('Category')}>${only('', w('All'))}${groups.map(g => only(g, g))}</div>` : nothing}
+        <div class="template-list">${choice('', w('Blank'), nothing)}${thumbs.filter(t => !group || t.template.group === group).map(t => choice(t.template.id, t.template.name, t.el, t.template))}</div>
         <button data-action="templates-back" @click=${() => { closePicker(); draw(); root.querySelector<HTMLElement>('[data-action="start-slides"]')?.focus(); }}>${w('Back')}</button>
       </div>`;
   }

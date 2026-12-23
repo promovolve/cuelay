@@ -132,11 +132,13 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .canvas-start-card strong { color: var(--text); font-size: 14px; }
 .canvas-start-card .url { width: 100%; box-sizing: border-box; }
 /* The templates a slide show can start from: each one's first slide over its name. */
-.canvas-start-card.templates { width: min(640px, calc(100% - 32px)); box-sizing: border-box; max-height: calc(100% - 16px); overflow: auto; }
+.canvas-start-card.templates { width: min(640px, calc(100% - 32px)); box-sizing: border-box; max-height: calc(100% - 16px); }
+.canvas-start-card.templates > :not(.template-list) { flex: none; } /* only the templates scroll */
 .canvas-start-card.templates header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .canvas-start-card.templates [aria-pressed=true] { background: var(--selected); border-color: var(--selected-line); }
 .canvas-start-card.templates > button { align-self: flex-start; }
-.template-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.template-groups { display: flex; flex-wrap: wrap; gap: 4px; }
+.template-list { display: flex; flex-wrap: wrap; gap: 8px; min-height: 0; overflow: auto; padding: 3px; margin: -3px; } /* room for the focus ring */
 .template-list button { display: flex; flex-direction: column; align-items: center; gap: 6px; height: auto; padding: 6px; }
 .template-thumb { position: relative; display: block; height: 96px; overflow: hidden; pointer-events: none; background: #fff; outline: 1px solid var(--line); }
 .template-thumb > div { position: absolute; inset: 0; }

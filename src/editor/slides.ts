@@ -60,8 +60,9 @@ function relayout(p: Project, items: Slide[], to: (number | null)[]): Project {
 }
 /** A template's look in one shape: its slides, and the layers over them. */
 export type SlideLayout = { slides: Slide[]; layers: Layer[] };
-/** What a slide show can start from, laid out apart for each shape. `name` is already in the host's language. */
-export type SlideTemplate = { id: string; name: string; landscape: SlideLayout; portrait: SlideLayout };
+/** What a slide show can start from, laid out apart for each shape. `name` and `group` (the
+ *  picker's buttons, in the order they first appear) are already in the host's language. */
+export type SlideTemplate = { id: string; name: string; group?: string; landscape: SlideLayout; portrait: SlideLayout };
 
 /** A slide show started in `frame`, for an ad with no layers: the layout's slides and layers (the ad's own copy), or one blank slide. */
 export function startSlides(p: Project, frame: { width: number; height: number }, layout?: SlideLayout): Project {
