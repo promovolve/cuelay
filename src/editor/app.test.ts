@@ -2527,6 +2527,16 @@ describe('slide shows', () => {
       expect(document.head.querySelectorAll('style').length).toBe(styles);
     });
 
+    test('opened again, it never shows the last list while the new one is on its way', async () => {
+      const answers = [Promise.resolve([kept('wide-1', 'landscape')]), new Promise<SavedTemplate[]>(() => {})];
+      host({ templates: [template], savedTemplates: store(() => answers.shift()!) });
+      await start();
+      await vi.waitFor(() => expect(names()).toEqual(['Blank', 'wide-1', 'One']));
+      click('templates-back');
+      click('start-slides');
+      expect(names()).toEqual(['Blank', 'One']);
+    });
+
     test('a list that fails is said, and the rest can be used', async () => {
       host({ templates: [template], savedTemplates: store(async () => { throw new Error('No connection'); }) });
       await start();

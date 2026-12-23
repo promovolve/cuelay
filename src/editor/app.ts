@@ -1077,8 +1077,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     const makeSlides = (action: string) => html`
       <button data-action=${action} ?disabled=${!encodes} title=${encodes ? '' : NO_ENCODE} @click=${() => {
         if (action !== 'start-slides' || !deps.templates?.length) return slideFrame(SLIDE_FRAMES[0]);
+        run(listKept)(); // first: it forgets the last list
         openPicker(SLIDE_FRAMES[0]);
-        run(listKept)();
         root.querySelector<HTMLElement>('[data-template]')?.focus();
       }}>${w('Make a slide show')}</button>
       ${encodes ? nothing : html`<p class="menu-note" data-field="no-encode">${NO_ENCODE}</p>`}`;
