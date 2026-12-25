@@ -167,7 +167,7 @@ body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans
 .cuelay-cutout p { margin: 10px 0; min-height: 1.4em; color: var(--muted); }
 .cuelay-cutout p[data-failed] { color: var(--danger); }
 .cutout-picture {
-  position: relative; width: min(100%, calc((100vh - 260px) * var(--shape))); min-width: min(100%, 180px); margin: 0 auto; overflow: hidden; touch-action: none;
+  position: relative; width: min(100%, calc((100vh - 260px) * var(--shape))); margin: 0 auto; overflow: hidden; touch-action: none;
   background: repeating-conic-gradient(#8a8a8a 0 25%, #a6a6a6 0 50%) 0 0 / 20px 20px;
 }
 .cutout-picture[data-ready] { cursor: none; }

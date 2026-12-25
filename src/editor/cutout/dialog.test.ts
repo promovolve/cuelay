@@ -21,7 +21,7 @@ function open(o: Partial<Parameters<typeof openCutout>[0]> = {}) {
   return { composed, store: (o.store ?? store) as typeof store, closed };
 }
 const found = () => vi.waitFor(() => expect(button('apply').disabled).toBe(false));
-const point = (type: string, x: number, y: number) => $('.cutout-picture').dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true }));
+const point = (type: string, x: number, y: number, pointerId = 1) => $('.cutout-picture').dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, pointerId, button: 0, bubbles: true }));
 afterEach(() => { document.querySelectorAll('dialog').forEach(d => d.remove()); });
 
 test('Apply stores the cut-out and closes', async () => {
@@ -77,12 +77,24 @@ test('a stroke is painted where the pointer went, and Undo takes it back', async
   expect(button('undo').disabled).toBe(true);
 });
 
-test('keys stay in the dialog', async () => {
+test('a second finger neither paints nor ends the stroke', async () => {
+  const { composed } = open();
+  await found();
+  const before = composed.length;
+  point('pointerdown', 30, 50);
+  point('pointermove', 180, 50, 2);
+  point('pointerup', 180, 50, 2);
+  expect(composed.length).toBe(before);
+  point('pointerup', 30, 50);
+  expect([composed.at(-1)![50 * 200 + 30], composed.at(-1)![50 * 200 + 120]]).toEqual([HINT_KEEP, 0]);
+});
+
+test.each([['a button', () => button('apply')], ['the page, as in Safari', () => document.body]])('a key pressed on %s stays out of the editor', async (_, target) => {
   const seen = vi.fn();
   document.addEventListener('keydown', seen);
   open();
   await found();
-  button('apply').dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+  (target() as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
   document.removeEventListener('keydown', seen);
   expect(seen).not.toHaveBeenCalled();
 });

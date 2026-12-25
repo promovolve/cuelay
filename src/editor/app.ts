@@ -832,15 +832,18 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     notify(image.notice);
   }
 
+  let cutting = false; // the picture and the dialog take a moment to load: a second press meanwhile opens no second one
   /** An image layer's picture, cut out, takes its place: the layer keeps its box, and the first picture stays where it was stored. */
   async function removeBackground(id: string): Promise<void> {
+    if (cutting) return;
     const l = store.state.creative.layers.find(x => x.id === id);
     if (l?.content.kind !== 'image') return;
     const { src } = l.content;
     // The layer may be gone, or show another picture, by the time the cut-out is stored: then nothing changes.
     const there = (): boolean => store.state.creative.layers.some(x => x.id === id && x.content.kind === 'image' && x.content.src === src);
-    await cutOut(store.state.assets[src] ?? await fetchBytes(src), async made => {
-      const file = new File([made], `${l.name.slice(0, 60)}-${made.name}`, { type: made.type });
+    cutting = true;
+    try { await cutOut(store.state.assets[src] ?? await fetchBytes(src), async made => {
+      const file = new File([made], `${[...l.name].slice(0, 60).join('')}-${made.name}`, { type: made.type });
       if (deps.takeFile) {
         const c = await deps.takeFile(file, 'image');
         usable(c, false);
@@ -849,7 +852,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
       }
       const image = await imageFrom(file);
       if (there()) store.commit(p => setImage(addAsset(p, image.path, image.bytes), id, image.path));
-    });
+    }); } finally { cutting = false; }
   }
 
   /** Picking the same video again (a local one, after opening the project) is not a change. */

@@ -6,6 +6,7 @@ import { compose as composeImage, encode as encodeImage, findSubject, outputSize
 
 const PREVIEW_EDGE = 1000; // each stroke cuts the image out again: a full-size photo would lag
 const UNDOS = 20;
+const THIN = 32; // a thinner stroke on a flat colour is averaged away when the edge is refined
 
 /**
  * Cuts `image` out and hands the file to `store`. Resolves once that is through, or on Cancel (nothing stored).
@@ -28,7 +29,7 @@ export function openCutout(o: {
   let matte: Uint8ClampedArray | undefined, cut: { canvas: HTMLCanvasElement; kept: number } | undefined;
   let hints: HintPlane = { data: new Uint8Array(width * height), w: width, h: height };
   const undo: Uint8Array[] = [];
-  let brush: HintValue = HINT_KEEP, size = 40, last: { x: number; y: number } | undefined; // size: on screen, across
+  let brush: HintValue = HINT_KEEP, size = 48, last: { x: number; y: number } | undefined, finger = 0; // size: on screen, across; finger: the pointer painting
   let comparing = false, storing = false, failed = '';
 
   const ready = () => !!cut && !storing;
@@ -64,18 +65,20 @@ export function openCutout(o: {
     if (!ready() || last || e.button !== 0) return;
     e.preventDefault();
     try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch { /* synthetic pointers can't be captured */ }
+    finger = e.pointerId; // a palm or a second finger neither paints nor ends the stroke
     undo.push(hints.data.slice());
     if (undo.length > UNDOS) undo.shift();
     paint(e);
   };
-  const up = (): void => {
-    if (!last) return;
+  const up = (e: PointerEvent): void => {
+    if (!last || e.pointerId !== finger) return;
     last = undefined;
     strokes.getContext('2d')?.clearRect(0, 0, width, height);
     again();
   };
   /** The brush's size, shown round the pointer. */
   const move = (e: PointerEvent): void => {
+    if (last && e.pointerId !== finger) return;
     const ring = dialog.querySelector<HTMLElement>('.cutout-ring')!, r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     ring.style.cssText = `left:${e.clientX - r.left}px;top:${e.clientY - r.top}px;width:${size}px;height:${size}px`;
     if (last) paint(e);
@@ -123,14 +126,14 @@ export function openCutout(o: {
       <div class="cutout-tools">
         ${tool(HINT_KEEP, 'cutout-restore', w('Restore'))}
         ${tool(HINT_DROP, 'cutout-erase', w('Erase'))}
-        <label>${w('Brush size')} <input type="range" data-field="cutout-size" min="8" max="160" .value=${String(size)} ?disabled=${!ready()}
+        <label>${w('Brush size')} <input type="range" data-field="cutout-size" min=${THIN} max="160" .value=${String(size)} ?disabled=${!ready()}
           @input=${(e: Event) => { size = Number((e.target as HTMLInputElement).value); }}></label>
         <button type="button" data-action="cutout-undo" ?disabled=${!ready() || !undo.length} @click=${() => setHints(undo.pop()!)}>${w('Undo')}</button>
         <button type="button" data-action="cutout-reset" ?disabled=${!ready() || !hasHints(hints.data)}
           @click=${() => { undo.length = 0; setHints(new Uint8Array(width * height)); }}>${w('Start over')}</button>
       </div>
       <div class="cutout-actions">
-        <button type="button" data-action="cutout-compare" ?disabled=${!ready()} @pointerdown=${compare(true)} @pointerup=${compare(false)} @pointerleave=${compare(false)}
+        <button type="button" data-action="cutout-compare" ?disabled=${!ready()} @pointerdown=${compare(true)} @pointerup=${compare(false)} @pointerleave=${compare(false)} @pointercancel=${compare(false)}
           @keydown=${(e: KeyboardEvent) => { if (e.key === ' ' || e.key === 'Enter') compare(true)(); }} @keyup=${compare(false)} @blur=${compare(false)}>${w('Hold to see the original')}</button>
         ${failed && !matte ? html`<button type="button" data-action="cutout-retry" @click=${search}>${w('Try again')}</button>` : nothing}
         <button type="button" data-action="cutout-cancel" ?disabled=${storing} @click=${() => dialog.close()}>${w('Cancel')}</button>
@@ -138,16 +141,19 @@ export function openCutout(o: {
       </div>`, dialog);
   }
 
-  dialog.addEventListener('keydown', e => {
-    e.stopPropagation(); // the editor's shortcuts (Delete, undo, arrows) are for the layer behind
+  dialog.addEventListener('keydown', e => e.stopPropagation()); // the editor's shortcuts (Delete, undo, arrows) are for the layer behind
+  const keys = (e: KeyboardEvent): void => {
+    if (!dialog.contains(e.target as Node)) e.stopPropagation(); // Safari: a clicked button takes no focus, so keys go to the page
+    if (storing && e.key === 'Escape') e.preventDefault(); // Chrome lets a second Escape past `cancel`
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       if (ready() && !last && undo.length) setHints(undo.pop()!);
     }
-  });
+  };
+  window.addEventListener('keydown', keys, true);
   dialog.addEventListener('cancel', e => { if (storing) e.preventDefault(); });
   return new Promise(resolve => {
-    dialog.addEventListener('close', () => { dialog.remove(); resolve(); }, { once: true });
+    dialog.addEventListener('close', () => { window.removeEventListener('keydown', keys, true); dialog.remove(); resolve(); }, { once: true });
     draw();
     dialog.showModal();
     void search();
