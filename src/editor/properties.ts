@@ -153,7 +153,7 @@ function label(name: string, title: string, value: string, empty: string, apply:
 }
 
 /** The text style controls, shared by text, cards (the question) and marquees. */
-function textControls(s: TextStyle, text: (s: Partial<TextStyle>) => void, align: boolean): TemplateResult {
+function textControls(s: TextStyle, text: (s: Partial<TextStyle>) => void, align: boolean, outline: boolean): TemplateResult {
   const families = FAMILIES();
   return html`
     ${select('family', w('Font'), s.family, families.some(([v]) => v === s.family) ? families : [...families, [s.family, s.family]], v => text({ family: v }))}
@@ -163,7 +163,11 @@ function textControls(s: TextStyle, text: (s: Partial<TextStyle>) => void, align
       ${number('line-height', w('Line'), s.lineHeight, { min: 0.5, max: 4, step: 0.1 }, n => text({ lineHeight: n }))}
       ${color('color', w('Colour'), s.color, v => text({ color: v }))}
     </div>
-    ${align ? select('align', w('Align'), s.align, ALIGN(), v => text({ align: v as TextStyle['align'] })) : nothing}`;
+    ${align ? select('align', w('Align'), s.align, ALIGN(), v => text({ align: v as TextStyle['align'] })) : nothing}
+    ${outline ? html`<div class="pair">
+      ${number('outline-width', w('Outline'), s.outlineWidth ?? 0, { min: 0, max: Math.ceil(s.size / 5) }, n => text({ outlineWidth: n }))}
+      ${color('outline-color', w('Colour'), s.outlineColor ?? '#000000', v => text({ outlineColor: v }))}
+    </div>` : nothing}`;
 }
 
 const eventLabel = (e: PlayerEvent): string => (e.type === 'scanned' ? w('When a member scans') : w('With {event}', { event: eventName(e) }));
@@ -329,7 +333,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
       <label class="field stack"><span>${w('Text')}</span>
         <textarea data-field="text" rows="3" .value=${live(c.text)}
           @change=${(e: Event) => { const v = control(e).value; set(x => (x.content.kind === 'text' || x.content.kind === 'marquee' ? { ...x, content: { ...x.content, text: v } } : x)); }}></textarea></label>
-      ${textControls(c.style, text, c.kind === 'text')}
+      ${textControls(c.style, text, c.kind === 'text', true)}
       ${smallType(p, l, c.style.size)}`) : nothing}
     ${c.kind === 'image' ? section(w('Image'), html`
       ${select('fit', w('Fit'), c.fit, FIT(), v => on.commit(q => {
@@ -371,7 +375,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
           <label class="field check"><input type="checkbox" data-field="thanks-show" .checked=${live(!!ui.thanks)}
             @change=${(e: Event) => on.showThanks?.((control(e) as HTMLInputElement).checked)}><span>${w('Show it on the canvas')}</span></label>`}`)}
       ${section(w('Look'), html`
-        ${textControls(c.text, text, true)}
+        ${textControls(c.text, text, true, false)}
         ${color('choice-fill', w('Choice fill'), c.choice.fill, v => card(k => ({ ...k, choice: { ...k.choice, fill: v } })))}
         ${color('choice-color', w('Choice text'), c.choice.color, v => card(k => ({ ...k, choice: { ...k.choice, color: v } })))}
         ${number('choice-radius', w('Radius'), c.choice.radius, { min: 0 }, n => card(k => ({ ...k, choice: { ...k.choice, radius: n } })))}`, true)}` : nothing}

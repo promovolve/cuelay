@@ -429,3 +429,10 @@ test('a shape: one of the five, dashed or not', () => {
   expect(() => parseCreative(c({ kind: 'shape', shape: 'heart' }))).toThrow(/content\.shape/);
   expect(() => parseCreative(c({ kind: 'shape', shape: 'line', dashed: false }))).toThrow(/content\.dashed: must be true/);
 });
+
+test('a text outline: a width of 0 or more and a colour, both optional', () => {
+  const c = (over: object) => { const f = fixture(), l = f.layers[0]; return { ...f, layers: [{ ...l, content: { ...l.content, style: { ...(l.content as Extract<Layer['content'], { kind: 'text' }>).style, ...over } } }] }; };
+  expect(() => parseCreative(c({ outlineWidth: 3, outlineColor: '#000000' }))).not.toThrow();
+  expect(() => parseCreative(c({ outlineWidth: -1 }))).toThrow(/outlineWidth/);
+  expect(() => parseCreative(c({ outlineColor: 'url(https://t.example/p.gif)' }))).toThrow(/outlineColor/);
+});

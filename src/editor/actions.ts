@@ -346,7 +346,7 @@ export function refit(c: Creative, to: { width: number; height: number }): Layer
 function scaled(l: Layer, k: number): Layer {
   if (k === 1) return l;
   const px = (n: number) => Math.round(n * k), size = (n: number) => Math.max(1, Math.round(n * k));
-  const text = (t: TextStyle): TextStyle => ({ ...t, size: size(t.size) });
+  const text = (t: TextStyle): TextStyle => ({ ...t, size: size(t.size), ...(t.outlineWidth && { outlineWidth: size(t.outlineWidth) }) });
   const c = l.content;
   const content: Content = c.kind === 'text' || c.kind === 'marquee' ? { ...c, style: text(c.style) }
     : c.kind === 'card' ? { ...c, text: text(c.text), choice: { ...c.choice, radius: px(c.choice.radius) } }

@@ -2,7 +2,7 @@
 import '../qr/main';
 import { AUTOSAVE_RETRY_MS, mountApp, type AppDeps, type SavedTemplate } from './app';
 import type { Layer } from '../creative/creative';
-import { addAsset, addLayer, addTag, setPlacement, toggleLocked } from './actions';
+import { addAsset, addLayer, addTag, refit, setPlacement, toggleLocked } from './actions';
 import { tagClickThrough } from '../vast/tag';
 import { readZip } from '../export/zip-fixture';
 import type { Subset } from '../fonts/subset';
@@ -3205,4 +3205,21 @@ test('an arrow: added, made thick and dashed; its box grows about its middle, so
   expect(l()).toMatchObject({ content: { kind: 'shape', shape: 'arrow', dashed: true }, style: { borderWidth: 20 }, box: { height: 80, y: y - (80 - height) / 2 } });
   field('dashed').click();
   expect(l().content).toEqual({ kind: 'shape', shape: 'arrow' });
+});
+
+test('a text outline: set in the panel, kept to a fifth of the type, scaled with the frame; a question has none', () => {
+  const { store } = mount();
+  click('add-text');
+  const field = (n: string) => document.querySelector<HTMLInputElement>(`[data-field="${n}"]`)!;
+  const type = (n: string, v: string) => { field(n).value = v; field(n).dispatchEvent(new Event('change', { bubbles: true })); };
+  const style = () => (store.state.creative.layers[0].content as Extract<Layer['content'], { kind: 'text' }>).style;
+  type('size', '40');
+  type('outline-width', '9');
+  expect(style().outlineWidth).toBeUndefined();
+  type('outline-width', '4');
+  expect(style().outlineWidth).toBe(4);
+  const big = refit(store.state.creative, { width: store.state.creative.frame.width * 3, height: store.state.creative.frame.height * 3 });
+  expect(big[0].content).toMatchObject({ style: { size: 120, outlineWidth: 12 } });
+  click('add-card');
+  expect(field('outline-width')).toBeNull();
 });

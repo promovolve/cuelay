@@ -39,7 +39,8 @@ export function clearFrame(box: Rect, d: Offset, f: { width: number; height: num
   const out = (v: number) => v && Math.sign(v) * Math.ceil(Math.abs(v * t) - 1e-6);
   return { x: out(d.x), y: out(d.y) };
 }
-export type TextStyle = { family: string; size: number; weight: number; color: string; align: 'left' | 'center' | 'right'; lineHeight: number };
+/** outlineWidth: design px round every letter; absent or 0 = none. */
+export type TextStyle = { family: string; size: number; weight: number; color: string; align: 'left' | 'center' | 'right'; lineHeight: number; outlineWidth?: number; outlineColor?: string };
 /** radius: design px, or 'pill' (round ends, whatever the size). */
 export type BoxStyle = { fill?: string; radius?: number | 'pill'; borderWidth?: number; borderColor?: string; opacity?: number };
 export type Content =
@@ -152,6 +153,8 @@ function textStyle(v: unknown, p: string): void {
   colour(s.color, `${p}.color`);
   oneOf(s.align, ['left', 'center', 'right'], `${p}.align`);
   num(s.lineHeight, `${p}.lineHeight`, 'pos');
+  optional(s, 'outlineWidth', (x, q) => num(x, q, 'nonneg'), p);
+  optional(s, 'outlineColor', colour, p);
 }
 
 function content(v: unknown, p: string): Obj {

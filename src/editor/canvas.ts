@@ -9,7 +9,7 @@ import { hasPlace } from '../creative/bands';
 import { fontFile, type CuratedFont } from '../fonts/catalogue';
 import { usedFonts } from '../fonts/export-fonts';
 import type { Project } from '../project/project';
-import { pictureShape, Stage } from '../runtime/stage';
+import { outlineCss, pictureShape, Stage } from '../runtime/stage';
 import { clickUrl as qrClickUrl } from '../runtime/qr';
 import { qrFor } from '../qr/draw';
 import { layerPhase, shrinkScaleAt, windowPhase, type Phase } from '../runtime/timing';
@@ -475,7 +475,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
       ${guides.map(g => html`<div class="cuelay-guide" data-axis=${g.axis} data-at=${g.at} style="${g.axis === 'x' ? 'left' : 'top'}:${g.at}px"></div>`)}
       ${playing.length ? html`<div class="cuelay-player">${playing.map(e => html`<p>${playerNote(e)}</p>`)}</div>` : nothing}
       ${typed && words ? html`<textarea class="cuelay-text-edit" aria-label=${w('Text')} spellcheck="false" .value=${words.text}
-        style="left:${typed.box.x}px;top:${typed.box.y}px;width:${typed.box.width}px;height:${typed.box.height}px;transform-origin:0 0;transform:${turnCss(typed, p.creative.layers)};font-family:${words.style.family};font-size:${words.style.size}px;font-weight:${words.style.weight};color:${words.style.color};text-align:${words.style.align};line-height:${words.style.lineHeight}"
+        style="left:${typed.box.x}px;top:${typed.box.y}px;width:${typed.box.width}px;height:${typed.box.height}px;transform-origin:0 0;transform:${turnCss(typed, p.creative.layers)};font-family:${words.style.family};font-size:${words.style.size}px;font-weight:${words.style.weight};color:${words.style.color};text-align:${words.style.align};line-height:${words.style.lineHeight};text-shadow:${outlineCss(words.style) || 'none'}"
         @keydown=${(e: KeyboardEvent) => {
           if (e.key === 'Escape') { dropTyping = true; (e.target as HTMLElement).blur(); }
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) (e.target as HTMLElement).blur();

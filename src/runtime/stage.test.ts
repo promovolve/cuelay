@@ -739,3 +739,14 @@ test('a shape in a box: drawn once, by its own picture; its element has no fill 
   expect(['fill', 'stroke', 'stroke-width'].map(a => path.getAttribute(a))).toEqual(['#ff0000', '#ffffff', '4']);
   expect(el('b').contains(el('s'))).toBe(true);
 });
+
+test('an outline: the letters all round, in em, with room at the edge of the box; none without a width', () => {
+  const c = fixture(), at = (over: object) => ({ ...c.layers[0], content: { kind: 'text' as const, text: 'A', style: { ...textStyle, size: 40, ...over } } });
+  c.layers = [{ ...at({ outlineWidth: 4, outlineColor: '#ff0000' }), id: 'on' }, { ...at({ outlineWidth: 0, outlineColor: '#ff0000' }), id: 'off' }];
+  new Stage(c, root);
+  const style = (id: string) => el(id).querySelector<HTMLElement>('.cuelay-inner')!.style;
+  const ring = style('on').textShadow.split(',');
+  expect([ring.length, ring[0], ring[8], ring[32]]).toEqual([40, '0.1em 0em 0 #ff0000', '0em 0.1em 0 #ff0000', '0.05em 0em 0 #ff0000']);
+  expect([style('on').clipPath, style('on').overflow]).toEqual(['inset(-0.1em)', 'visible']);
+  expect([style('off').textShadow, style('off').clipPath, style('off').overflow]).toEqual(['', '', '']);
+});
