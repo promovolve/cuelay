@@ -105,6 +105,7 @@ test('the toolbar: menus for the file (Save in it), the video and the export; on
   expect([...add.querySelectorAll('button')].map(b => [b.dataset.action, b.getAttribute('aria-label'), b.textContent!.trim(), !!b.querySelector('svg')])).toEqual([
     ['add-text', 'Add text', 'Text', true], ['add-box', 'Add a box', 'Box', true], ['add-image', 'Add an image', 'Image', true],
     ['add-card', 'Add a question', 'Question', true], ['add-marquee', 'Add a marquee', 'Marquee', true], ['add-qr', 'Add a QR code', 'QR code', true],
+    ['add-line', null, 'Straight line', true], ['add-arrow', null, 'Arrow', true], ['add-oval', null, 'Oval', true], ['add-star', null, 'Star', true], ['add-bubble', null, 'Speech bubble', true],
   ]);
 });
 
@@ -3188,4 +3189,20 @@ test('askBeforeLeaving false: unsaved edits leave without the browser asking', (
   const e = new Event('beforeunload', { cancelable: true });
   window.dispatchEvent(e);
   expect(e.defaultPrevented).toBe(false);
+});
+
+test('an arrow: added, made thick and dashed; its box grows about its middle, so the head is not cut', () => {
+  const { store } = mount();
+  click('add-arrow');
+  const l = () => store.state.creative.layers.at(-1)!;
+  const { y, height } = l().box;
+  expect([l().name, l().content]).toEqual(['Arrow 1', { kind: 'shape', shape: 'arrow' }]);
+  expect(document.querySelector('[data-field="height"], [data-field="fill-on"], [data-field="pill"]')).toBeNull();
+  const field = (n: string) => document.querySelector<HTMLInputElement>(`[data-field="${n}"]`)!;
+  field('border-width').value = '20';
+  field('border-width').dispatchEvent(new Event('change', { bubbles: true }));
+  field('dashed').click();
+  expect(l()).toMatchObject({ content: { kind: 'shape', shape: 'arrow', dashed: true }, style: { borderWidth: 20 }, box: { height: 80, y: y - (80 - height) / 2 } });
+  field('dashed').click();
+  expect(l().content).toEqual({ kind: 'shape', shape: 'arrow' });
 });

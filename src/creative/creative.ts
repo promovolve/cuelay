@@ -44,6 +44,8 @@ export type TextStyle = { family: string; size: number; weight: number; color: s
 export type BoxStyle = { fill?: string; radius?: number | 'pill'; borderWidth?: number; borderColor?: string; opacity?: number };
 export type Content =
   | { kind: 'box' }
+  /** Drawn to fill the box, from left to right: its outline (a line's own line) is the style's border. */
+  | { kind: 'shape'; shape: (typeof SHAPES)[number]; dashed?: true }
   | { kind: 'text'; text: string; style: TextStyle }
   | { kind: 'image'; src: string; fit: 'contain' | 'cover' | 'fill' }
   /** Draws, at play time, the URL a click on the layer opens: its own click URL, else the ad's click-through. */
@@ -129,9 +131,12 @@ const optional = (o: Obj, k: string, check: (v: unknown, p: string) => unknown, 
 };
 
 const PINS: readonly Pin[] = ['start', 'end', 'both', 'center', 'scale'];
-const KINDS = ['box', 'text', 'image', 'card', 'marquee', 'qr'] as const;
+const KINDS = ['box', 'shape', 'text', 'image', 'card', 'marquee', 'qr'] as const;
+export const SHAPES = ['line', 'arrow', 'oval', 'star', 'bubble'] as const;
 /** What a box can hold. */
-export const BOX_KINDS = ['text', 'image', 'qr'] as const;
+export const BOX_KINDS = ['text', 'image', 'qr', 'shape'] as const;
+/** What can be seen through a squeezeback's L. */
+export const L_KINDS: readonly unknown[] = [...BOX_KINDS, 'box'];
 const EVENT_TYPES = ['shrink', 'pause', 'mute', 'extend', 'scanned'] as const;
 const CORNERS: readonly Corner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 const FALLBACKS: readonly Fallback[] = ['showAnyway', 'skip'];
@@ -160,6 +165,10 @@ function content(v: unknown, p: string): Obj {
     case 'image':
       if (!str(c.src, `${p}.src`)) fail(`${p}.src`, 'must not be empty');
       oneOf(c.fit, ['contain', 'cover', 'fill'], `${p}.fit`);
+      break;
+    case 'shape':
+      oneOf(c.shape, SHAPES, `${p}.shape`);
+      if (c.dashed !== undefined && c.dashed !== true) fail(`${p}.dashed`, 'must be true');
       break;
     case 'qr':
       colour(c.color, `${p}.color`);
@@ -212,7 +221,7 @@ function layer(v: unknown, p: string, shrinks: Map<string, BandLayout | undefine
     if (l.throughL !== true) fail(q, 'must be true');
     if (!('event' in t && shrinks.get(t.event as string))) fail(q, 'must be bound to a shrink');
     if (l.band !== undefined || l.inBand !== undefined || l.inBox !== undefined) fail(q, 'not for a band or what is in a band or a box');
-    if (!['text', 'image', 'qr', 'box'].includes(kind as string)) fail(q, 'only text, an image, a QR code or a box');
+    if (!L_KINDS.includes(kind)) fail(q, 'only text, an image, a QR code, a shape or a box');
   }
   if (l.orientation !== undefined) {
     oneOf(l.orientation, ORIENTATIONS, `${p}.orientation`);
@@ -344,7 +353,7 @@ export function parseCreative(v: unknown): Creative {
     const p = `layers[${i}].inBox`, id = str(l.inBox, p), b = parsed.find(o => o.id === id);
     const kind = (x: Record<string, unknown>) => (x.content as { kind?: unknown }).kind;
     if (!b || b === l || kind(b) !== 'box') fail(p, 'must name a box');
-    if (!(BOX_KINDS as readonly unknown[]).includes(kind(l))) fail(p, 'only text, an image or a QR code can be in a box');
+    if (!(BOX_KINDS as readonly unknown[]).includes(kind(l))) fail(p, 'only text, an image, a QR code or a shape can be in a box');
     if (l.band !== undefined || l.inBand !== undefined) fail(p, 'a layer in a band cannot be in a box');
     if (b!.band !== undefined || b!.inBand !== undefined) fail(p, 'its box must not be a band or in one');
     if (l.click !== undefined && kind(l) !== 'qr') fail(`layers[${i}].click`, 'the box takes the clicks of what is in it');

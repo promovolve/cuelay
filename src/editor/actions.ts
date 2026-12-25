@@ -13,7 +13,7 @@ import type { Snapshot } from '../vast/snapshot';
 import { parseTag, TagError, type Tag } from '../vast/tag';
 import { w } from './words';
 import { syncBoxes } from '../creative/boxes';
-import { BOX_KINDS } from '../creative/creative';
+import { BOX_KINDS, L_KINDS } from '../creative/creative';
 
 export { MIN_SIZE } from './turn';
 const DUPLICATE_OFFSET = 16;
@@ -60,16 +60,24 @@ const DEFAULTS = {
   card: { width: 280, height: 200 },
   marquee: { width: 0, height: 48 }, // as wide as the frame
   qr: { width: 200, height: 200 },
+  shape: { width: 160, height: 120 },
 };
+export type ShapeName = Extract<Content, { kind: 'shape' }>['shape'];
+/** A line or an arrow: drawn by its outline alone, and placed by its two ends. */
+export const isLine = (c: Content): boolean => c.kind === 'shape' && (c.shape === 'line' || c.shape === 'arrow');
+const shapeName = (shape: ShapeName, n: number): string => ({
+  line: w('Line {n}', { n }), arrow: w('Arrow {n}', { n }), oval: w('Oval {n}', { n }), star: w('Star {n}', { n }), bubble: w('Speech bubble {n}', { n }),
+})[shape];
 /** A new layer's name: its kind and number. */
-const layerName = (kind: Content['kind'], n: number): string => ({
+const layerName = (kind: Exclude<Content['kind'], 'shape'>, n: number): string => ({
   text: w('Text {n}', { n }), box: w('Box {n}', { n }), image: w('Image {n}', { n }), card: w('Question {n}', { n }), marquee: w('Marquee {n}', { n }), qr: w('QR code {n}', { n }),
 })[kind];
 const BODY: TextStyle = { family: 'system-ui, sans-serif', size: 18, weight: 600, color: '#111827', align: 'left', lineHeight: 1.3 };
 
-function newContent(kind: Content['kind'], src: string): Content {
+function newContent(kind: Content['kind'], src: string, shape: ShapeName): Content {
   switch (kind) {
     case 'box': return { kind };
+    case 'shape': return { kind, shape };
     case 'text': return { kind, text: w('Text'), style: { family: 'system-ui, sans-serif', size: 32, weight: 700, color: '#ffffff', align: 'center', lineHeight: 1.2 } };
     case 'image': return { kind, src, fit: 'contain' };
     case 'card': return { kind, question: w('Have you heard of this brand?'), choices: [w('Yes'), w('No')], skip: w('Skip'), text: BODY, choice: { fill: '#2563eb', color: '#ffffff', radius: 6 } };
@@ -84,11 +92,13 @@ function newContent(kind: Content['kind'], src: string): Content {
  * Shown for the whole video, but a question asks in the last 10 s (over the whole video it hides it)
  * and a marquee is a band along the bottom that crosses in the first 10 s.
  */
-export function addLayer(p: Project, kind: Content['kind'], o: { src?: string; width?: number; height?: number } = {}): { project: Project; id: string } {
+export function addLayer(p: Project, kind: Content['kind'], o: { src?: string; width?: number; height?: number; shape?: ShapeName } = {}): { project: Project; id: string } {
   const { frame, duration, layers } = p.creative;
   const n = nextNumber(layers);
   const k = Math.min(frame.width / DEFAULT_FRAME.width, frame.height / DEFAULT_FRAME.height);
-  const d = DEFAULTS[kind];
+  const content = newContent(kind, o.src ?? '', o.shape ?? 'oval');
+  const line = isLine(content);
+  const d = line ? { width: 200, height: 24 } : o.shape === 'star' ? { width: 120, height: 120 } : DEFAULTS[kind]; // a line's height is what a finger can press
   const marquee = kind === 'marquee';
   const width = Math.max(MIN_SIZE, Math.round(o.width ?? (marquee ? frame.width : d.width * k)));
   const height = Math.max(MIN_SIZE, Math.round(o.height ?? d.height * k));
@@ -118,14 +128,17 @@ export function addLayer(p: Project, kind: Content['kind'], o: { src?: string; w
     y += 16;
   }
   const layer: Layer = {
-    id: `${kind}-${n}`, name: layerName(kind, 1 + layers.filter(l => l.content.kind === kind && !l.band).length), // numbered among its kind, as the rows show
+    id: `${kind}-${n}`, name: content.kind === 'shape'
+      ? shapeName(content.shape, 1 + layers.filter(l => l.content.kind === 'shape' && l.content.shape === content.shape).length)
+      : layerName(content.kind, 1 + layers.filter(l => l.content.kind === kind && !l.band).length), // numbered among its kind, as the rows show
     box: marquee
       ? { x: 0, y: frame.height - height, width, height, h: 'both', v: 'end' }
       : { x, y, width, height, ...(kind === 'qr' ? { h: 'end', v: 'end' } : { h: 'start', v: 'start' }) }, // a QR keeps to its corner
     timing: { in: kind === 'card' ? Math.max(0, duration - 10) : 0, out: marquee ? Math.min(duration, 10) : duration },
     enter: marquee ? 'none' : 'fade', exit: marquee ? 'none' : 'fade',
-    style: { box: { fill: '#2563eb', radius: 8 }, card: { fill: '#ffffff', radius: 12 }, marquee: { fill: '#111827' }, text: {}, image: {}, qr: {} }[kind],
-    content: newContent(kind, o.src ?? ''),
+    style: { box: { fill: '#2563eb', radius: 8 }, card: { fill: '#ffffff', radius: 12 }, marquee: { fill: '#111827' }, text: {}, image: {}, qr: {},
+      shape: line ? { borderWidth: 4, borderColor: '#ffffff' } : { fill: '#2563eb' } }[kind],
+    content,
     ...(kind === 'card' && { placement: 'web' as const }), // nobody answers a question on a store screen
   };
   // Type, corners and borders as the box: drawn for DEFAULT_FRAME (the box is already sized).
@@ -580,8 +593,8 @@ export const droppedLink = (p: Project, url: string, boxId: string): string =>
 export function seeThroughL(p: Project, layerId: string, shrinkId: string): Project | { error: string } {
   const l = p.creative.layers.find(x => x.id === layerId);
   const e = p.creative.events.find(x => x.id === shrinkId);
-  if (!l || e?.type !== 'shrink' || l.band || !['text', 'image', 'qr', 'box'].includes(l.content.kind)) {
-    return { error: w('Only text, an image, a QR code or a box can be seen through the L.') };
+  if (!l || e?.type !== 'shrink' || l.band || !L_KINDS.includes(l.content.kind)) {
+    return { error: w('Only text, an image, a QR code, a shape or a box can be seen through the L.') };
   }
   return synced(updateLayer(p, layerId, x => ({ ...following(dropBand(x)), timing: { event: shrinkId }, throughL: true })));
 }

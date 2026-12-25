@@ -14,7 +14,7 @@ import { clickUrl as qrClickUrl } from '../runtime/qr';
 import { qrFor } from '../qr/draw';
 import { layerPhase, shrinkScaleAt, windowPhase, type Phase } from '../runtime/timing';
 import { videoFrac } from '../creative/bands';
-import { eventName, eventWindow, keptShape, MIN_SIZE, moveLayers, setBox, shippedCreative, shrunk, updateLayer } from './actions';
+import { eventName, eventWindow, isLine, keptShape, MIN_SIZE, moveLayers, setBox, shippedCreative, shrunk, updateLayer } from './actions';
 import type { FrameSize, Ui } from './app';
 import { tagClickThrough } from '../vast/tag';
 import { tagInView } from './tags';
@@ -22,7 +22,7 @@ import { pressSelection, toggleSelection } from './groups';
 import { slideAt, slideColor } from './slides';
 import { HANDLES, mountCrop } from './crop';
 import { snap, type Guide, type Rect } from './snap';
-import { toLocal, turnAngle, turnCss, turnedBounds, turnedResize } from './turn';
+import { lineEnd, toLocal, turnAngle, turnCss, turnedBounds, turnedResize } from './turn';
 import type { Store } from './store';
 import { w } from './words';
 
@@ -49,7 +49,7 @@ export const SHAPE_NAMES: Readonly<Record<Orientation, string>> = { get landscap
 /** A layer's kind, as the properties' title and the layers panel's badge name it. */
 export const KIND_NAMES: Readonly<Record<Layer['content']['kind'], string>> = {
   get text() { return w('text'); }, get box() { return w('box'); }, get image() { return w('image'); },
-  get card() { return w('question'); }, get marquee() { return w('marquee'); }, get qr() { return w('QR code'); },
+  get shape() { return w('shape'); }, get card() { return w('question'); }, get marquee() { return w('marquee'); }, get qr() { return w('QR code'); },
 };
 /** A layer's or event's one shape, as a glyph (the timeline's label column is narrow); its words on hover. */
 export const shapeBadge = (shape: Orientation | undefined) => (shape
@@ -466,7 +466,7 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
       ${selected.filter(l => !(l.band && 'event' in l.timing)).map(l => html`
         <div class="cuelay-outline" data-selected=${l.id} ?data-ghost=${ghosts.has(l.id)} ?data-locked=${!!p.locked?.includes(l.id)}
           style="left:${l.box.x}px;top:${l.box.y}px;width:${l.box.width}px;height:${l.box.height}px;transform-origin:0 0;transform:${turnCss(l, p.creative.layers)}">
-          ${selected.length === 1 && pressable(l) && !l.band ? [
+          ${selected.length === 1 && pressable(l) && !l.band ? isLine(l.content) ? [(['w', 'e'] as const).map(h => html`<i data-handle=${h} data-end title=${w('Drag to set the length and angle (Shift: by 15°)')}></i>`), trail(l)] : [
             TURNS.map(c => html`<i data-handle="turn" data-corner=${c} title=${w('Turn (Shift: by 15°)')} style="--cuelay-turn:${turnCursor(TURN_AT[c] + turnOf(l))}"></i>`), // under the resize handles
             html`<i data-handle="turn" data-knob title=${w('Turn (Shift: by 15°)')} style="--cuelay-turn:${turnCursor(TURN_AT.knob + turnOf(l))}"></i>`, // the one to see: above the top edge
             HANDLES.map(h => html`<i data-handle=${h}></i>`), trail(l)] : nothing}
@@ -599,6 +599,8 @@ export function mountCanvas(host: HTMLElement, o: CanvasOptions): {
         // The arrow keeps facing the way it turns: on the frame, as the pointer is captured there.
         frame.dataset.turning = '';
         frame.style.setProperty('--cuelay-turn', turnCursor((g.turnAt ?? TURN_AT.knob) + a + (layers.find(b => b.id === l.inBox)?.rotate ?? 0)));
+      } else if (isLine(l.content)) {
+        next = updateLayer(g.base, l.id, x => { const { rotate, box } = lineEnd(l, layers, k as 'w' | 'e', dx, dy, e.shiftKey), { rotate: _, ...rest } = x; return { ...rest, box, ...(rotate && { rotate }) }; });
       } else next = setBox(g.base, l.id, turnedResize(l, layers, k, dx, dy, keptShape(l, src => pictureShape(o.assetUrl(src)) ?? pictureShape(src))));
     } else {
       const moving = layers.filter(l => g.ids.includes(l.id) && !g.base.locked?.includes(l.id)); // a locked layer stays put

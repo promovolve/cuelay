@@ -1,4 +1,4 @@
-import { resized, toFrame, toLocal, turnAngle, turnCss, turnedBounds, turnedResize, wrapAngle } from './turn';
+import { lineEnd, resized, toFrame, toLocal, turnAngle, turnCss, turnedBounds, turnedResize, wrapAngle } from './turn';
 import type { Box, Layer } from '../creative/creative';
 
 const layer = (id: string, box: Partial<Box>, more: Partial<Layer> = {}): Layer => ({
@@ -69,4 +69,20 @@ test('turnAngle: round the centre on screen, Shift by 15°', () => {
   const at52 = { x: 50 + 30 * Math.cos((-90 + 52) * Math.PI / 180), y: 25 + 30 * Math.sin((-90 + 52) * Math.PI / 180) };
   expect(turnAngle(l, [l], { x: 50, y: 0 }, at52, true)).toBe(45);
   expect(turnAngle({ ...l, rotate: 170 }, [l], { x: 50, y: 0 }, { x: 80, y: 25 }, false)).toBeCloseTo(-100, 9);
+});
+
+test('lineEnd: the end goes to the pointer, the other stays; near level it settles, and in a turned box it holds too', () => {
+  const l = layer('a', { x: 100, y: 88, width: 100, height: 24 }); // from (100,100) to (200,100)
+  const ends = (x: Layer, all: Layer[] = [x]) => [[x.box.x, x.box.y + x.box.height / 2], [x.box.x + x.box.width, x.box.y + x.box.height / 2]].map(([px, py]) => toFrame(x, all, { x: px, y: py }));
+  const close = (a: { x: number; y: number }, x: number, y: number) => { expect(Math.hypot(a.x - x, a.y - y)).toBeLessThan(1.5); };
+  let [w, e] = ends({ ...l, ...lineEnd(l, [l], 'e', -20, 60, false) });
+  close(w, 100, 100); close(e, 180, 160);
+  [w, e] = ends({ ...l, ...lineEnd(l, [l], 'w', 30, -70, false) });
+  close(w, 130, 30); close(e, 200, 100);
+  expect(lineEnd(l, [l], 'e', 50, 2, false)).toEqual({ box: { ...l.box, width: 150 }, rotate: undefined });
+  expect(lineEnd(l, [l], 'e', 0, 20, true).rotate).toBe(15);
+  const b = layer('b', { width: 300, height: 300 }, { rotate: 30 }), t = { ...l, inBox: 'b' };
+  const was = ends(t, [b, t]), now = { ...t, ...lineEnd(t, [b, t], 'e', 40, 50, false) };
+  [w, e] = ends(now, [b, now]);
+  close(w, was[0].x, was[0].y); close(e, was[1].x + 40, was[1].y + 50);
 });

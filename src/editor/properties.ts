@@ -3,13 +3,13 @@
 import { html, nothing, type TemplateResult } from 'lit-html';
 import { keyed } from 'lit-html/directives/keyed.js';
 import { live } from 'lit-html/directives/live.js';
-import { PRESETS, type Box, type BoxStyle, type Content, type Corner, type Fallback, type Layer, type Placement, type Pin, type PlayerEvent, type TextStyle } from '../creative/creative';
+import { L_KINDS, PRESETS, type Box, type BoxStyle, type Content, type Corner, type Fallback, type Layer, type Placement, type Pin, type PlayerEvent, type TextStyle } from '../creative/creative';
 import { CURATED } from '../fonts/catalogue';
 import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
 import { bandsOf } from '../creative/bands';
 import { wrapAngle } from './turn';
-import { addScanMessage, bindLayer, boxesFor, droppedLink, keptShape, packed, putInBox, deleteEvent, deleteLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, startsScan, updateEvent, updateLayer, withScheme, seeThroughL } from './actions';
+import { addScanMessage, bindLayer, boxesFor, droppedLink, isLine, keptShape, packed, putInBox, deleteEvent, deleteLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, startsScan, updateEvent, updateLayer, withScheme, seeThroughL } from './actions';
 import { follows, whereOf } from '../creative/orientation';
 import { KIND_NAMES, PLACE_NAMES, SHAPE_NAMES } from './canvas';
 import type { Ui } from './app';
@@ -184,7 +184,7 @@ function memberScan(p: Project, l: Layer, on: PanelEvents): TemplateResult {
     words?.select();
   };
   // What can be picked: not in a box (its box brings it), nor the QR code's own box, which would hide the code.
-  const pickable = layers.filter(x => ['text', 'image', 'box'].includes(x.content.kind) && !x.band && !x.inBand && !x.inBox && x.id !== l.inBox && !replies.includes(x));
+  const pickable = layers.filter(x => ['text', 'image', 'box', 'shape'].includes(x.content.kind) && !x.band && !x.inBand && !x.inBox && x.id !== l.inBox && !replies.includes(x));
   return section(w('Message after a scan'), html`
     ${whereOf(p.creative, l).placement === 'web' ? html`<p class="props-hint">${w('Member scans come from screens; this QR code is Web only, so no scan reaches it.')}</p>` : nothing}
     ${!mine || !replies.length ? html`<p class="props-hint">${w('Shows on the screen for a few seconds when a member scans this code.')}</p>` : html`
@@ -275,6 +275,11 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
       : b.width !== undefined ? { ...b, height: b.width / shape } : b.height !== undefined ? { ...b, width: b.height * shape } : b);
   });
   const style = (s: Partial<BoxStyle>): void => set(x => ({ ...x, style: { ...x.style, ...s } }));
+  /** A line's box grows with it, about its middle, so a thick one (an arrow's head: four times as wide) is not cut. */
+  const thick = (n: number): void => set(x => {
+    const height = Math.max(x.box.height, Math.ceil(n * 4));
+    return { ...x, style: { ...x.style, borderWidth: n }, box: { ...x.box, height, y: Math.round(x.box.y - (height - x.box.height) / 2) } };
+  });
   /** The layer's text style: a card keeps it under `text`, text and marquee under `style`. */
   const text = (s: Partial<TextStyle>): void => set(x => {
     const k = x.content;
@@ -297,10 +302,29 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
     set(x => ({ ...x, click: url ? { url } : {} }));
   };
 
-  // The layer's own content (text, question, image, QR) comes first: the most common edit; then where and when;
+  const look = section(c.kind === 'shape' ? w('Shape') : w('Box'), html`
+      ${isLine(c) ? nothing : html`      <label class="field check"><input type="checkbox" data-field="fill-on" .checked=${live(s.fill !== undefined)}
+        @change=${(e: Event) => {
+          if ((control(e) as HTMLInputElement).checked) style({ fill: DEFAULT_FILL });
+          else set(x => { const { fill: _, ...rest } = x.style; return { ...x, style: rest }; });
+        }}><span>${w('Fill')}</span></label>
+      ${s.fill === undefined ? nothing : color('fill', w('Fill colour'), s.fill, v => style({ fill: v }))}`}
+      ${c.kind === 'shape' ? nothing : html`<label class="field check"><input type="checkbox" data-field="pill" .checked=${live(s.radius === 'pill')}
+        @change=${(e: Event) => style({ radius: (control(e) as HTMLInputElement).checked ? 'pill' : 0 })}><span>${w('Pill')}</span></label>
+      ${s.radius === 'pill' ? nothing : number('radius', w('Radius'), s.radius ?? 0, { min: 0 }, n => style({ radius: n }))}`}
+      ${number('opacity', w('Opacity %'), Math.round((s.opacity ?? 1) * 100), { min: 0, max: 100 }, n => style({ opacity: n / 100 }))}
+      <div class="pair">
+        ${isLine(c) ? number('border-width', w('Thickness'), s.borderWidth ?? 0, { min: 1 }, thick) : number('border-width', w('Border'), s.borderWidth ?? 0, { min: 0 }, n => style({ borderWidth: n }))}
+        ${color('border-color', w('Colour'), s.borderColor ?? '#ffffff', v => style({ borderColor: v }))}
+      </div>
+      ${c.kind === 'shape' ? html`<label class="field check"><input type="checkbox" data-field="dashed" .checked=${live(!!c.dashed)}
+        @change=${(e: Event) => { const dashed = (control(e) as HTMLInputElement).checked; set(x => (x.content.kind === 'shape' ? { ...x, content: { kind: 'shape', shape: x.content.shape, ...(dashed && { dashed }) } } : x)); }}><span>${w('Dashed')}</span></label>` : nothing}`, c.kind !== 'box' && c.kind !== 'shape');
+
+  // The layer's own content (text, question, image, QR, a shape's look) comes first: the most common edit; then where and when;
   // the ad's own settings last, folded: they are the ad's, whichever layer is selected.
   return html`
     <h2 class="props-title"><span>${l.name}</span><small>${KIND_NAMES[c.kind]}</small></h2>
+    ${c.kind === 'shape' ? look : nothing}
     ${c.kind === 'text' || c.kind === 'marquee' ? section(c.kind === 'text' ? w('Text') : w('Marquee'), html`
       <label class="field stack"><span>${w('Text')}</span>
         <textarea data-field="text" rows="3" .value=${live(c.text)}
@@ -368,7 +392,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         ${number('x', 'X', l.box.x, {}, n => box({ x: n }))}
         ${number('y', 'Y', l.box.y, {}, n => box({ y: n }))}
         ${number('width', w('W'), l.box.width, {}, n => box({ width: n }))}
-        ${number('height', w('H'), l.box.height, {}, n => box({ height: n }))}
+        ${isLine(c) ? nothing : number('height', w('H'), l.box.height, {}, n => box({ height: n }))}
       </div>
       ${number('rotate', w('Rotation °'), l.rotate ?? 0, {}, n => set(x => {
         const r = wrapAngle(n), { rotate: _, ...rest } = x;
@@ -383,7 +407,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
           // A QR code is never offered its own scan: it would never show to be scanned.
           ...p.creative.events.filter(e => !startsScan(p.creative, l, e.id)).flatMap(e => [[e.id, eventLabel(e)] as const,
           // Seen only through the squeezeback's L: fixed on the frame, uncovered as the video shrinks.
-          ...(e.type === 'shrink' && !l.band && ['text', 'image', 'qr', 'box'].includes(c.kind) ? [[`through:${e.id}`, w('Through the L ({event})', { event: eventName(e) })] as const] : []),
+          ...(e.type === 'shrink' && !l.band && L_KINDS.includes(c.kind) ? [[`through:${e.id}`, w('Through the L ({event})', { event: eventName(e) })] as const] : []),
           // Not offered: an L is one colour, placed on freely with its shrink. A layer an older ad put in a band
           // is offered only that band, so the select shows where it is.
           ...(l.band ? [] : bandsOf(p.creative, e.id).filter(b => b.id === l.inBand).map(b => [`band:${b.id}`, w('In {band}', { band: b.name })] as const))])],
@@ -421,21 +445,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
       ${select('enter', w('Enter'), l.enter, SAME(), v => set(x => ({ ...x, enter: v as Layer['enter'] })))}
       ${select('exit', w('Exit'), l.exit, SAME(), v => set(x => ({ ...x, exit: v as Layer['exit'] })))}
       ${number('transition', w('Takes (s)'), l.transition ?? 0.3, { min: 0.1, max: 3, step: 0.1 }, n => set(x => ({ ...x, transition: n })))}`, true)}
-    ${section(w('Box'), html`
-      <label class="field check"><input type="checkbox" data-field="fill-on" .checked=${live(s.fill !== undefined)}
-        @change=${(e: Event) => {
-          if ((control(e) as HTMLInputElement).checked) style({ fill: DEFAULT_FILL });
-          else set(x => { const { fill: _, ...rest } = x.style; return { ...x, style: rest }; });
-        }}><span>${w('Fill')}</span></label>
-      ${s.fill === undefined ? nothing : color('fill', w('Fill colour'), s.fill, v => style({ fill: v }))}
-      <label class="field check"><input type="checkbox" data-field="pill" .checked=${live(s.radius === 'pill')}
-        @change=${(e: Event) => style({ radius: (control(e) as HTMLInputElement).checked ? 'pill' : 0 })}><span>${w('Pill')}</span></label>
-      ${s.radius === 'pill' ? nothing : number('radius', w('Radius'), s.radius ?? 0, { min: 0 }, n => style({ radius: n }))}
-      ${number('opacity', w('Opacity %'), Math.round((s.opacity ?? 1) * 100), { min: 0, max: 100 }, n => style({ opacity: n / 100 }))}
-      <div class="pair">
-        ${number('border-width', w('Border'), s.borderWidth ?? 0, { min: 0 }, n => style({ borderWidth: n }))}
-        ${color('border-color', w('Colour'), s.borderColor ?? '#ffffff', v => style({ borderColor: v }))}
-      </div>`, c.kind !== 'box')}
+    ${c.kind === 'shape' ? nothing : look}
     ${c.kind === 'card' || c.kind === 'qr' || inBox ? nothing : section(w('Click'), html`
       ${html`<label class="field check"><input type="checkbox" data-field="click" .checked=${live(l.click !== undefined)}
         @change=${(e: Event) => {

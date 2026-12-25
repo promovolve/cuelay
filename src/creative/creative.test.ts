@@ -370,8 +370,8 @@ describe('inBox', () => {
     ['no such layer', card({ inBox: 'nope' }), /^layers\[1\]\.inBox: must name a box/],
     ['not a box', (() => { const c = card(); c.layers[0] = { ...c.layers[0], content: fixture().layers[0].content }; return c; })(), /^layers\[1\]\.inBox: must name a box/],
     ['itself', card({ inBox: 't' }), /^layers\[1\]\.inBox: must name a box/],
-    ['a box', card({ content: { kind: 'box' } }), /inBox: only text, an image or a QR code can be in a box/],
-    ['a marquee', card({ content: { kind: 'marquee', text: 'x', style: (fixture().layers[0].content as Extract<Layer['content'], { kind: 'text' }>).style } }), /inBox: only text, an image or a QR code can be in a box/],
+    ['a box', card({ content: { kind: 'box' } }), /inBox: only text, an image, a QR code or a shape can be in a box/],
+    ['a marquee', card({ content: { kind: 'marquee', text: 'x', style: (fixture().layers[0].content as Extract<Layer['content'], { kind: 'text' }>).style } }), /inBox: only text, an image, a QR code or a shape can be in a box/],
     ['in a band too', card({ inBand: 'b' }), /^layers\[1\]\.in(Band|Box): /],
     ['its own orientation', card({ orientation: 'portrait' }), /orientation: follows its box/],
     ['its own placement', card({ placement: 'web' }), /placement: follows its box/],
@@ -421,4 +421,11 @@ describe('throughL', () => {
   ])('refused: %s', (_, c) => {
     expect(() => parseCreative(c as Creative)).toThrow(/throughL|inBand|inBox/);
   });
+});
+
+test('a shape: one of the five, dashed or not, free or in a box', () => {
+  const c = (content: object) => ({ ...fixture(), events: [], layers: [{ ...fixture().layers[0], timing: { in: 0, out: 1 }, content }] });
+  expect(() => parseCreative(c({ kind: 'shape', shape: 'star', dashed: true }))).not.toThrow();
+  expect(() => parseCreative(c({ kind: 'shape', shape: 'heart' }))).toThrow(/content\.shape/);
+  expect(() => parseCreative(c({ kind: 'shape', shape: 'line', dashed: false }))).toThrow(/content\.dashed: must be true/);
 });

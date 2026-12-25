@@ -1,9 +1,10 @@
 // The one renderer, shared by the overlay and (plan 4) the editor canvas. Knows nothing about SIMID.
 // Every creative string goes through textContent or a style property; nothing is parsed as HTML.
-import { FROM, offFrame, TO, type BandLayout, type BandPiece, type Creative, type Layer, type Pin, type TextStyle } from '../creative/creative';
+import { FROM, offFrame, TO, type BandLayout, type BandPiece, type BoxStyle, type Creative, type Layer, type Pin, type TextStyle } from '../creative/creative';
 import { bandRect, videoFrac } from '../creative/bands';
 import { boxCss, u } from './layout';
 import { clickUrl, renderQrLayer } from './qr';
+import { shapeSvg } from './shape';
 import { layerPhase, type Phase, type Shrink } from './timing';
 
 const POSES: Record<string, [enter: string, exit: string]> = {
@@ -282,7 +283,8 @@ export class Stage {
 
     const inner = outer.appendChild(document.createElement('div'));
     inner.className = 'cuelay-inner';
-    const s = layer.style;
+    // A shape draws its own fill and outline: its box has none.
+    const s = layer.content.kind === 'shape' ? { opacity: layer.style.opacity } as BoxStyle : layer.style;
     // A band's box style goes on the outer, so the whole band is filled while it grows.
     const boxEl = band ? outer : inner;
     // Holding layers (a box, or a band), its opacity is its fill's only, drawn under them: what is in it stays solid.
@@ -344,6 +346,9 @@ export class Stage {
         }
         break;
       }
+      case 'shape':
+        inner.appendChild(shapeSvg(c, layer.style, layer.box));
+        break;
       case 'qr': {
         const problem = renderQrLayer(inner, clickUrl(layer, this.opts.clickThrough, this.opts), c.color, c.background, layer.name);
         if (problem) this.handlers.log?.(`qr ${layer.id} not drawn: ${problem}`);

@@ -17,11 +17,11 @@ import type { Content, Creative, Layer, Placement, PlayerEvent } from '../creati
 import { FetchError, snapshot as takeSnapshot, type Snapshot } from '../vast/snapshot';
 import { tagAdParameters } from '../vast/write';
 import { adParameters } from '../project/ad';
-import { addAsset, addEvent, addLayer, addSqueezeback, addTag, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventName, moveLayers, refit, setBaseUrl, setBox, setImage, setMemberScan, setReference, shippedCreative, updateLayer, updateTag } from './actions';
+import { addAsset, addEvent, addLayer, addSqueezeback, addTag, bindLayer, deleteEvent, deleteLayers, duplicateLayers, eventName, moveLayers, refit, setBaseUrl, setBox, setImage, setMemberScan, setReference, shippedCreative, updateLayer, updateTag, type ShapeName } from './actions';
 import { FRAME_SIZES, MOD, mountCanvas, shownCreative } from './canvas';
 import { cutImage as cutPixels, toPixels } from './crop';
 import type { Rect } from './snap';
-import { BOX, FULL_SCREEN, IMAGE, MARQUEE, QR, PLAY, QUESTION, RESTART, STOP, TEXT } from './icons';
+import { BOX, FULL_SCREEN, IMAGE, MARQUEE, QR, PLAY, QUESTION, RESTART, SHAPE_ICONS, STOP, TEXT } from './icons';
 import { mountDrop } from './drop';
 import * as files from './files';
 import { groupLayers, panelOf, pressSelection, ungroup } from './groups';
@@ -637,8 +637,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     if (r.baseUrl === store.state.baseUrl) draw(); else store.commit(() => r);
   }
 
-  function add(kind: Exclude<Content['kind'], 'image'>): void {
-    const made = addLayer(store.state, kind);
+  function add(kind: Exclude<Content['kind'], 'image'>, shape?: ShapeName): void {
+    const made = addLayer(store.state, kind, { shape });
     store.commit(() => onSlide(made.project, made.id));
     // A question is web-only and starts near the end: shown where and when it plays, not as an empty outline
     const t = store.state.creative.layers.find(l => l.id === made.id)?.timing;
@@ -1189,6 +1189,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
               <button data-action="add-card" aria-label=${w('Add a question')} title=${w('Add a question: a brand-lift card the viewer answers')} @click=${() => add('card')}>${QUESTION}<span>${w('Question')}</span></button>
               <button data-action="add-marquee" aria-label=${w('Add a marquee')} title=${w('Add a marquee: text that scrolls across')} @click=${() => add('marquee')}>${MARQUEE}<span>${w('Marquee')}</span></button>
               <button data-action="add-qr" aria-label=${w('Add a QR code')} title=${w('Add a QR code: scanning it opens the click-through')} @click=${() => add('qr')}>${QR}<span>${w('QR code')}</span></button>
+              ${([['line', w('Straight line')], ['arrow', w('Arrow')], ['oval', w('Oval')], ['star', w('Star')], ['bubble', w('Speech bubble')]] as [ShapeName, string][]).map(([v, label]) => html`
+                <button data-action="add-${v}" @click=${() => add('shape', v)}>${SHAPE_ICONS[v]}<span>${label}</span></button>`)}
             </div>
             <button data-action="group" ?disabled=${ui.selection.length < 2} title=${w('Shift-click two or more layers, then group them')} @click=${groupSelection}><span>${w('Group')}</span><kbd>${MOD}G</kbd></button>
             <button data-action="ungroup" ?disabled=${!touchedGroups().length} @click=${ungroupSelection}><span>${w('Ungroup')}</span><kbd>⇧${MOD}G</kbd></button>`)}

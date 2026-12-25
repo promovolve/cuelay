@@ -201,7 +201,7 @@ Every word reaches the page through `textContent` or a style property; nothing i
 
 ## Extending Cuelay
 
-Most extensions are data first: describe the new thing in the creative JSON, teach the parser to accept it, teach the Stage or the event track to play it, then give the editor a way to make it. The lists below are every file the latest additions touched (the marquee layer, the extend event). `npm run typecheck` flags switches with no default case; the ones with a default it can't flag, so go through the whole list.
+Most extensions are data first: describe the new thing in the creative JSON, teach the parser to accept it, teach the Stage or the event track to play it, then give the editor a way to make it. The lists below are every file the latest additions touched (the marquee and shape layers, the extend event). `npm run typecheck` flags switches with no default case; the ones with a default it can't flag, so go through the whole list.
 
 ### Add a layer kind
 

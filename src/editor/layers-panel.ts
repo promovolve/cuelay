@@ -2,7 +2,7 @@
 // template of the project and the Ui; every change goes out through PanelEvents. Names are bound as
 // values and text, never as HTML.
 import { html, nothing, type TemplateResult } from 'lit-html';
-import { BOX, EYE, EYE_OFF, IMAGE, LOCK, MARQUEE, QR, QUESTION, TEXT } from './icons';
+import { BOX, EYE, EYE_OFF, IMAGE, LOCK, MARQUEE, QR, QUESTION, SHAPE_ICONS, TEXT } from './icons';
 import { meets, whereOf } from '../creative/orientation';
 import { KIND_NAMES, placeBadge, shapeBadge, viewer as viewing } from './canvas';
 import type { Layer } from '../creative/creative';
@@ -44,7 +44,7 @@ export type PanelEvents = {
 };
 
 /** A layer's kind, drawn as the Add menu draws it. */
-const KIND: Record<Layer['content']['kind'], TemplateResult> = { text: TEXT, box: BOX, image: IMAGE, card: QUESTION, marquee: MARQUEE, qr: QR };
+const KIND: Record<Exclude<Layer['content']['kind'], 'shape'>, TemplateResult> = { text: TEXT, box: BOX, image: IMAGE, card: QUESTION, marquee: MARQUEE, qr: QR };
 
 // Row drag, after Promovolve's wireRowDrag. One drag at a time, so the source lives here from dragstart
 // to dragend, and an aborted drag leaves nothing behind.
@@ -71,7 +71,7 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
   // Top first; what is in a box is listed right under it, its own top first.
   const layers = [...p.creative.layers].reverse().flatMap(l => (l.inBox ? [] : [l, ...contentsOf(p.creative.layers, l.id).reverse()]));
   const viewer = viewing(ui); // a frame size or place showing one viewer's ad greys what is for the other
-  if (!layers.length) return html`<p class="empty">${w('No layers yet. Add text, a QR code, a question, a box, an image or a marquee from Layers.')}</p>`;
+  if (!layers.length) return html`<p class="empty">${w('No layers yet. Add text, a QR code, a question, a box, an image, a marquee or a shape from Layers.')}</p>`;
 
   const select = (e: MouseEvent | KeyboardEvent, ids: string[]): void =>
     on.select(e.shiftKey ? toggleSelection(ui.selection, ids) : ids);
@@ -157,7 +157,7 @@ export function layersPanel(p: Project, ui: Ui, on: PanelEvents): TemplateResult
     /** What delete, hide and lock act on: every panel, the corner a layout leaves out too. */
     const every = shrink ? p.creative.layers.filter(x => panelOf(x) === shrink.id).map(x => x.id) : ids;
     const name = shrink ? w('{event} bands', { event: eventName(shrink) }) : l.name;
-    const r = row(ids, name, w('Layer name'), html`<span class="row-kind" title=${KIND_NAMES[l.content.kind]}>${KIND[l.content.kind]}</span>`,
+    const r = row(ids, name, w('Layer name'), html`<span class="row-kind" title=${KIND_NAMES[l.content.kind]}>${l.content.kind === 'shape' ? SHAPE_ICONS[l.content.shape] : KIND[l.content.kind]}</span>`,
       // No duplicate or delete on the row: they took the name's room on the row being acted on. ⌘D, Delete and the
       // panel's 削除 do both.
       name => on.commit(q => updateLayer(q, l.id, x => ({ ...x, name }))), html``,

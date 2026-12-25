@@ -108,6 +108,23 @@ export function turnedResize(l: Layer, layers: readonly Layer[], handle: string,
   return { x: nb.x + s.x, y: nb.y + s.y, width: nb.width, height: nb.height };
 }
 
+/**
+ * A line or arrow with its `end` ('w' or 'e') moved by a screen delta: the other end stays, and its length and turn follow.
+ * It settles on level, upright or 45° when within 2° of it; `snap`: to 15°.
+ */
+export function lineEnd(l: Layer, layers: readonly Layer[], end: 'w' | 'e', dx: number, dy: number, snap: boolean): Pick<Layer, 'box' | 'rotate'> {
+  const b = l.box, h = holderOf(l, layers), y = b.y + b.height / 2;
+  const [still, moved] = (end === 'e' ? [b.x, b.x + b.width] : [b.x + b.width, b.x]).map(x => toFrame(l, layers, { x, y }));
+  const vx = moved.x + dx - still.x, vy = moved.y + dy - still.y;
+  const to = (Math.atan2(vy, vx) * 180) / Math.PI, step = snap ? 15 : 45, near = Math.round(to / step) * step;
+  const a = snap || Math.abs(to - near) < 2 ? near : to;
+  const width = Math.max(MIN_SIZE, Math.round(Math.hypot(vx, vy)));
+  const mid = turn({ x: still.x + width / 2, y: still.y }, still, a);
+  const c = h ? turn(mid, centre(h.box), -(h.rotate ?? 0)) : mid;
+  const rotate = Math.round(wrapAngle(a - (end === 'w' ? 180 : 0) - holderTurn(l, layers)) * 10) / 10;
+  return { box: { ...b, width, x: Math.round(c.x - width / 2), y: Math.round(c.y - b.height / 2) }, rotate: rotate || undefined };
+}
+
 /** `l`'s turn after the pointer went from `from` to `to` round its centre on screen; `snap`: to 15°. */
 export function turnAngle(l: Layer, layers: readonly Layer[], from: Point, to: Point, snap: boolean): number {
   const c = toFrame(l, layers, centre(l.box));
