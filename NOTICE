@@ -8,6 +8,9 @@ It includes third-party software and fonts under their own licences:
 - QR Code generator library (TypeScript), Copyright (c) Project Nayuki, MIT License
   (src/qr/qrcodegen.ts; its notice is kept in every exported overlay that draws a QR code)
 - lit-html, BSD-3-Clause (the editor)
+- onnxruntime-web, Copyright (c) Microsoft Corporation, MIT License (runs the model below)
+- U-2-Net's u2netp model by Xuebin Qin et al., Apache License 2.0, as converted by rembg, MIT License
+  (src/editor/cutout/u2netp.onnx: removing an image's background)
 - harfbuzzjs, MIT License (font subsetting in the editor)
 - The curated fonts in src/fonts/files/, SIL Open Font License 1.1 (each licence next to its font,
   and next to every subset an export writes)

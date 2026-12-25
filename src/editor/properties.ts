@@ -313,7 +313,8 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         const s = v === 'contain' ? on.shapeOf?.(c.src) : undefined;
         return s ? packed(r, l.id, s) : r; // contained: packed to the picture
       }))}
-      <button data-action="replace-image" @click=${() => on.replaceImage?.(l.id)}>${w('Replace image')}</button>`) : nothing}
+      <button data-action="replace-image" @click=${() => on.replaceImage?.(l.id)}>${w('Replace image')}</button>
+      ${on.removeBackground && !/\.svg$/i.test(c.src) ? html`<button data-action="remove-background" @click=${() => on.removeBackground!(l.id)}>${w('Remove background')}</button>` : nothing}`) : nothing}
     ${c.kind === 'card' ? html`
       ${section(w('Question'), html`
         <label class="field stack"><span>${w('Question')}</span>

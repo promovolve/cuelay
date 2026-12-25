@@ -98,6 +98,8 @@ export type AppDeps = {
   chooseFile?: (kind: 'video' | 'image') => Promise<Chosen | null>;
   /** With `chooseFile`: stores an image or video dropped on the canvas (in the host's library) and returns it as if chosen. */
   takeFile?: (file: File, kind: 'video' | 'image') => Promise<Chosen>;
+  /** Cuts the subject out of an image's bytes and hands the file to `store` (default: ./cutout, in the browser). Settles when its dialog closes. */
+  cutOut?: (bytes: Uint8Array, store: (file: File) => Promise<void>) => Promise<void>;
   /** `false` hides the Ad panel's Answer link, for a host that sets it on each booking. Default `true`. */
   answers?: boolean;
   /** `false` hides the Ad panel's QR URL and Click URL, for a host whose players get no AdParameters from it. Default `true`. */
@@ -163,6 +165,10 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   const imageSize = deps.imageSize ?? files.imageSize;
   const cutImage = deps.cutImage ?? cutPixels;
   const snapshot = deps.snapshot ?? takeSnapshot;
+  const cutOut = deps.cutOut ?? (async (bytes: Uint8Array, store: (file: File) => Promise<void>) => {
+    const [{ openCutout }, image] = await Promise.all([import('./cutout/dialog'), createImageBitmap(new Blob([bytes as BlobPart]))]);
+    try { await openCutout({ image, store }); } finally { image.close(); }
+  });
   const loadFont = deps.loadFont ?? fetchBytes;
   const known = deps.known ?? knownFiles();
   /** HarfBuzz, loaded on the first export that needs it and kept. A failed load is forgotten, so the next export tries again. */
@@ -826,6 +832,26 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     notify(image.notice);
   }
 
+  /** An image layer's picture, cut out, takes its place: the layer keeps its box, and the first picture stays where it was stored. */
+  async function removeBackground(id: string): Promise<void> {
+    const l = store.state.creative.layers.find(x => x.id === id);
+    if (l?.content.kind !== 'image') return;
+    const { src } = l.content;
+    // The layer may be gone, or show another picture, by the time the cut-out is stored: then nothing changes.
+    const there = (): boolean => store.state.creative.layers.some(x => x.id === id && x.content.kind === 'image' && x.content.src === src);
+    await cutOut(store.state.assets[src] ?? await fetchBytes(src), async made => {
+      const file = new File([made], `${l.name.slice(0, 60)}-${made.name}`, { type: made.type });
+      if (deps.takeFile) {
+        const c = await deps.takeFile(file, 'image');
+        usable(c, false);
+        if (there()) store.commit(p => setImage(p, id, c.url));
+        return;
+      }
+      const image = await imageFrom(file);
+      if (there()) store.commit(p => setImage(addAsset(p, image.path, image.bytes), id, image.path));
+    });
+  }
+
   /** Picking the same video again (a local one, after opening the project) is not a change. */
   function refer(r: ReferenceVideo): void {
     const now = store.state.reference;
@@ -984,6 +1010,8 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
     commit: f => store.commit(f),
     amend: f => store.replace(f),
     replaceImage: id => run(() => replaceImage(id))(),
+    // not where the host picks the images but can't store one
+    ...(!deps.chooseFile || deps.takeFile ? { removeBackground: (id: string) => run(() => removeBackground(id))() } : {}),
     shapeOf: src => pictureShape(assetUrl(src)) ?? pictureShape(src),
     refuse: message => setUi({ error: message }),
     showThanks: thanks => setUi({ thanks }),

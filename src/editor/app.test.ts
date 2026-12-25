@@ -2,7 +2,7 @@
 import '../qr/main';
 import { AUTOSAVE_RETRY_MS, mountApp, type AppDeps, type SavedTemplate } from './app';
 import type { Layer } from '../creative/creative';
-import { addLayer, addTag, setPlacement, toggleLocked } from './actions';
+import { addAsset, addLayer, addTag, setPlacement, toggleLocked } from './actions';
 import { tagClickThrough } from '../vast/tag';
 import { readZip } from '../export/zip-fixture';
 import type { Subset } from '../fonts/subset';
@@ -2202,6 +2202,50 @@ describe('tags', () => {
         await vi.waitFor(() => expect(layers().length).toBe(1));
         expect(layers()[0].content).toMatchObject({ kind: 'image', src: image.url });
         expect(app.store.state.assets).toEqual({});
+      });
+
+      describe('Remove background', () => {
+        const made = () => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7])], 'cutout.png', { type: 'image/png' });
+        const cutOut = vi.fn(async (_: Uint8Array, store: (f: File) => Promise<void>) => store(made()));
+        const pick = async () => {
+          $('[data-layer]').click();
+          await vi.waitFor(() => expect(root.querySelector('[data-action="replace-image"]')).not.toBeNull());
+        };
+        test('the cut-out takes the picture\'s place, in one undo step', async () => {
+          mount({ cutOut, imageSize: async () => ({ width: 90, height: 60 }) });
+          app.store.commit(p => { const q = addAsset(p, 'assets/a.png', new Uint8Array([1, 2])); return addLayer(q, 'image', { src: 'assets/a.png' }).project; });
+          const before = app.store.state, box = layers()[0].box;
+          await pick();
+          click('remove-background');
+          await vi.waitFor(() => expect(app.store.state).not.toBe(before));
+          const { src } = layers()[0].content as { src: string };
+          expect(cutOut.mock.lastCall![0]).toEqual(new Uint8Array([1, 2]));
+          expect([src === 'assets/a.png', app.store.state.assets[src]?.at(-1), layers()[0].box]).toEqual([false, 7, box]);
+          click('undo');
+          expect(app.store.state).toBe(before);
+        });
+        test('a host stores it like a dropped image, and the layer shows its url', async () => {
+          vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([3]))));
+          const takeFile = vi.fn(async (_: File) => ({ url: 'https://cdn.example/cut.png', name: 'cut.png', width: 90, height: 60 }));
+          mount({ chooseFile: async () => image, takeFile, cutOut });
+          app.store.commit(p => addLayer(p, 'image', { src: image.url }).project);
+          await pick();
+          click('remove-background');
+          await vi.waitFor(() => expect((layers()[0].content as { src: string }).src).toBe('https://cdn.example/cut.png'));
+          expect(takeFile.mock.lastCall![0].name).toBe('Image 1-cutout.png');
+          vi.unstubAllGlobals();
+        });
+        test('not offered for an SVG, or where the host can\'t store the result', async () => {
+          mount({ cutOut });
+          app.store.commit(p => addLayer(p, 'image', { src: 'assets/logo.svg' }).project);
+          await pick();
+          expect(root.querySelector('[data-action="remove-background"]')).toBeNull();
+          app.destroy(); root.remove();
+          mount({ chooseFile: async () => image, cutOut });
+          app.store.commit(p => addLayer(p, 'image', { src: image.url }).project);
+          await pick();
+          expect(root.querySelector('[data-action="remove-background"]')).toBeNull();
+        });
       });
 
       test('an image chosen for a layer deleted meanwhile changes nothing', async () => {
