@@ -80,12 +80,14 @@ const pct = (f: number): number => Math.round(f * 1e6) / 1e4;
 /** The pin of what is in a box, from its box's: only a box that stretches stretches what is in it. */
 const stretch = (p: Pin): Pin => (p === 'scale' || p === 'both' ? p : 'start');
 
+/** An outline's width in em, at most a fifth of the type (which may have been made smaller since): wider, letters run together. */
+const outlineEm = (s: TextStyle): number => Math.min(0.2, (s.outlineWidth ?? 0) / s.size);
 /**
  * An outline as a text-shadow: the letters again all round (and half way, so no gap opens beside a thin stroke), under
  * themselves. Not text-stroke: Chrome spikes its corners, and before 123 draws it over the letters. In em: it scales with the type.
  */
 export const outlineCss = (s: TextStyle): string => {
-  const r = (s.outlineWidth ?? 0) / s.size;
+  const r = outlineEm(s);
   const ring = (n: number, r: number) => Array.from({ length: n }, (_, i) => [Math.cos, Math.sin].map(f => `${+(f((i * 2 * Math.PI) / n) * r).toFixed(4)}em`).join(' ') + ` 0 ${s.outlineColor ?? '#000000'}`);
   return r ? [...ring(32, r), ...ring(8, r / 2)].join(',') : '';
 };
@@ -328,8 +330,8 @@ export class Stage {
     switch (c.kind) {
       case 'text':
         applyText(inner, c.style);
-        // Room for the outline of a letter at the box's edge; the text itself is still cut there.
-        if (c.style.outlineWidth) Object.assign(inner.style, { overflow: 'visible', clipPath: `inset(${-c.style.outlineWidth / c.style.size}em)` });
+        // Room for the outline of a letter at the box's edge: the text is cut that much outside the box.
+        if (c.style.outlineWidth) Object.assign(inner.style, { overflow: 'visible', clipPath: `inset(${-outlineEm(c.style)}em)` });
         inner.textContent = c.text;
         break;
       case 'marquee': {
