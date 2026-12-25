@@ -568,7 +568,7 @@ export const boxesFor = (c: Creative, l: Layer): Layer[] =>
 export function putInBox(p: Project, layerId: string, boxId: string): { project: Project; dropped?: string } | { error: string } {
   const l = p.creative.layers.find(x => x.id === layerId);
   const b = l && boxesFor(p.creative, l).find(x => x.id === boxId);
-  if (!l || !b) return { error: w('Only text, an image or a QR code can go in a box.') };
+  if (!l || !b) return { error: w('Only text, an image, a QR code or a shape can go in a box.') };
   const keepsClick = l.content.kind === 'qr';
   const moved = !keepsClick && l.click && !b.click;
   const dropped = !keepsClick && l.click && b.click ? l.click.url : undefined;

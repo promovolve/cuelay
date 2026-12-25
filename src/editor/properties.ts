@@ -275,9 +275,9 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
       : b.width !== undefined ? { ...b, height: b.width / shape } : b.height !== undefined ? { ...b, width: b.height * shape } : b);
   });
   const style = (s: Partial<BoxStyle>): void => set(x => ({ ...x, style: { ...x.style, ...s } }));
-  /** A line's box grows with it, about its middle, so a thick one (an arrow's head: four times as wide) is not cut. */
+  /** A line's box grows with it, about its middle, so a thick one is not cut (an arrow's head is four times as wide). */
   const thick = (n: number): void => set(x => {
-    const height = Math.max(x.box.height, Math.ceil(n * 4));
+    const height = Math.max(x.box.height, Math.ceil(n * (x.content.kind === 'shape' && x.content.shape === 'arrow' ? 4 : 1)));
     return { ...x, style: { ...x.style, borderWidth: n }, box: { ...x.box, height, y: Math.round(x.box.y - (height - x.box.height) / 2) } };
   });
   /** The layer's text style: a card keeps it under `text`, text and marquee under `style`. */

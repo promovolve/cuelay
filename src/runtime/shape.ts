@@ -34,7 +34,7 @@ export function shapePath(shape: Shape['shape'], w: number, h: number, t: number
 const headOf = (w: number, t: number): number => Math.min(w, 4 * t);
 
 export function shapeSvg(c: Shape, s: BoxStyle, { width: w, height: h }: { width: number; height: number }): SVGElement {
-  const t = s.borderWidth ?? 0, stroke = s.borderColor ?? 'currentColor';
+  const t = s.borderWidth ?? 0, stroke = s.borderColor ?? '#ffffff';
   const svg = document.createElementNS(NS, 'svg');
   const set = (el: Element, a: Record<string, string | number>) => { for (const [k, v] of Object.entries(a)) el.setAttribute(k, String(v)); };
   const path = (a: Record<string, string | number>) => set(svg.appendChild(document.createElementNS(NS, 'path')), a);

@@ -729,3 +729,13 @@ test('I1: a refused squeezeback that has bands still shows its layers for the wi
   s.update(2, () => 'on');
   expect(el('x').dataset.phase).toBe('on');
 });
+
+test('a shape in a box: drawn once, by its own picture; its element has no fill or border, only the opacity', () => {
+  const c = fixture(), box = { ...c.layers[0], id: 'b', content: { kind: 'box' as const } };
+  c.layers = [box, { ...box, id: 's', inBox: 'b', style: { fill: '#ff0000', borderWidth: 4, opacity: 0.5 }, content: { kind: 'shape', shape: 'oval' } }];
+  new Stage(c, root);
+  const inner = el('s').querySelector<HTMLElement>('.cuelay-inner')!, path = inner.querySelector('path')!;
+  expect([inner.style.background, inner.style.border, inner.style.opacity]).toEqual(['', '', '0.5']);
+  expect(['fill', 'stroke', 'stroke-width'].map(a => path.getAttribute(a))).toEqual(['#ff0000', '#ffffff', '4']);
+  expect(el('b').contains(el('s'))).toBe(true);
+});

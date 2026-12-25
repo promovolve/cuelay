@@ -423,7 +423,7 @@ describe('throughL', () => {
   });
 });
 
-test('a shape: one of the five, dashed or not, free or in a box', () => {
+test('a shape: one of the five, dashed or not', () => {
   const c = (content: object) => ({ ...fixture(), events: [], layers: [{ ...fixture().layers[0], timing: { in: 0, out: 1 }, content }] });
   expect(() => parseCreative(c({ kind: 'shape', shape: 'star', dashed: true }))).not.toThrow();
   expect(() => parseCreative(c({ kind: 'shape', shape: 'heart' }))).toThrow(/content\.shape/);
