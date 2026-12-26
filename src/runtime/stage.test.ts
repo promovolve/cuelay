@@ -754,8 +754,9 @@ test('an outline: the letters all round, in em, with room at the edge of the box
 
 test('a shadow: under the whole layer, straight down the frame also when it is turned; none at 0', () => {
   const c = fixture(), l = c.layers[0];
-  c.layers = [{ ...l, id: 'on', style: { shadow: 8 } }, { ...l, id: 'turned', rotate: 90, style: { shadow: 8 } }, { ...l, id: 'off', style: { shadow: 0 } }];
+  c.layers = [{ ...l, id: 'on', style: { shadow: 8 } }, { ...l, id: 'turned', rotate: 90, style: { shadow: 8, shadowColor: '#ffffff' } }, { ...l, id: 'off', style: { shadow: 0 } }];
   new Stage(c, root);
   const px = (id: string) => [...el(id).style.filter.matchAll(/calc\((-?[\d.]+) /g)].map(m => +m[1]);
   expect([px('on'), px('turned'), el('off').style.filter]).toEqual([[0, 4, 8], [4, 0, 8], '']);
+  expect([el('on').style.filter, el('turned').style.filter].map(f => f.match(/#\w+/)![0])).toEqual(['#000000', '#ffffff']);
 });

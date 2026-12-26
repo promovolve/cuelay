@@ -3232,7 +3232,11 @@ test('a shadow: one field on every kind of layer, scaled with the frame', () => 
     expect([kind, all.length]).toEqual([kind, 1]);
     all[0].value = '8';
     all[0].dispatchEvent(new Event('change', { bubbles: true }));
-    expect(store.state.creative.layers.at(-1)!.style.shadow).toBe(8);
+    const tint = document.querySelector<HTMLInputElement>('[data-field="shadow-color"]')!;
+    tint.value = '#ffee00';
+    tint.dispatchEvent(new Event('input', { bubbles: true }));
+    tint.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(store.state.creative.layers.at(-1)!.style).toMatchObject({ shadow: 8, shadowColor: '#ffee00' });
   }
   const f = store.state.creative.frame;
   expect(refit(store.state.creative, { width: f.width * 3, height: f.height * 3 })[0].style.shadow).toBe(24);

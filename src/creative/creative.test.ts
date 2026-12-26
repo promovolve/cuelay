@@ -437,9 +437,10 @@ test('a text outline: a width of 0 or more and a colour, both optional', () => {
   expect(() => parseCreative(c({ outlineColor: 'url(https://t.example/p.gif)' }))).toThrow(/outlineColor/);
 });
 
-test('a shadow: a size of 0 or more, optional', () => {
-  const c = (shadow: unknown) => { const f = fixture(); return { ...f, layers: [{ ...f.layers[0], style: { shadow } }] }; };
+test('a shadow: a size of 0 or more and a colour, both optional', () => {
+  const c = (shadow: unknown, shadowColor = '#ffffff') => { const f = fixture(); return { ...f, layers: [{ ...f.layers[0], style: { shadow, shadowColor } }] }; };
   expect(() => parseCreative(c(8))).not.toThrow();
+  expect(() => parseCreative(c(8, 'url(https://t.example/p.gif)'))).toThrow(/shadowColor/);
   expect(() => parseCreative(c(-1))).toThrow(/style\.shadow/);
   expect(() => parseCreative(c('8px'))).toThrow(/style\.shadow/);
 });

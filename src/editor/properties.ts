@@ -306,7 +306,10 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
     set(x => ({ ...x, click: url ? { url } : {} }));
   };
 
-  const shadow = number('shadow', w('Shadow'), s.shadow ?? 0, { min: 0, max: 50 }, n => style({ shadow: n }));
+  const shadow = html`<div class="pair">
+      ${number('shadow', w('Shadow'), s.shadow ?? 0, { min: 0, max: 20 }, n => style({ shadow: n }))}
+      ${color('shadow-color', w('Colour'), s.shadowColor ?? '#000000', v => style({ shadowColor: v }))}
+    </div>`;
   const look = section(c.kind === 'shape' ? w('Shape') : w('Box'), html`
       ${isLine(c) ? nothing : html`      <label class="field check"><input type="checkbox" data-field="fill-on" .checked=${live(s.fill !== undefined)}
         @change=${(e: Event) => {

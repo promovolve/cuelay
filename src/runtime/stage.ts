@@ -93,9 +93,9 @@ export const outlineCss = (s: TextStyle): string => {
 };
 
 /** A shadow of what is seen (letters, a cut-out's edge, a box), straight down the frame however the layer is turned. */
-const shadowCss = (n: number, rotate = 0): string => {
+const shadowCss = ({ shadow: n = 0, shadowColor }: BoxStyle, rotate = 0): string => {
   const a = (rotate * Math.PI) / 180, down = (f: number) => u(+((f * n) / 2).toFixed(2));
-  return `drop-shadow(${down(Math.sin(a))} ${down(Math.cos(a))} ${u(n)} rgba(0,0,0,.7))`;
+  return `drop-shadow(${down(Math.sin(a))} ${down(Math.cos(a))} ${u(n)} ${shadowColor ?? '#000000'})`;
 };
 
 function applyText(el: HTMLElement, s: TextStyle): void {
@@ -285,7 +285,7 @@ export class Stage {
       Object.assign(outer.style, boxCss({ ...layer.box, x: layer.box.x - f.x * fr.width, y: layer.box.y - f.y * fr.height }, { width: f.w * fr.width, height: f.h * fr.height }));
     } else Object.assign(outer.style, boxCss(layer.box, this.creative.frame));
     if (layer.rotate) outer.style.rotate = `${layer.rotate}deg`; // about its centre; composes with the presets' translate and scale
-    if (layer.style.shadow) outer.style.filter = shadowCss(layer.style.shadow, layer.rotate);
+    if (layer.style.shadow) outer.style.filter = shadowCss(layer.style, layer.rotate);
     this.phases.set(layer.id, held ? 'on' : 'before');
     this.els.set(layer.id, outer);
     if ((layer.click && !layer.inBox) || layer.content.kind === 'qr') {
