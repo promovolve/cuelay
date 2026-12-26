@@ -9,7 +9,7 @@ import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
 import { bandsOf } from '../creative/bands';
 import { wrapAngle } from './turn';
-import { addScanMessage, bindLayer, boxesFor, droppedLink, isLine, keptShape, packed, putInBox, deleteEvent, deleteLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, startsScan, updateEvent, updateLayer, withScheme, seeThroughL } from './actions';
+import { addScanMessage, bindLayer, boxesFor, droppedLink, isLine, keptShape, packed, putInBox, deleteEvent, deleteLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, startsScan, updateEvent, updateLayer, withScheme, scrimBox, scrimFill, scrimOf, seeThroughL, type ScrimFrom } from './actions';
 import { follows, whereOf } from '../creative/orientation';
 import { KIND_NAMES, PLACE_NAMES, SHAPE_NAMES } from './canvas';
 import type { Ui } from './app';
@@ -28,6 +28,7 @@ const PINS_H = (): readonly (readonly [Pin, string])[] => [['start', w('Left')],
 const PINS_V = (): readonly (readonly [Pin, string])[] => [['start', w('Top')], ['end', w('Bottom')], ['both', w('Top and bottom')], ['center', w('Centre')], ['scale', w('Scale')]];
 const FAMILIES = (): Options => [['system-ui, sans-serif', w('Sans')], ['Georgia, serif', w('Serif')], ['ui-monospace, monospace', w('Mono')], ...CURATED.map(f => [f.stack, f.label] as const)];
 const ALIGN = (): Options => [['left', w('Left')], ['center', w('Centre')], ['right', w('Right')]];
+const SCRIM_FROM = (): Options => [['bottom', w('From the bottom')], ['top', w('From the top')], ['left', w('From the left')], ['right', w('From the right')], ['center', w('From the centre')], ['edges', w('From the edges')]];
 const FIT = (): Options => [['contain', w('Contain')], ['cover', w('Cover')], ['fill', w('Stretch')]];
 const PRESET_NAMES = (): Record<(typeof PRESETS)[number], string> => ({
   none: w('None'), fade: w('Fade'), slide: w('Slide'), pop: w('Pop'), rise: w('Rise'), stamp: w('Stamp'),
@@ -310,7 +311,13 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
       ${number('shadow', w('Shadow'), s.shadow ?? 0, { min: 0, max: 20 }, n => style({ shadow: n }))}
       ${color('shadow-color', w('Colour'), s.shadowColor ?? '#000000', v => style({ shadowColor: v }))}
     </div>`;
-  const look = section(c.kind === 'shape' ? w('Shape') : w('Box'), html`
+  const opacity = number('opacity', w('Opacity %'), Math.round((s.opacity ?? 1) * 100), { min: 0, max: 100 }, n => style({ opacity: n / 100 }));
+  const scrim = c.kind === 'box' && !l.band ? scrimOf(s.fill) : undefined;
+  // Another side: the box goes there too.
+  const look = scrim ? section(w('Scrim'), html`
+      ${select('scrim-from', w('Direction'), scrim.from, SCRIM_FROM(), v => set(x => ({ ...x, box: scrimBox(p.creative.frame, v as ScrimFrom), style: { ...x.style, fill: scrimFill(v as ScrimFrom, scrim.color) } })))}
+      ${color('scrim-color', w('Colour'), scrim.color, v => style({ fill: scrimFill(scrim.from, v) }))}
+      ${opacity}`) : section(c.kind === 'shape' ? w('Shape') : w('Box'), html`
       ${isLine(c) ? nothing : html`      <label class="field check"><input type="checkbox" data-field="fill-on" .checked=${live(s.fill !== undefined)}
         @change=${(e: Event) => {
           if ((control(e) as HTMLInputElement).checked) style({ fill: DEFAULT_FILL });
@@ -320,7 +327,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
       ${c.kind === 'shape' ? nothing : html`<label class="field check"><input type="checkbox" data-field="pill" .checked=${live(s.radius === 'pill')}
         @change=${(e: Event) => style({ radius: (control(e) as HTMLInputElement).checked ? 'pill' : 0 })}><span>${w('Pill')}</span></label>
       ${s.radius === 'pill' ? nothing : number('radius', w('Radius'), s.radius ?? 0, { min: 0 }, n => style({ radius: n }))}`}
-      ${number('opacity', w('Opacity %'), Math.round((s.opacity ?? 1) * 100), { min: 0, max: 100 }, n => style({ opacity: n / 100 }))}
+      ${opacity}
       ${c.kind === 'text' || c.kind === 'marquee' || c.kind === 'image' ? nothing : shadow}
       <div class="pair">
         ${isLine(c) ? number('border-width', w('Thickness'), s.borderWidth ?? 0, { min: 1 }, thick) : number('border-width', w('Border'), s.borderWidth ?? 0, { min: 0 }, n => style({ borderWidth: n }))}

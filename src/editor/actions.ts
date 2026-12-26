@@ -146,6 +146,36 @@ export function addLayer(p: Project, kind: Content['kind'], o: { src?: string; w
   return { project: withLayers(p, [...layers, { ...layer, ...rest }]), id: layer.id };
 }
 
+/** A scrim: a box whose fill fades out, so words over the video stay readable. Its fill alone says it is one, and which way. */
+const SCRIMS = {
+  bottom: 'linear-gradient(to top, C, T)', top: 'linear-gradient(to bottom, C, T)', left: 'linear-gradient(to right, C, T)', right: 'linear-gradient(to left, C, T)',
+  center: 'radial-gradient(C, T)', edges: 'radial-gradient(T, C)',
+};
+export type ScrimFrom = keyof typeof SCRIMS;
+/** T is the same colour, unseen: `transparent` is black, which greys a light fade in older Safari. */
+export const scrimFill = (from: ScrimFrom, color: string): string => SCRIMS[from].replace('C', color).replace('T', `${color}00`);
+/** Where a scrim's fill is solid, and its colour; undefined: not a scrim's. */
+export function scrimOf(fill: string | undefined): { from: ScrimFrom; color: string } | undefined {
+  const color = /^(?:linear|radial)-gradient\(.*?(#[0-9a-f]{6})/i.exec(fill ?? '')?.[1];
+  const from = color && (Object.keys(SCRIMS) as ScrimFrom[]).find(k => scrimFill(k, color) === fill);
+  return from ? { from, color: color! } : undefined;
+}
+/** The half of the frame a scrim covers (all of it, from the centre or the edges), stretching with the player. */
+export function scrimBox({ width, height }: { width: number; height: number }, from: ScrimFrom): Box {
+  const w2 = Math.round(width / 2), h2 = Math.round(height / 2);
+  const all: Box = { x: 0, y: 0, width, height, h: 'both', v: 'both' };
+  return from === 'bottom' ? { ...all, y: height - h2, height: h2, v: 'end' } : from === 'top' ? { ...all, height: h2, v: 'start' }
+    : from === 'left' ? { ...all, width: w2, h: 'start' } : from === 'right' ? { ...all, x: width - w2, width: w2, h: 'end' } : all;
+}
+/** A new scrim, up from the bottom, under the words (and over any picture they are on). */
+export function addScrim(p: Project): { project: Project; id: string } {
+  const { project, id } = addLayer(p, 'box');
+  const rest = project.creative.layers.filter(l => l.id !== id), n = 1 + rest.filter(l => scrimOf(l.style.fill)).length;
+  const scrim: Layer = { ...project.creative.layers.find(l => l.id === id)!, name: w('Scrim {n}', { n }), box: scrimBox(p.creative.frame, 'bottom'), style: { fill: scrimFill('bottom', '#000000'), opacity: 0.7 } };
+  const at = rest.findIndex(l => (l.content.kind === 'text' || l.content.kind === 'marquee') && !l.inBox && !l.inBand);
+  return { project: withLayers(project, at < 0 ? [...rest, scrim] : [...rest.slice(0, at), scrim, ...rest.slice(at)]), id };
+}
+
 /** A web address as typed: a bare domain (shop.example/spring) gets https://, anything else is left as it is. */
 export const withScheme = (s: string): string => (/^[\w-]+(\.[\w-]+)+(:\d+)?([/?#]\S*)?$/.test(s) ? `https://${s}` : s);
 

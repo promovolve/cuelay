@@ -16,6 +16,8 @@ export const RESTART = icon(svg`<path d="M3.5 3v10"/><path d="M12.5 3.5L6 8l6.5 
 export const FULL_SCREEN = icon(svg`<path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/>`, 16);
 export const TEXT = icon(svg`<path d="M3 3.5h10M8 3.5v9.5M6 13h4"/>`, 16);
 export const BOX = icon(svg`<rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/>`, 16);
+/** A box fading in from the bottom. */
+export const SCRIM = icon(svg`<rect x="2.5" y="3.5" width="11" height="9" rx="1.5"/><path d="M5 10.5h6M5.5 8.5h.01M8 8.5h.01M10.5 8.5h.01M8 6.5h.01"/>`, 16);
 export const IMAGE = icon(svg`<rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="5.75" cy="6.5" r="1.25"/><path d="M14 11l-3.5-3.5L4 13"/>`, 16);
 /** A question card: a question line over two choices. */
 export const QUESTION = icon(svg`<rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M4.5 4.75h7"/><rect x="4.5" y="7" width="7" height="2" rx="1"/><rect x="4.5" y="10.5" width="7" height="2" rx="1"/>`, 16);

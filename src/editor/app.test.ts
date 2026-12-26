@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import '../qr/main';
 import { AUTOSAVE_RETRY_MS, mountApp, type AppDeps, type SavedTemplate } from './app';
-import type { Layer } from '../creative/creative';
-import { addAsset, addLayer, addTag, refit, setPlacement, toggleLocked } from './actions';
+import { parseCreative, type Layer } from '../creative/creative';
+import { addAsset, addLayer, addTag, refit, scrimOf, setPlacement, toggleLocked } from './actions';
 import { tagClickThrough } from '../vast/tag';
 import { readZip } from '../export/zip-fixture';
 import type { Subset } from '../fonts/subset';
@@ -103,7 +103,7 @@ test('the toolbar: menus for the file (Save in it), the video and the export; on
   expect($('[data-menu="add"]').textContent!.trim()).toBe('Layers');
   const add = $('#menu-add [role="group"][aria-label="Add a layer"]');
   expect([...add.querySelectorAll('button')].map(b => [b.dataset.action, b.getAttribute('aria-label'), b.textContent!.trim(), !!b.querySelector('svg')])).toEqual([
-    ['add-text', 'Add text', 'Text', true], ['add-box', 'Add a box', 'Box', true], ['add-image', 'Add an image', 'Image', true],
+    ['add-text', 'Add text', 'Text', true], ['add-box', 'Add a box', 'Box', true], ['add-scrim', null, 'Scrim', true], ['add-image', 'Add an image', 'Image', true],
     ['add-card', 'Add a question', 'Question', true], ['add-marquee', 'Add a marquee', 'Marquee', true], ['add-qr', 'Add a QR code', 'QR code', true],
     ['add-line', null, 'Straight line', true], ['add-arrow', null, 'Arrow', true], ['add-oval', null, 'Oval', true], ['add-star', null, 'Star', true], ['add-bubble', null, 'Speech bubble', true],
   ]);
@@ -3240,4 +3240,25 @@ test('a shadow: one field on every kind of layer, scaled with the frame', () => 
   }
   const f = store.state.creative.frame;
   expect(refit(store.state.creative, { width: f.width * 3, height: f.height * 3 })[0].style.shadow).toBe(24);
+});
+
+test('a scrim: added under the words and over the picture, along the bottom; its side and colour are its fill, so a saved one is still a scrim', () => {
+  const { store } = mount();
+  store.commit(p => addLayer(p, 'image', { src: 'assets/a.png' }).project);
+  click('add-text');
+  click('add-scrim');
+  const { frame } = store.state.creative, l = () => store.state.creative.layers[1];
+  expect(store.state.creative.layers.map(x => x.content.kind)).toEqual(['image', 'box', 'text']);
+  expect(l()).toMatchObject({ box: { x: 0, y: frame.height / 2, width: frame.width, height: frame.height / 2, h: 'both', v: 'end' }, style: { fill: 'linear-gradient(to top, #000000, #00000000)', opacity: 0.7 } });
+  const set = (n: string, v: string, ...types: string[]) => { const f = document.querySelector<HTMLInputElement>(`[data-field="${n}"]`)!; f.value = v; for (const t of types) f.dispatchEvent(new Event(t, { bubbles: true })); };
+  set('scrim-color', '#ffcc00', 'input', 'change');
+  expect(l().style.fill).toBe('linear-gradient(to top, #ffcc00, #ffcc0000)');
+  for (const [from, box] of [['top', { y: 0, height: frame.height / 2 }], ['right', { x: frame.width / 2, width: frame.width / 2 }], ['edges', { x: 0, y: 0, width: frame.width, height: frame.height }]] as const) {
+    set('scrim-from', from, 'change');
+    expect(l().box).toMatchObject(box);
+    expect(scrimOf(l().style.fill)).toEqual({ from, color: '#ffcc00' });
+  }
+  parseCreative(store.state.creative);
+  expect(document.querySelector('[data-field="radius"], [data-field="fill-on"]')).toBeNull();
+  expect([scrimOf('#000000'), scrimOf('linear-gradient(#000, #fff)'), scrimOf(undefined)]).toEqual([undefined, undefined, undefined]);
 });
