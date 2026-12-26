@@ -638,7 +638,7 @@ export function mountApp(root: HTMLElement, deps: AppDeps = {}): { store: Store<
   }
 
   function add(kind: Exclude<Content['kind'], 'image'> | 'scrim', shape?: ShapeName): void {
-    const made = kind === 'scrim' ? addScrim(store.state) : addLayer(store.state, kind, { shape });
+    const made = kind === 'scrim' ? addScrim(store.state, currentSlide(store.state)) : addLayer(store.state, kind, { shape });
     store.commit(() => onSlide(made.project, made.id));
     // A question is web-only and starts near the end: shown where and when it plays, not as an empty outline
     const t = store.state.creative.layers.find(l => l.id === made.id)?.timing;

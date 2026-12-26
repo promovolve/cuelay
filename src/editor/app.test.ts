@@ -2,7 +2,7 @@
 import '../qr/main';
 import { AUTOSAVE_RETRY_MS, mountApp, type AppDeps, type SavedTemplate } from './app';
 import { parseCreative, type Layer } from '../creative/creative';
-import { addAsset, addLayer, addTag, refit, scrimOf, setPlacement, toggleLocked } from './actions';
+import { addAsset, addLayer, addScrim, addTag, refit, scrimOf, setPlacement, toggleLocked } from './actions';
 import { tagClickThrough } from '../vast/tag';
 import { readZip } from '../export/zip-fixture';
 import type { Subset } from '../fonts/subset';
@@ -3261,4 +3261,24 @@ test('a scrim: added under the words and over the picture, along the bottom; its
   parseCreative(store.state.creative);
   expect(document.querySelector('[data-field="radius"], [data-field="fill-on"]')).toBeNull();
   expect([scrimOf('#000000'), scrimOf('linear-gradient(#000, #fff)'), scrimOf(undefined)]).toEqual([undefined, undefined, undefined]);
+});
+
+test('a scrim goes under the words it is shown with, never into a group; it fills its side of a new frame, but one resized by hand is kept', () => {
+  const { store } = mount();
+  click('add-text');
+  store.commit(p => addLayer(p, 'image', { src: 'assets/a.png' }).project);
+  click('add-text');
+  const p = store.state, [first, image, second] = p.creative.layers, at = (l: Layer, i: number, out: number) => ({ ...l, timing: { in: i, out } });
+  const slides = { ...p, creative: { ...p.creative, layers: [at(first, 0, 5), at(image, 5, 10), at(second, 5, 10)] } };
+  const ids = (q: typeof p, span?: { in: number; out: number }) => { const m = addScrim(q, span); return m.project.creative.layers.map(l => (l.id === m.id ? 'scrim' : l.id)); };
+  expect(ids(slides, { in: 5, out: 10 })).toEqual([first.id, image.id, 'scrim', second.id]);
+  expect(ids({ ...slides, groups: [{ id: 'g', name: 'g', layers: [image.id, second.id] }] }, { in: 5, out: 10 })).toEqual([first.id, 'scrim', image.id, second.id]);
+  click('add-scrim');
+  const scrim = () => store.state.creative.layers.find(l => scrimOf(l.style.fill))!, tall = () => refit(store.state.creative, { width: 1080, height: 1920 }).find(l => l.id === scrim().id)!.box;
+  expect(tall()).toMatchObject({ x: 0, y: 960, width: 1080, height: 960 });
+  store.commit(q => ({ ...q, creative: { ...q.creative, layers: q.creative.layers.map(l => (l.id === scrim().id ? { ...l, box: { ...l.box, height: 100 } } : l)) } }));
+  const f = document.querySelector<HTMLSelectElement>('[data-field="scrim-from"]')!;
+  f.value = 'top';
+  f.dispatchEvent(new Event('change', { bubbles: true }));
+  expect([scrimOf(scrim().style.fill)!.from, scrim().box.height, tall().height]).toEqual(['top', 100, 169]);
 });

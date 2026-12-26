@@ -167,12 +167,19 @@ export function scrimBox({ width, height }: { width: number; height: number }, f
   return from === 'bottom' ? { ...all, y: height - h2, height: h2, v: 'end' } : from === 'top' ? { ...all, height: h2, v: 'start' }
     : from === 'left' ? { ...all, width: w2, h: 'start' } : from === 'right' ? { ...all, x: width - w2, width: w2, h: 'end' } : all;
 }
-/** A new scrim, up from the bottom, under the words (and over any picture they are on). */
-export function addScrim(p: Project): { project: Project; id: string } {
+/** A scrim still where its direction puts it goes to that place again, on this frame and from this side; one moved, sized or put in something by hand stays. */
+export function placeScrim(l: Layer, was: { width: number; height: number }, to = was, from = scrimOf(l.style.fill)?.from): Box | undefined {
+  const at = scrimOf(l.style.fill), b = at && scrimBox(was, at.from);
+  return b && from && (Object.keys(b) as (keyof Box)[]).every(k => b[k] === l.box[k]) ? scrimBox(to, from) : undefined;
+}
+/** A new scrim, up from the bottom, under the first words shown while it is (with their group), over any picture they are on. */
+export function addScrim(p: Project, span = { in: 0, out: p.creative.duration }): { project: Project; id: string } {
   const { project, id } = addLayer(p, 'box');
   const rest = project.creative.layers.filter(l => l.id !== id), n = 1 + rest.filter(l => scrimOf(l.style.fill)).length;
-  const scrim: Layer = { ...project.creative.layers.find(l => l.id === id)!, name: w('Scrim {n}', { n }), box: scrimBox(p.creative.frame, 'bottom'), style: { fill: scrimFill('bottom', '#000000'), opacity: 0.7 } };
-  const at = rest.findIndex(l => (l.content.kind === 'text' || l.content.kind === 'marquee') && !l.inBox && !l.inBand);
+  const scrim: Layer = { ...project.creative.layers.find(l => l.id === id)!, name: w('Scrim {n}', { n }), timing: { ...span }, box: scrimBox(p.creative.frame, 'bottom'), style: { fill: scrimFill('bottom', '#000000'), opacity: 0.7 } };
+  const words = rest.find(l => (l.content.kind === 'text' || l.content.kind === 'marquee') && !l.inBox && 'in' in l.timing && l.timing.in < span.out && l.timing.out > span.in);
+  const block = p.groups.find(g => words && g.layers.includes(words.id))?.layers ?? [words?.id];
+  const at = rest.findIndex(l => block.includes(l.id));
   return { project: withLayers(project, at < 0 ? [...rest, scrim] : [...rest.slice(0, at), scrim, ...rest.slice(at)]), id };
 }
 
@@ -368,7 +375,7 @@ export function refit(c: Creative, to: { width: number; height: number }): Layer
   return c.layers.map(l => {
     const s = scaled(l, k);
     const x = Math.round((l.box.x + l.box.width / 2) * sx - s.box.width / 2), y = Math.round((l.box.y + l.box.height / 2) * sy - s.box.height / 2);
-    return { ...s, box: { ...s.box, x, y } };
+    return { ...s, box: placeScrim(l, c.frame, to) ?? { ...s.box, x, y } };
   });
 }
 

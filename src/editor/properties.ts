@@ -9,7 +9,7 @@ import type { Project } from '../project/project';
 import { isHttpUrl } from '../protocol/messages';
 import { bandsOf } from '../creative/bands';
 import { wrapAngle } from './turn';
-import { addScanMessage, bindLayer, boxesFor, droppedLink, isLine, keptShape, packed, putInBox, deleteEvent, deleteLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, startsScan, updateEvent, updateLayer, withScheme, scrimBox, scrimFill, scrimOf, seeThroughL, type ScrimFrom } from './actions';
+import { addScanMessage, bindLayer, boxesFor, droppedLink, isLine, keptShape, packed, putInBox, deleteEvent, deleteLayers, eventName, placeInBand, scanClash, setBox, setMemberScan, setOrientation, setPlacement, startsScan, updateEvent, updateLayer, withScheme, placeScrim, scrimFill, scrimOf, seeThroughL, type ScrimFrom } from './actions';
 import { follows, whereOf } from '../creative/orientation';
 import { KIND_NAMES, PLACE_NAMES, SHAPE_NAMES } from './canvas';
 import type { Ui } from './app';
@@ -313,9 +313,8 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
     </div>`;
   const opacity = number('opacity', w('Opacity %'), Math.round((s.opacity ?? 1) * 100), { min: 0, max: 100 }, n => style({ opacity: n / 100 }));
   const scrim = c.kind === 'box' && !l.band ? scrimOf(s.fill) : undefined;
-  // Another side: the box goes there too.
   const look = scrim ? section(w('Scrim'), html`
-      ${select('scrim-from', w('Direction'), scrim.from, SCRIM_FROM(), v => set(x => ({ ...x, box: scrimBox(p.creative.frame, v as ScrimFrom), style: { ...x.style, fill: scrimFill(v as ScrimFrom, scrim.color) } })))}
+      ${select('scrim-from', w('Direction'), scrim.from, SCRIM_FROM(), v => set(x => ({ ...x, box: placeScrim(x, p.creative.frame, p.creative.frame, v as ScrimFrom) ?? x.box, style: { ...x.style, fill: scrimFill(v as ScrimFrom, scrim.color) } })))}
       ${color('scrim-color', w('Colour'), scrim.color, v => style({ fill: scrimFill(scrim.from, v) }))}
       ${opacity}`) : section(c.kind === 'shape' ? w('Shape') : w('Box'), html`
       ${isLine(c) ? nothing : html`      <label class="field check"><input type="checkbox" data-field="fill-on" .checked=${live(s.fill !== undefined)}
