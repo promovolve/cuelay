@@ -751,3 +751,11 @@ test('an outline: the letters all round, in em, with room at the edge of the box
   expect([style('wide').textShadow.split(',')[0], style('wide').clipPath]).toEqual(['0.2em 0em 0 #000000', 'inset(-0.2em)']);
   expect([style('off').textShadow, style('off').clipPath, style('off').overflow]).toEqual(['', '', '']);
 });
+
+test('a shadow: under the whole layer, straight down the frame also when it is turned; none at 0', () => {
+  const c = fixture(), l = c.layers[0];
+  c.layers = [{ ...l, id: 'on', style: { shadow: 8 } }, { ...l, id: 'turned', rotate: 90, style: { shadow: 8 } }, { ...l, id: 'off', style: { shadow: 0 } }];
+  new Stage(c, root);
+  const px = (id: string) => [...el(id).style.filter.matchAll(/calc\((-?[\d.]+) /g)].map(m => +m[1]);
+  expect([px('on'), px('turned'), el('off').style.filter]).toEqual([[0, 4, 8], [4, 0, 8], '']);
+});

@@ -351,7 +351,7 @@ function scaled(l: Layer, k: number): Layer {
   const content: Content = c.kind === 'text' || c.kind === 'marquee' ? { ...c, style: text(c.style) }
     : c.kind === 'card' ? { ...c, text: text(c.text), choice: { ...c.choice, radius: px(c.choice.radius) } }
       : c;
-  const style = { ...l.style, ...(typeof l.style.radius === 'number' && { radius: px(l.style.radius) }), ...(l.style.borderWidth !== undefined && { borderWidth: px(l.style.borderWidth) }) };
+  const style = { ...l.style, ...(typeof l.style.radius === 'number' && { radius: px(l.style.radius) }), ...(l.style.borderWidth !== undefined && { borderWidth: px(l.style.borderWidth) }), ...(l.style.shadow && { shadow: size(l.style.shadow) }) };
   return { ...l, box: { ...l.box, width: Math.max(MIN_SIZE, px(l.box.width)), height: Math.max(MIN_SIZE, px(l.box.height)) }, style, content };
 }
 

@@ -306,6 +306,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
     set(x => ({ ...x, click: url ? { url } : {} }));
   };
 
+  const shadow = number('shadow', w('Shadow'), s.shadow ?? 0, { min: 0, max: 50 }, n => style({ shadow: n }));
   const look = section(c.kind === 'shape' ? w('Shape') : w('Box'), html`
       ${isLine(c) ? nothing : html`      <label class="field check"><input type="checkbox" data-field="fill-on" .checked=${live(s.fill !== undefined)}
         @change=${(e: Event) => {
@@ -317,6 +318,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         @change=${(e: Event) => style({ radius: (control(e) as HTMLInputElement).checked ? 'pill' : 0 })}><span>${w('Pill')}</span></label>
       ${s.radius === 'pill' ? nothing : number('radius', w('Radius'), s.radius ?? 0, { min: 0 }, n => style({ radius: n }))}`}
       ${number('opacity', w('Opacity %'), Math.round((s.opacity ?? 1) * 100), { min: 0, max: 100 }, n => style({ opacity: n / 100 }))}
+      ${c.kind === 'text' || c.kind === 'marquee' || c.kind === 'image' ? nothing : shadow}
       <div class="pair">
         ${isLine(c) ? number('border-width', w('Thickness'), s.borderWidth ?? 0, { min: 1 }, thick) : number('border-width', w('Border'), s.borderWidth ?? 0, { min: 0 }, n => style({ borderWidth: n }))}
         ${color('border-color', w('Colour'), s.borderColor ?? '#ffffff', v => style({ borderColor: v }))}
@@ -334,6 +336,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         <textarea data-field="text" rows="3" .value=${live(c.text)}
           @change=${(e: Event) => { const v = control(e).value; set(x => (x.content.kind === 'text' || x.content.kind === 'marquee' ? { ...x, content: { ...x.content, text: v } } : x)); }}></textarea></label>
       ${textControls(c.style, text, c.kind === 'text', true)}
+      ${shadow}
       ${smallType(p, l, c.style.size)}`) : nothing}
     ${c.kind === 'image' ? section(w('Image'), html`
       ${select('fit', w('Fit'), c.fit, FIT(), v => on.commit(q => {
@@ -342,6 +345,7 @@ function one(p: Project, l: Layer, ui: Ui, on: PanelEvents): TemplateResult {
         return s ? packed(r, l.id, s) : r; // contained: packed to the picture
       }))}
       <button data-action="replace-image" @click=${() => on.replaceImage?.(l.id)}>${w('Replace image')}</button>
+      ${shadow}
       ${on.removeBackground && !/\.svg$/i.test(c.src) ? html`<button data-action="remove-background" @click=${() => on.removeBackground!(l.id)}>${w('Remove background')}</button>` : nothing}`) : nothing}
     ${c.kind === 'card' ? html`
       ${section(w('Question'), html`

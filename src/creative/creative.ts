@@ -41,8 +41,8 @@ export function clearFrame(box: Rect, d: Offset, f: { width: number; height: num
 }
 /** outlineWidth: design px round every letter; absent or 0 = none. */
 export type TextStyle = { family: string; size: number; weight: number; color: string; align: 'left' | 'center' | 'right'; lineHeight: number; outlineWidth?: number; outlineColor?: string };
-/** radius: design px, or 'pill' (round ends, whatever the size). */
-export type BoxStyle = { fill?: string; radius?: number | 'pill'; borderWidth?: number; borderColor?: string; opacity?: number };
+/** radius: design px, or 'pill' (round ends, whatever the size). shadow: how soft, in design px; absent or 0 = none. */
+export type BoxStyle = { fill?: string; radius?: number | 'pill'; borderWidth?: number; borderColor?: string; opacity?: number; shadow?: number };
 export type Content =
   | { kind: 'box' }
   /** Drawn to fill the box, from left to right: its outline (a line's own line) is the style's border. */
@@ -252,6 +252,7 @@ function layer(v: unknown, p: string, shrinks: Map<string, BandLayout | undefine
   optional(s, 'borderWidth', (x, q) => num(x, q, 'nonneg'), `${p}.style`);
   optional(s, 'borderColor', colour, `${p}.style`);
   optional(s, 'opacity', (x, q) => { if (num(x, q) < 0 || (x as number) > 1) fail(q, 'must be 0-1'); }, `${p}.style`);
+  optional(s, 'shadow', (x, q) => num(x, q, 'nonneg'), `${p}.style`);
   const c = content(l.content, `${p}.content`);
   if (c.kind === 'marquee' && 'event' in t) fail(`${p}.timing`, 'a marquee needs in/out timing');
   if (l.click !== undefined) {

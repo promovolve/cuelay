@@ -3223,3 +3223,17 @@ test('a text outline: set in the panel, kept to a fifth of the type, scaled with
   click('add-card');
   expect(field('outline-width')).toBeNull();
 });
+
+test('a shadow: one field on every kind of layer, scaled with the frame', () => {
+  const { store } = mount();
+  for (const kind of ['text', 'marquee', 'box', 'star', 'card', 'qr']) {
+    click(`add-${kind}`);
+    const all = document.querySelectorAll<HTMLInputElement>('[data-field="shadow"]');
+    expect([kind, all.length]).toEqual([kind, 1]);
+    all[0].value = '8';
+    all[0].dispatchEvent(new Event('change', { bubbles: true }));
+    expect(store.state.creative.layers.at(-1)!.style.shadow).toBe(8);
+  }
+  const f = store.state.creative.frame;
+  expect(refit(store.state.creative, { width: f.width * 3, height: f.height * 3 })[0].style.shadow).toBe(24);
+});
